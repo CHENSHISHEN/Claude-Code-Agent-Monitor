@@ -1668,6 +1668,7 @@ if (require.main === module) {
       "__periodic__",
       STALE_MINUTES,
       STALE_MINUTES,
+      STALE_MINUTES,
       STALE_MINUTES
     );
     const now = new Date().toISOString();

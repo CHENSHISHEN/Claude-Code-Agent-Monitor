@@ -328,3 +328,71 @@ it("retries retain the previous failure until a completed sync clears it", async
   await loadSync(() => 0).syncSource(m, failed);
   assert.equal(m.stmts.getRemoteSource.get(row.id).last_error, null);
 });
+
+it("mirrors the two Antigravity summary files without recursive scp", async () => {
+  const dest = stage("agy");
+  const sync = loadSync((_cmd, args) => {
+    // Single-file scp: no -r, and the destination names the file being pulled.
+    assert.ok(!args.includes("-r"));
+    const target = args.at(-1);
+    if (target.endsWith("conversation_summaries.db")) {
+      fs.writeFileSync(target, "summary-bytes");
+    } else if (target.endsWith("history.jsonl")) {
+      fs.writeFileSync(target, '{"display":"prompt","conversationId":"c1"}\n');
+    } else {
+      throw new Error(`unexpected scp destination ${target}`);
+    }
+    return 0;
+  });
+  const result = await sync.mirrorRemoteTree(source, dest, 1000, "agy");
+  assert.deepEqual(fs.readdirSync(dest).sort(), ["conversation_summaries.db", "history.jsonl"]);
+  assert.equal(result.titleIndexWarning, null);
+});
+
+it("a missing remote history.jsonl still publishes the Antigravity summary db", async () => {
+  const dest = stage("agy-no-history");
+  const sync = loadSync((_cmd, args, child) => {
+    const target = args.at(-1);
+    if (!target.endsWith("history.jsonl")) {
+      fs.writeFileSync(target, "summary-bytes");
+      return 0;
+    }
+    child.stderr.emit("data", "no such file");
+    return 1;
+  });
+  const result = await sync.mirrorRemoteTree(source, dest, 1000, "agy");
+  assert.deepEqual(fs.readdirSync(dest), ["conversation_summaries.db"]);
+  assert.match(result.titleIndexWarning, /no such file/);
+});
+
+it("a missing remote Antigravity summary db fails the provider", async () => {
+  const dest = stage("agy-missing");
+  const sync = loadSync((_cmd, _args, child) => {
+    child.stderr.emit("data", "no such file or directory");
+    return 1;
+  });
+  await assert.rejects(
+    sync.mirrorRemoteTree(source, dest, 1000, "agy"),
+    /Antigravity history directory missing/
+  );
+  assert.deepEqual(fs.readdirSync(dest), ["previous.jsonl"]);
+});
+
+it("probes the Antigravity summary file and honors a custom remote agy home", () => {
+  const sync = loadSync(() => 0);
+  const probes = sync.connectionProbeCommands({ ...source, remote_agy_home: "/opt/agy" }, "agy");
+  assert.equal(probes.length, 1);
+  assert.match(probes[0], /test -f \/opt\/agy\/conversation_summaries\.db/);
+  assert.equal(
+    sync.remoteHistoryPath({ ...source, remote_agy_home: "/opt/agy" }, "agy"),
+    "/opt/agy"
+  );
+  assert.equal(sync.providerDefaultHome("agy"), "~/.gemini/antigravity-cli");
+  assert.equal(
+    sync.remoteHistoryPath(
+      { ...source, remote_agy_home: null, remote_home: "/home/son/.claude" },
+      "agy"
+    ),
+    "~/.gemini/antigravity-cli"
+  );
+});

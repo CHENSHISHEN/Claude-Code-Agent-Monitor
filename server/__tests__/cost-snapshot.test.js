@@ -349,7 +349,17 @@ describe("cost snapshot", () => {
     const source = uid("source");
     const model = `claude-${id}`;
     seed(id, null, 1000000);
-    stmts.insertRemoteSource.run(source, "Fixture", "fixture.invalid", null, null, null, null, 1);
+    stmts.insertRemoteSource.run(
+      source,
+      "Fixture",
+      "fixture.invalid",
+      null,
+      null,
+      null,
+      null,
+      null,
+      1
+    );
     db.prepare(
       "INSERT INTO model_pricing(model_pattern, display_name, input_per_mtok) VALUES(?, ?, 5)"
     ).run(model, model);
@@ -408,7 +418,7 @@ describe("cost snapshot", () => {
 
   it("snapshots read-only and splits local from source changes on compare", () => {
     const src = uid("src");
-    stmts.insertRemoteSource.run(src, "Box", "u@box", null, null, null, null, 1);
+    stmts.insertRemoteSource.run(src, "Box", "u@box", null, null, null, null, null, 1);
     const loc = uid("loc");
     const rem = uid("rem");
     const still = uid("still");

@@ -242,11 +242,12 @@ const EMPTY_FORM: RemoteSourceInput = {
   identity_file: "",
   remote_home: "",
   remote_codex_home: "",
+  remote_agy_home: "",
   enabled: true,
 };
 
 /** Order in which per-provider status chips are shown. */
-const REMOTE_PROVIDER_ORDER: RemoteProvider[] = ["claude", "codex"];
+const REMOTE_PROVIDER_ORDER: RemoteProvider[] = ["claude", "codex", "agy"];
 
 /** Compact status pill for a source's last-known sync state. */
 function StatusPill({ status }: { status: RemoteSource["status"] }) {
@@ -274,11 +275,12 @@ function StatusPill({ status }: { status: RemoteSource["status"] }) {
 }
 
 /**
- * Remote Data Sources section in Settings. Manages SSH machines whose Claude Code and Codex history
- * is mirrored into this dashboard: add, edit, enable or disable, test the connection, sync one or
- * all now, and remove (optionally purging the imported sessions). Each source shows per-provider
- * status and its last sync counts. It also hosts the machine scope selector, listing every machine
- * that has data plus any configured source, so a new source is selectable before its first sync.
+ * Remote Data Sources section in Settings. Manages SSH machines whose Claude Code, Codex,
+ * and Antigravity (agy) history is mirrored into this dashboard: add, edit, enable or disable,
+ * test the connection, sync one or all now, and remove (optionally purging the imported
+ * sessions). Each source shows per-provider status and its last sync counts. It also hosts
+ * the machine scope selector, listing every machine that has data plus any configured source,
+ * so a new source is selectable before its first sync.
  * Refreshes when a sync finishes or remote rows change.
  */
 export function RemoteSources() {
@@ -372,6 +374,7 @@ export function RemoteSources() {
       identity_file: s.identity_file || "",
       remote_home: s.remote_home || "",
       remote_codex_home: s.remote_codex_home || "",
+      remote_agy_home: s.remote_agy_home || "",
       enabled: s.enabled,
     });
     setEditingId(s.id);
@@ -396,6 +399,7 @@ export function RemoteSources() {
       identity_file: form.identity_file?.trim() ? form.identity_file.trim() : null,
       remote_home: form.remote_home?.trim() ? form.remote_home.trim() : null,
       remote_codex_home: form.remote_codex_home?.trim() ? form.remote_codex_home.trim() : null,
+      remote_agy_home: form.remote_agy_home?.trim() ? form.remote_agy_home.trim() : null,
       enabled: form.enabled,
     };
     try {
@@ -745,6 +749,28 @@ export function RemoteSources() {
                 )}
               </p>
             </div>
+            <div className="sm:col-span-2">
+              <label htmlFor="remote-source-agy-home" className="block text-xs text-gray-500 mb-1">
+                {t("remoteSources.fieldRemoteAgyHome", "Remote Antigravity home (optional)")}
+              </label>
+              <input
+                id="remote-source-agy-home"
+                className="input w-full font-mono"
+                aria-describedby="remote-source-agy-home-hint"
+                placeholder="~/.gemini/antigravity-cli"
+                value={form.remote_agy_home ?? ""}
+                onChange={(e) => setForm((f) => ({ ...f, remote_agy_home: e.target.value }))}
+              />
+              <p
+                id="remote-source-agy-home-hint"
+                className="mt-1 text-[11px] text-gray-500 leading-snug"
+              >
+                {t(
+                  "remoteSources.fieldRemoteAgyHomeHint",
+                  "Defaults to ~/.gemini/antigravity-cli and mirrors only its summary database plus optional history.jsonl (Linux/macOS remotes)."
+                )}
+              </p>
+            </div>
           </div>
           <label className="flex items-center gap-2 cursor-pointer">
             <input
@@ -807,10 +833,16 @@ export function RemoteSources() {
             const providerTitle = (provider: RemoteProvider) =>
               provider === "codex"
                 ? t("remoteSources.providerCodex", "Codex")
-                : t("remoteSources.providerClaude", "Claude Code");
+                : provider === "agy"
+                  ? t("remoteSources.providerAgy", "Antigravity")
+                  : t("remoteSources.providerClaude", "Claude Code");
             /** Last sync state of one provider for this source; idle when unknown. */
             const providerState = (provider: RemoteProvider): RemoteProviderStatus =>
-              (provider === "codex" ? s.codex_status : s.claude_status) || "idle";
+              (provider === "codex"
+                ? s.codex_status
+                : provider === "agy"
+                  ? s.agy_status
+                  : s.claude_status) || "idle";
             /**
              * Chip classes for a sync state: green for ok, gray for unavailable, red for error,
              * amber while syncing.
@@ -858,7 +890,9 @@ export function RemoteSources() {
                         const home =
                           provider === "codex"
                             ? s.remote_codex_home || "~/.codex"
-                            : s.remote_home || "~/.claude";
+                            : provider === "agy"
+                              ? s.remote_agy_home || "~/.gemini/antigravity-cli"
+                              : s.remote_home || "~/.claude";
                         const state = providerState(provider);
                         return (
                           <span

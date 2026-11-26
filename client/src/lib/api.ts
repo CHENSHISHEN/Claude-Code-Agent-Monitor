@@ -3705,6 +3705,8 @@ export interface RemoteSource {
   remote_home: string | null;
   /** Optional remote CODEX_HOME (default `~/.codex`). */
   remote_codex_home: string | null;
+  /** Optional remote Antigravity home (default `~/.gemini/antigravity-cli`). */
+  remote_agy_home: string | null;
   /** Whether the background poller pulls this source. */
   enabled: boolean;
   /** Last known sync state. */
@@ -3713,6 +3715,8 @@ export interface RemoteSource {
   claude_status: RemoteProviderStatus | null;
   /** Last Codex-specific discovery/sync state, or null for legacy source rows. */
   codex_status: RemoteProviderStatus | null;
+  /** Last Antigravity-specific discovery/sync state, or null for legacy source rows. */
+  agy_status: RemoteProviderStatus | null;
   /** Last error message, when `status === "error"`. */
   last_error: string | null;
   /** ISO timestamp of the last successful sync, or null. */
@@ -3752,12 +3756,14 @@ export interface RemoteSourceInput {
   remote_home?: string | null;
   /** Remote Codex home override; null or omitted means `~/.codex`. */
   remote_codex_home?: string | null;
+  /** Remote Antigravity home override; null or omitted means `~/.gemini/antigravity-cli`. */
+  remote_agy_home?: string | null;
   /** Whether the background poller should sync this source. Defaults to enabled on create. */
   enabled?: boolean;
 }
 
 /** Providers whose history a remote source can mirror over SSH. Cursor is not mirrored remotely. */
-export type RemoteProvider = "claude" | "codex";
+export type RemoteProvider = "claude" | "codex" | "agy";
 /**
  * Per-provider sync state. `unavailable` means that provider's history directory does not exist on
  * the remote, which is expected when the machine only runs one CLI and is not treated as a failure.

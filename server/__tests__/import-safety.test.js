@@ -73,7 +73,7 @@ function del(urlPath) {
 const uid = (p) => `${p}-${process.pid}-${++seq}`;
 const newSource = () => {
   const id = uid("src");
-  stmts.insertRemoteSource.run(id, "Box", "u@box", null, null, null, null, 1);
+  stmts.insertRemoteSource.run(id, "Box", "u@box", null, null, null, null, null, 1);
   return { id };
 };
 

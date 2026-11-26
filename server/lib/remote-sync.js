@@ -1,8 +1,9 @@
 /**
  * @file remote-sync.js
- * @description Pull Claude Code and Codex session history from remote machines
- * over SSH so one dashboard can monitor usage collected elsewhere (e.g. a dev
- * box or cloud VM the user drives over SSH while running CCAM on their laptop).
+ * @description Pull Claude Code, Codex, and Antigravity (agy) session history
+ * from remote machines over SSH so one dashboard can monitor usage collected
+ * elsewhere (e.g. a dev box or cloud VM the user drives over SSH while running
+ * CCAM on their laptop).
  *
  * Design (see repo issue "Live remote/multi-machine data collection"):
  *   1. Authentication ALWAYS defers to the host's own SSH stack — ~/.ssh/config,
@@ -12,7 +13,10 @@
  *   2. `scp -r` mirrors remote Claude `<home>/projects` and Codex
  *      `<home>/sessions` trees into isolated provider staging dirs. Codex also
  *      receives its lightweight native title index without copying credentials
- *      or unrelated config. Only OpenSSH is required on the remote — no rsync.
+ *      or unrelated config. Antigravity mirrors only its two small summary
+ *      files (`conversation_summaries.db` + optional `history.jsonl`) — its
+ *      multi-GB conversations/ protobuf tree is never pulled. Only OpenSSH is
+ *      required on the remote — no rsync.
  *   3. The SAME provider importer the dashboard uses locally parses the mirror,
  *      so remote sessions, agents, tokens, costs, lifecycle state, and native
  *      Codex rename titles line up with local history. Imported rows are then
@@ -39,8 +43,9 @@ const { getDataDir } = require("./claude-home");
 const { importFromDirectory, collectJsonlFiles } = require("../../scripts/import-history");
 const { findCodexTranscripts } = require("./codex-ingest");
 const { importCodexFromDirectory, getCodexTranscriptSessionId } = require("./codex-import");
+const { syncAgySessions, countAgySummaryRows } = require("./agy-ingest");
 
-const REMOTE_PROVIDERS = ["claude", "codex"];
+const REMOTE_PROVIDERS = ["claude", "codex", "agy"];
 
 // Per-source sync timeout. A first sync of a large history can take a while;
 // keep it generous but bounded so a hung SSH never wedges the poller.
@@ -187,6 +192,7 @@ function validateSourceInput(input, partial = false) {
 
   validateRemoteHome("remote_home", "remoteHome", "~/.claude");
   validateRemoteHome("remote_codex_home", "remoteCodexHome", "~/.codex");
+  validateRemoteHome("remote_agy_home", "remoteAgyHome", "~/.gemini/antigravity-cli");
 
   if (has("enabled")) {
     out.enabled = input.enabled ? 1 : 0;
@@ -385,19 +391,32 @@ function assertProvider(provider) {
 }
 
 function providerName(provider) {
-  return provider === "codex" ? "Codex" : "Claude Code";
+  if (provider === "codex") return "Codex";
+  if (provider === "agy") return "Antigravity";
+  return "Claude Code";
 }
 
 function providerHomeField(provider) {
-  return provider === "codex" ? "remote_codex_home" : "remote_home";
+  if (provider === "codex") return "remote_codex_home";
+  if (provider === "agy") return "remote_agy_home";
+  return "remote_home";
 }
 
 function providerDefaultHome(provider) {
-  return provider === "codex" ? "~/.codex" : "~/.claude";
+  if (provider === "codex") return "~/.codex";
+  if (provider === "agy") return "~/.gemini/antigravity-cli";
+  return "~/.claude";
 }
 
+/**
+ * History subdirectory under the provider home. Antigravity keeps both files it
+ * shares (conversation_summaries.db, history.jsonl) at the home root, so `agy`
+ * has no segment — remoteHistoryPath returns the home itself for it.
+ */
 function providerHistorySegment(provider) {
-  return provider === "codex" ? "sessions" : "projects";
+  if (provider === "codex") return "sessions";
+  if (provider === "agy") return null;
+  return "projects";
 }
 
 /** Effective provider home from a source row (`~/.claude` / `~/.codex`). */
@@ -410,7 +429,9 @@ function normalizedRemoteHome(source, provider = "claude") {
 /** `<agent_home>/<history-dir>` inside a WSL distro (no `wsl:` prefix). */
 function wslHistoryPathFromHome(wslHome, provider = "claude") {
   assertProvider(provider);
-  return `${wslHome.replace(/\/+$/, "")}/${providerHistorySegment(provider)}`;
+  const segment = providerHistorySegment(provider);
+  const base = wslHome.replace(/\/+$/, "");
+  return segment ? `${base}/${segment}` : base;
 }
 
 /** Backwards-compatible Claude helper retained for existing integrations/tests. */
@@ -429,13 +450,14 @@ function allowsWslAutoFallback(source, provider = "claude") {
   return home === providerDefaultHome(provider) && !isWslRemoteHome(home);
 }
 
-/** Remote provider transcript directory to mirror. */
+/** Remote provider transcript directory to mirror (default ~/.claude/projects). */
 function remoteHistoryPath(source, provider = "claude") {
   const home = normalizedRemoteHome(source, provider);
   if (isWslRemoteHome(home)) {
     return `wsl:${wslHistoryPathFromHome(home.slice(4), provider)}`;
   }
-  const history = `${home.replace(/\/+$/, "")}/${providerHistorySegment(provider)}`;
+  const segment = providerHistorySegment(provider);
+  const history = segment ? `${home.replace(/\/+$/, "")}/${segment}` : home.replace(/\/+$/, "");
   // scp host:path uses forward slashes even for Windows remotes.
   return history.replace(/\\/g, "/");
 }
@@ -464,6 +486,15 @@ function scpRemoteSpec(source, provider = "claude") {
 function connectionProbeCommands(source, provider = "claude") {
   const home = normalizedRemoteHome(source, provider);
   const probes = [];
+
+  // Antigravity's mirror root is a FILE (conversation_summaries.db) at the home
+  // root, not a history subdirectory, and the CLI only ships POSIX installs —
+  // probe it directly and skip the PowerShell/WSL variants entirely.
+  if (provider === "agy") {
+    const summaryDb = `${home.replace(/\/+$/, "")}/conversation_summaries.db`;
+    probes.push(`sh -c 'test -f ${summaryDb} && echo CCAM_OK || echo CCAM_NO_DIR'`);
+    return probes;
+  }
 
   if (isWslRemoteHome(home)) {
     const history = wslHistoryPathFromHome(home.slice(4), provider);
@@ -574,7 +605,7 @@ function stagingDir(sourceId, provider = "claude") {
     getDataDir(),
     "remote-sources",
     sourceId,
-    provider === "codex" ? "codex" : "projects"
+    provider === "codex" ? "codex" : provider === "agy" ? "agy" : "projects"
   );
 }
 
@@ -685,7 +716,7 @@ function isMissingRemotePathResult(result) {
 
 function missingHistoryError(source, provider) {
   const historyPath = remoteHistoryPath(source, provider);
-  const homeField = provider === "codex" ? "remote_codex_home" : "remote_home";
+  const homeField = providerHomeField(provider);
   return new Error(
     `Remote ${providerName(provider)} history directory missing (${historyPath}). Install ${providerName(provider)} on the remote or set ${homeField}.`
   );
@@ -700,6 +731,39 @@ async function mirrorViaScp(source, dest, timeoutMs, provider = "claude") {
   assertProvider(provider);
   fs.rmSync(dest, { recursive: true, force: true });
   fs.mkdirSync(dest, { recursive: true });
+
+  if (provider === "agy") {
+    // Antigravity shares exactly two small files at its home root; the 7.7 GB
+    // conversations/ protobuf tree is deliberately never mirrored. The summary
+    // db is required; history.jsonl only enriches titles/prompts and may be
+    // absent on a fresh remote install.
+    const home = normalizedRemoteHome(source, "agy").replace(/\/+$/, "");
+    const summaryDb = await copyViaScp(
+      source,
+      `${source.host}:${home}/conversation_summaries.db`,
+      path.join(dest, "conversation_summaries.db"),
+      timeoutMs,
+      { recursive: false }
+    );
+    if (summaryDb.code !== 0) {
+      if (isMissingRemotePathResult(summaryDb)) throw missingHistoryError(source, "agy");
+      throw formatTransferError("scp", summaryDb);
+    }
+    const history = await copyViaScp(
+      source,
+      `${source.host}:${home}/history.jsonl`,
+      path.join(dest, "history.jsonl"),
+      timeoutMs,
+      { recursive: false }
+    );
+    return {
+      titleIndexWarning:
+        history.code === 0
+          ? null
+          : stripAnsi((history.stderr || "").trim()).slice(0, 400) ||
+            "Antigravity history.jsonl was unavailable",
+    };
+  }
 
   if (provider === "codex") {
     const sessionsDest = path.join(dest, "sessions");
@@ -984,6 +1048,10 @@ function removeMirrorTree(dir) {
 
 /** Transfer into an unpublished, disposable directory using the existing OpenSSH paths. */
 async function transferRemoteTree(source, dest, timeoutMs, provider) {
+  // Antigravity is POSIX-only and mirrors two flat files; scp is its whole story.
+  if (provider === "agy") {
+    return mirrorViaScp(source, dest, timeoutMs, provider);
+  }
   const home = normalizedRemoteHome(source, provider);
   if (isWslRemoteHome(home)) {
     return mirrorViaWslTar(source, home.slice(4), dest, timeoutMs, provider);
@@ -1177,8 +1245,8 @@ async function testConnection(source) {
       ok: available.length > 0,
       message:
         available.length > 0
-          ? `Connected. ${available.map(providerName).join(" and ")} history available.`
-          : "SSH connected, but neither Claude Code nor Codex history could be found.",
+          ? `Connected. ${available.map(providerName).join(", ")} history available.`
+          : "SSH connected, but no Claude Code, Codex, or Antigravity history could be found.",
       remoteProjects,
       remoteCodexSessions,
       providers,
@@ -1208,6 +1276,11 @@ async function testConnection(source) {
 function stagedSessionIds(dir, provider = "claude") {
   assertProvider(provider);
   const ids = new Set();
+  if (provider === "agy") {
+    // Session ids come from the mirrored summary db itself (ingestStagedAgy
+    // consumes them via syncAgySessions); there are no transcript files to scan.
+    return [...ids];
+  }
   if (provider === "codex") {
     for (const file of findCodexTranscripts(dir)) {
       const id = getCodexTranscriptSessionId(file);
@@ -1338,6 +1411,7 @@ function sourceOriginKey(source) {
     source.identity_file ?? null,
     source.remote_home ?? null,
     source.remote_codex_home ?? null,
+    source.remote_agy_home ?? null,
   ]);
   return `collector-v2:${createHash("sha256").update(collector).digest("hex")}`;
 }
@@ -1382,12 +1456,48 @@ function summarizeProviderCounters(counters, ids, mirror) {
   };
 }
 
+/**
+ * Import a staged Antigravity mirror. Unlike the transcript providers, agy has
+ * no JSONL to reparse: `syncAgySessions` reads the mirrored summary db (and
+ * optional history.jsonl), upserts sessions already tagged with this source id,
+ * and derives live status from the summary rows themselves — so the transcript
+ * tagging/reconciliation machinery does not apply.
+ */
+async function ingestStagedAgy(dbModule, source, dest) {
+  const dbPath = path.join(dest, "conversation_summaries.db");
+  if (!fs.existsSync(dbPath)) {
+    throw missingHistoryError(source, "agy");
+  }
+  const historyPath = fs.existsSync(path.join(dest, "history.jsonl"))
+    ? path.join(dest, "history.jsonl")
+    : null;
+  const sessionsSeen = countAgySummaryRows(dbPath);
+  const changed = syncAgySessions(dbModule, { dbPath, historyPath, source: source.id });
+  const created = changed.filter((row) => row.created);
+  const counters = {
+    imported: created.length,
+    skipped: Math.max(0, sessionsSeen - changed.length),
+    backfilled: 0,
+    errors: 0,
+    sessionsSeen,
+    excluded: 0,
+    excludedSubagentFiles: 0,
+    excludedIds: [],
+  };
+  const ids = changed.map((row) => row.session.id);
+  const preExisting = new Set(changed.filter((row) => !row.created).map((row) => row.session.id));
+  return { provider: "agy", status: "ok", counters, ids, preExisting };
+}
+
 async function ingestStagedProvider(dbModule, source, provider, dest, opts = {}) {
   const { stmts } = dbModule;
   // A network transfer passes its registration snapshot. Direct staging imports
   // retain their existing helper contract and resolve the registered source when present.
   if (opts.expectedSource) assertSourceConfiguration(dbModule, opts.expectedSource);
   source = opts.expectedSource || stmts.getRemoteSource.get(source.id) || source;
+  if (provider === "agy") {
+    return ingestStagedAgy(dbModule, source, dest);
+  }
   const originSource = { id: source.id, key: sourceOriginKey(source) };
   const preExisting = new Set();
   // Ids whose row belongs to a DIFFERENT source (a NULL/empty source is `local`).
@@ -1498,6 +1608,7 @@ function sourceConfigurationMatches(source, current) {
     "identity_file",
     "remote_home",
     "remote_codex_home",
+    "remote_agy_home",
     "enabled",
   ].every((key) => (source[key] ?? null) === (current[key] ?? null));
 }
@@ -1516,13 +1627,14 @@ function assertSourceConfiguration(dbModule, source) {
 function recoverInterruptedSyncs(dbModule) {
   const rows = dbModule.db
     .prepare(
-      "SELECT id FROM remote_sources WHERE status = 'syncing' OR claude_status = 'syncing' OR codex_status = 'syncing'"
+      "SELECT id FROM remote_sources WHERE status = 'syncing' OR claude_status = 'syncing' OR codex_status = 'syncing' OR agy_status = 'syncing'"
     )
     .all();
   const update = dbModule.db.prepare(`UPDATE remote_sources SET
     status = 'error',
     claude_status = CASE WHEN claude_status = 'syncing' THEN 'error' ELSE claude_status END,
     codex_status = CASE WHEN codex_status = 'syncing' THEN 'error' ELSE codex_status END,
+    agy_status = CASE WHEN agy_status = 'syncing' THEN 'error' ELSE agy_status END,
     last_error = COALESCE(last_error, 'Sync interrupted when the monitor stopped; previously imported history is preserved.'),
     updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`);
   let changes = 0;
@@ -1649,6 +1761,7 @@ async function syncSource(dbModule, source, opts = {}) {
           reportedError,
           providerStates.claude || null,
           providerStates.codex || null,
+          providerStates.agy || null,
           source.id
         );
       } else {
@@ -1669,7 +1782,7 @@ async function syncSource(dbModule, source, opts = {}) {
   };
 
   const results = {};
-  const providerStates = { claude: "syncing", codex: "syncing" };
+  const providerStates = { claude: "syncing", codex: "syncing", agy: "syncing" };
   try {
     emitStatus("syncing", null, providerStates);
 
@@ -1711,6 +1824,7 @@ async function syncSource(dbModule, source, opts = {}) {
         JSON.stringify(result),
         providerStates.claude,
         providerStates.codex,
+        providerStates.agy,
         source.id
       );
     } catch {

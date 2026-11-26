@@ -236,7 +236,7 @@ const schemas = {
   RemoteSource: {
     type: "object",
     description:
-      "A configured remote SSH machine the dashboard pulls Claude Code and Codex history from. NO secrets are stored on this record — SSH authentication defers entirely to the host's SSH stack (ssh-agent, `~/.ssh/config`, and key files). `host` is an SSH destination (`user@host`) or a `~/.ssh/config` alias.",
+      "A configured remote SSH machine the dashboard pulls Claude Code, Codex, and Antigravity (agy) history from. NO secrets are stored on this record — SSH authentication defers entirely to the host's SSH stack (ssh-agent, `~/.ssh/config`, and key files). `host` is an SSH destination (`user@host`) or a `~/.ssh/config` alias.",
     required: [
       "id",
       "label",
@@ -245,10 +245,12 @@ const schemas = {
       "identity_file",
       "remote_home",
       "remote_codex_home",
+      "remote_agy_home",
       "enabled",
       "status",
       "claude_status",
       "codex_status",
+      "agy_status",
       "last_error",
       "last_sync_at",
       "last_sync_counts",
@@ -298,6 +300,13 @@ const schemas = {
           "Optional remote Codex home to read rollout transcripts and native session titles from; null defaults to the remote `~/.codex`.",
         example: "~/.codex",
       },
+      remote_agy_home: {
+        type: "string",
+        nullable: true,
+        description:
+          "Optional remote Antigravity home; null defaults to the remote `~/.gemini/antigravity-cli`. Only its summary database and optional history.jsonl are mirrored.",
+        example: "~/.gemini/antigravity-cli",
+      },
       enabled: {
         type: "boolean",
         description: "Whether this source is eligible for scheduled/manual syncs.",
@@ -324,6 +333,14 @@ const schemas = {
         description:
           "Provider-specific Codex mirror state. `unavailable` means no Codex sessions directory was found on an otherwise reachable source.",
         example: "unavailable",
+      },
+      agy_status: {
+        type: "string",
+        nullable: true,
+        enum: ["idle", "syncing", "ok", "unavailable", "error"],
+        description:
+          "Provider-specific Antigravity mirror state. `unavailable` means no summary database was found on an otherwise reachable source.",
+        example: "ok",
       },
       last_error: {
         type: "string",
@@ -404,6 +421,12 @@ const schemas = {
         description: "Optional remote Codex home; defaults to the remote `~/.codex`.",
         example: "~/.codex",
       },
+      remote_agy_home: {
+        type: "string",
+        description:
+          "Optional remote Antigravity home; defaults to the remote `~/.gemini/antigravity-cli`.",
+        example: "~/.gemini/antigravity-cli",
+      },
       enabled: {
         type: "boolean",
         description: "Whether the source is enabled for syncing (default true).",
@@ -423,6 +446,7 @@ const schemas = {
       identity_file: { type: "string", nullable: true, example: "~/.ssh/id_ed25519" },
       remote_home: { type: "string", nullable: true, example: "~/.claude" },
       remote_codex_home: { type: "string", nullable: true, example: "~/.codex" },
+      remote_agy_home: { type: "string", nullable: true, example: "~/.gemini/antigravity-cli" },
       enabled: { type: "boolean", example: false },
     },
   },
@@ -938,10 +962,12 @@ const paths = {
                     identity_file: "~/.ssh/id_ed25519",
                     remote_home: "~/.claude",
                     remote_codex_home: "~/.codex",
+                    remote_agy_home: "~/.gemini/antigravity-cli",
                     enabled: true,
                     status: "ok",
                     claude_status: "ok",
                     codex_status: "ok",
+                    agy_status: "ok",
                     last_error: null,
                     last_sync_at: "2026-07-22T18:41:55.117Z",
                     last_sync_counts: {
@@ -970,7 +996,7 @@ const paths = {
       tags: ["Remote Sources"],
       summary: "Register a remote data source",
       description:
-        "Registers a remote SSH source. `label` and `host` are required; `host` is an SSH destination (`user@host`) or a `~/.ssh/config` alias. Optional `ssh_port`, `identity_file`, `remote_home`, `remote_codex_home`, and `enabled` fine-tune the connection. No credentials are accepted or stored — auth defers to the host SSH stack. Returns the created source (201). Validation failures return 400 `{ error: { code, message } }` with one of the codes INVALID_LABEL, INVALID_HOST, INVALID_PORT, INVALID_IDENTITY_FILE, INVALID_REMOTE_HOME.",
+        "Registers a remote SSH source. `label` and `host` are required; `host` is an SSH destination (`user@host`) or a `~/.ssh/config` alias. Optional `ssh_port`, `identity_file`, `remote_home`, `remote_codex_home`, `remote_agy_home`, and `enabled` fine-tune the connection. No credentials are accepted or stored — auth defers to the host SSH stack. Returns the created source (201). Validation failures return 400 `{ error: { code, message } }` with one of the codes INVALID_LABEL, INVALID_HOST, INVALID_PORT, INVALID_IDENTITY_FILE, INVALID_REMOTE_HOME.",
       operationId: "createRemoteSource",
       requestBody: {
         required: true,
@@ -983,7 +1009,7 @@ const paths = {
                 value: { label: "Work laptop", host: "studio" },
               },
               full: {
-                summary: "Full — explicit port, key, and both remote homes",
+                summary: "Full — explicit port, key, and all three remote homes",
                 value: {
                   label: "Work laptop",
                   host: "son@studio.local",
@@ -991,6 +1017,7 @@ const paths = {
                   identity_file: "~/.ssh/id_ed25519",
                   remote_home: "~/.claude",
                   remote_codex_home: "~/.codex",
+                  remote_agy_home: "~/.gemini/antigravity-cli",
                   enabled: true,
                 },
               },
@@ -1013,10 +1040,12 @@ const paths = {
                   identity_file: "~/.ssh/id_ed25519",
                   remote_home: "~/.claude",
                   remote_codex_home: "~/.codex",
+                  remote_agy_home: "~/.gemini/antigravity-cli",
                   enabled: true,
                   status: "idle",
                   claude_status: null,
                   codex_status: null,
+                  agy_status: null,
                   last_error: null,
                   last_sync_at: null,
                   last_sync_counts: null,
@@ -1106,10 +1135,12 @@ const paths = {
                   identity_file: "~/.ssh/id_ed25519",
                   remote_home: "~/.claude",
                   remote_codex_home: "~/.codex",
+                  remote_agy_home: null,
                   enabled: false,
                   status: "ok",
                   claude_status: "ok",
                   codex_status: "unavailable",
+                  agy_status: "unavailable",
                   last_error: null,
                   last_sync_at: "2026-07-22T18:41:55.117Z",
                   last_sync_counts: {
