@@ -396,3 +396,47 @@ describe("Alert feed and acknowledgement", () => {
     assert.equal(feed.body.alerts.filter((a) => a.rule_id === ruleId).length, 0);
   });
 });
+
+describe("Alert feed source scoping", () => {
+  it("scopes the feed to the selected machines, keeping session-less alerts visible", async () => {
+    const created = await post("/api/alerts/rules", {
+      name: "Scope probe",
+      rule_type: "event_pattern",
+      config: { tool_name: "Bash" },
+    });
+    assert.equal(created.status, 201);
+    const ruleId = created.body.rule.id;
+    try {
+      const localSid = `alerts-scope-local-${Date.now()}`;
+      const remoteSid = `alerts-scope-remote-${Date.now()}`;
+      await postHook("PreToolUse", { session_id: localSid, tool_name: "Bash" });
+      await postHook("SessionStart", { session_id: remoteSid });
+      db.prepare("UPDATE sessions SET source = 'src_scope_probe' WHERE id = ?").run(remoteSid);
+      await postHook("PreToolUse", { session_id: remoteSid, tool_name: "Bash" });
+      stmts.insertAlertEvent.run(
+        ruleId,
+        "Scope probe",
+        "event_pattern",
+        null,
+        null,
+        "session-less",
+        null
+      );
+
+      const all = await fetch("/api/alerts?limit=200");
+      assert.equal(all.body.alerts.filter((a) => a.rule_id === ruleId).length, 3);
+
+      const remote = await fetch("/api/alerts?limit=200&sources=src_scope_probe");
+      const remoteFired = remote.body.alerts.filter((a) => a.rule_id === ruleId);
+      assert.equal(remoteFired.length, 2);
+      assert.ok(remoteFired.every((a) => a.session_id === null || a.session_id === remoteSid));
+
+      const local = await fetch("/api/alerts?limit=200&sources=local");
+      const localFired = local.body.alerts.filter((a) => a.rule_id === ruleId);
+      assert.equal(localFired.length, 2);
+      assert.ok(localFired.every((a) => a.session_id === null || a.session_id === localSid));
+    } finally {
+      await del(`/api/alerts/rules/${ruleId}`);
+    }
+  });
+});

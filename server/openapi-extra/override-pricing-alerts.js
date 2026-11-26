@@ -448,6 +448,19 @@ module.exports = {
               "alerts (and scope `total` to that subset).",
             example: "true",
           },
+          {
+            name: "sources",
+            in: "query",
+            required: false,
+            schema: { type: "string" },
+            description:
+              "Comma-separated machine ids (`local` plus remote source ids) to " +
+              "scope the feed to, matching sessions.source of each alert's " +
+              "session. Session-less alerts (rule-level, no session match) stay " +
+              "visible in every scope. Absent or empty means all sources; rule " +
+              "evaluation itself always runs globally.",
+            example: "local,src_abc123",
+          },
         ],
         responses: {
           200: {

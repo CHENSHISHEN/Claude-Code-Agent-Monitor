@@ -126,5 +126,9 @@
     "actionMuteTabby": "Tắt tiếng Tabby",
     "actionReportIssue": "Báo lỗi trên GitHub",
     "actionReleases": "Xem ghi chú phát hành"
-  }
+  },
+  "dataScope": "Phạm vi dữ liệu",
+  "scopeAll": "Tất cả nguồn",
+  "scopeLocal": "Máy này",
+  "scopeCustom": "Đã chọn {{n}}"
 }

@@ -661,5 +661,14 @@
     "remoteSourceBadgeTitle": "원격 머신에서 수집됨",
     "retryLastError": "재시도 중. 마지막 오류:"
   },
-  "cursorPathsNote": "Cursor는 Claude Code 대시보드 범위에 포함됩니다. 로컬 기록은 ~/.cursor에서 자동 검색 및 스냅샷되며 Claude 전용 SSH 가져오기는 원격 Cursor 폴더를 동기화하지 않습니다."
+  "cursorPathsNote": "Cursor는 Claude Code 대시보드 범위에 포함됩니다. 로컬 기록은 ~/.cursor에서 자동 검색 및 스냅샷되며 Claude 전용 SSH 가져오기는 원격 Cursor 폴더를 동기화하지 않습니다.",
+  "agyHome": {
+    "title": "Antigravity home",
+    "description": "conversation_summaries.db가 있는 Antigravity(agy) 데이터 디렉터리. 새 위치를 저장하면 요약 poller가 다음 틱에 전환합니다.",
+    "save": "저장",
+    "saving": "저장 중...",
+    "current": "현재:",
+    "placeholder": "/path/to/antigravity-cli",
+    "saveFailed": "Antigravity home 저장에 실패했습니다."
+  }
 }

@@ -89,5 +89,7 @@
       "loadOlder": "↑ Load older messages"
     }
   },
-  "remoteSourceBadgeTitle": "Collected from a remote machine"
+  "remoteSourceBadgeTitle": "Collected from a remote machine",
+  "localSourceBadgeTitle": "Collected on this machine",
+  "localSourceBadge": "This machine"
 }

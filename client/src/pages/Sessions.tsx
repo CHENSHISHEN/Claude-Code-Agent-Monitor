@@ -248,6 +248,7 @@ import {
   SortAsc,
   Play,
   Server,
+  Laptop,
 } from "lucide-react";
 import { api } from "../lib/api";
 import type { RemoteSource } from "../lib/api";
@@ -806,13 +807,21 @@ export function Sessions() {
                           </p>
                         </div>
                         <div className="flex shrink-0 items-center gap-2">
-                          {session.source && session.source !== "local" && (
+                          {session.source && session.source !== "local" ? (
                             <span
                               className="inline-flex items-center gap-1 text-[10px] font-semibold text-sky-300 bg-sky-500/10 border border-sky-500/25 px-1.5 py-0.5 rounded-full"
                               title={t("remoteSourceBadgeTitle", "Collected from a remote machine")}
                             >
                               <Server className="w-2.5 h-2.5" />
                               {sourceLabels.get(session.source) || session.source}
+                            </span>
+                          ) : (
+                            <span
+                              className="inline-flex items-center gap-1 text-[10px] font-semibold text-gray-400 bg-gray-500/10 border border-gray-500/25 px-1.5 py-0.5 rounded-full"
+                              title={t("localSourceBadgeTitle", "Collected on this machine")}
+                            >
+                              <Laptop className="w-2.5 h-2.5" />
+                              {t("localSourceBadge", "This machine")}
                             </span>
                           )}
                           {dashboardRunIds.has(session.id) && (

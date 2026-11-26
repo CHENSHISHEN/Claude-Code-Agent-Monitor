@@ -126,5 +126,9 @@
     "actionMuteTabby": "Tabby 음소거",
     "actionReportIssue": "GitHub에 문제 보고",
     "actionReleases": "릴리스 노트 보기"
-  }
+  },
+  "dataScope": "데이터 범위",
+  "scopeAll": "모든 소스",
+  "scopeLocal": "이 머신",
+  "scopeCustom": "{{n}}개 선택됨"
 }

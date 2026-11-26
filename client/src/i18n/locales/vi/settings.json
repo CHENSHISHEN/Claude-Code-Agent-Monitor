@@ -661,5 +661,14 @@
     "remoteSourceBadgeTitle": "Được thu thập từ một máy từ xa",
     "retryLastError": "Đang thử lại. Lỗi gần nhất:"
   },
-  "cursorPathsNote": "Cursor được bao gồm trong phạm vi dashboard Claude Code. Lịch sử cục bộ được tự động phát hiện và lưu snapshot từ ~/.cursor; import SSH chỉ đồng bộ Claude không đồng bộ thư mục Cursor từ xa."
+  "cursorPathsNote": "Cursor được bao gồm trong phạm vi dashboard Claude Code. Lịch sử cục bộ được tự động phát hiện và lưu snapshot từ ~/.cursor; import SSH chỉ đồng bộ Claude không đồng bộ thư mục Cursor từ xa.",
+  "agyHome": {
+    "title": "Thư mục gốc Antigravity",
+    "description": "Thư mục dữ liệu Antigravity (agy) chứa conversation_summaries.db. Poller tóm tắt sẽ chuyển sang vị trí mới ở chu kỳ tiếp theo.",
+    "save": "Lưu",
+    "saving": "Đang lưu...",
+    "current": "Hiện tại:",
+    "placeholder": "/path/to/antigravity-cli",
+    "saveFailed": "Không lưu được thư mục gốc Antigravity."
+  }
 }

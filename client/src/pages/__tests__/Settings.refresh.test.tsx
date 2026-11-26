@@ -231,6 +231,10 @@ vi.mock("../../lib/api", () => ({
         get: vi.fn(async () => ({ codex_home: "/test/codex" })),
         set: vi.fn(async (codexHome: string) => ({ ok: true, codex_home: codexHome })),
       },
+      agyHome: {
+        get: vi.fn(async () => ({ agy_home: "/test/antigravity-cli" })),
+        set: vi.fn(async (agyHome: string) => ({ ok: true, agy_home: agyHome })),
+      },
       exportData: vi.fn(() => "/api/settings/export"),
       cleanup: vi.fn(async () => ({
         abandoned: 0,

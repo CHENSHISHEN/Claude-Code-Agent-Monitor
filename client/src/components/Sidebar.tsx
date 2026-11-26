@@ -278,6 +278,7 @@ import { api } from "../lib/api";
 import { eventBus } from "../lib/eventBus";
 import type { UpdateStatusPayload, WSMessage } from "../lib/types";
 import { Select } from "./Select";
+import { DataScopeSelect } from "./DataScopeSelect";
 import { UPDATE_CHECK_EVENT } from "../lib/appEvents";
 
 /**
@@ -916,6 +917,14 @@ export function Sidebar({ wsConnected, collapsed, onToggle }: SidebarProps) {
           </button>
         )}
       </div>
+
+      {/* Data scope — global machine filter applied to every scoped page.
+          Collapsed-mode users switch scope via the palette or Settings. */}
+      {!collapsed && (
+        <div className="px-2 pb-2 flex-shrink-0">
+          <DataScopeSelect />
+        </div>
+      )}
 
       {/* Language controls */}
       <div className="px-2 pb-2 flex-shrink-0">

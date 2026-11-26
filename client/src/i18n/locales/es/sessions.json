@@ -89,5 +89,7 @@
       "loadOlder": "↑ Cargar mensajes anteriores"
     }
   },
-  "remoteSourceBadgeTitle": "Recopilado desde una máquina remota"
+  "remoteSourceBadgeTitle": "Recopilado desde una máquina remota",
+  "localSourceBadgeTitle": "Recopilado en esta máquina",
+  "localSourceBadge": "Esta máquina"
 }

@@ -1790,6 +1790,10 @@ export function Settings() {
   const [codexHomeInput, setCodexHomeInput] = useState("");
   const [codexHomeSaving, setCodexHomeSaving] = useState(false);
   const [codexHomeError, setCodexHomeError] = useState<string | null>(null);
+  const [agyHome, setAgyHomeState] = useState("");
+  const [agyHomeInput, setAgyHomeInput] = useState("");
+  const [agyHomeSaving, setAgyHomeSaving] = useState(false);
+  const [agyHomeError, setAgyHomeError] = useState<string | null>(null);
   const [hookModalOpen, setHookModalOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<string>("data-display");
   const tocRef = useRef<HTMLDivElement | null>(null);
@@ -1913,10 +1917,11 @@ export function Settings() {
               setCostError(err instanceof Error ? err.message : t("messages.failedLoad"));
           }
         );
-        const [pricingRes, claudeHomeRes, codexHomeRes] = await Promise.all([
+        const [pricingRes, claudeHomeRes, codexHomeRes, agyHomeRes] = await Promise.all([
           api.pricing.list(),
           api.settings.claudeHome.get(),
           api.settings.codexHome.get(),
+          api.settings.agyHome.get(),
         ]);
         if (!isCurrent()) return;
         setPricing(pricingRes.pricing);
@@ -1924,6 +1929,8 @@ export function Settings() {
         setClaudeHomeInput(claudeHomeRes.claude_home);
         setCodexHomeState(codexHomeRes.codex_home);
         setCodexHomeInput(codexHomeRes.codex_home);
+        setAgyHomeState(agyHomeRes.agy_home);
+        setAgyHomeInput(agyHomeRes.agy_home);
         setError(null);
       } catch (err) {
         if (isCurrent()) setError(err instanceof Error ? err.message : t("messages.failedLoad"));
@@ -2252,6 +2259,25 @@ export function Settings() {
       setCodexHomeError(err instanceof Error ? err.message : t("codexHome.saveFailed"));
     } finally {
       setCodexHomeSaving(false);
+    }
+  };
+
+  /**
+   * Save the Antigravity home directory override; the 5s summary poller picks
+   * the new directory up on its next tick — no restart needed.
+   */
+  const handleSaveAgyHome = async () => {
+    if (agyHomeInput === agyHome) return;
+    setAgyHomeSaving(true);
+    setAgyHomeError(null);
+    try {
+      const res = await api.settings.agyHome.set(agyHomeInput);
+      setAgyHomeState(res.agy_home);
+      setAgyHomeInput(res.agy_home);
+    } catch (err) {
+      setAgyHomeError(err instanceof Error ? err.message : t("agyHome.saveFailed"));
+    } finally {
+      setAgyHomeSaving(false);
     }
   };
 
@@ -3056,6 +3082,41 @@ export function Settings() {
               <p className="mt-2 text-xs text-gray-500">
                 {t("codexHome.current")}
                 <code className="ml-1 text-gray-400">{codexHome}</code>
+              </p>
+            )}
+          </div>
+          <div className="border-t border-border pt-5">
+            <div className="mb-2 flex items-center gap-2">
+              <p className="text-sm font-medium text-gray-200">{t("agyHome.title")}</p>
+              <code className="rounded bg-surface-3 px-1.5 py-0.5 text-[10px] text-gray-500">
+                DASHBOARD_AGY_HOME
+              </code>
+            </div>
+            <p className="mb-3 text-xs text-gray-500">{t("agyHome.description")}</p>
+            <div className="flex items-center gap-3">
+              <input
+                type="text"
+                value={agyHomeInput}
+                onChange={(e) => {
+                  setAgyHomeInput(e.target.value);
+                  setAgyHomeError(null);
+                }}
+                className="flex-1 bg-surface-4 border border-surface-3 rounded-lg px-3 py-2 text-sm text-gray-200 font-mono focus:outline-none focus:border-violet-500/50"
+                placeholder={t("agyHome.placeholder")}
+              />
+              <button
+                onClick={handleSaveAgyHome}
+                disabled={agyHomeSaving || agyHomeInput === agyHome}
+                className="btn-primary px-4 py-2 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {agyHomeSaving ? t("agyHome.saving") : t("agyHome.save")}
+              </button>
+            </div>
+            {agyHomeError && <p className="mt-2 text-xs text-red-400">{agyHomeError}</p>}
+            {agyHome && (
+              <p className="mt-2 text-xs text-gray-500">
+                {t("agyHome.current")}
+                <code className="ml-1 text-gray-400">{agyHome}</code>
               </p>
             )}
           </div>

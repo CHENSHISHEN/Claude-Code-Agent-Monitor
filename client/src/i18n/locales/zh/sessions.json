@@ -89,5 +89,7 @@
     "transcript": {
       "loadOlder": "↑ 加载更早的消息"
     }
-  }
+  },
+  "localSourceBadgeTitle": "本机采集",
+  "localSourceBadge": "本机"
 }

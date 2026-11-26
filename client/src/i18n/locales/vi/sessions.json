@@ -89,5 +89,7 @@
     "transcript": {
       "loadOlder": "↑ Tải các tin nhắn cũ hơn"
     }
-  }
+  },
+  "localSourceBadgeTitle": "Thu thập trên máy này",
+  "localSourceBadge": "Máy này"
 }

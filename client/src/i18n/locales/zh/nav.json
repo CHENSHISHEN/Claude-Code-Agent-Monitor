@@ -126,5 +126,9 @@
     "actionMuteTabby": "静音 Tabby",
     "actionReportIssue": "在 GitHub 上报告问题",
     "actionReleases": "查看发布说明"
-  }
+  },
+  "dataScope": "数据范围",
+  "scopeAll": "全部来源",
+  "scopeLocal": "本机",
+  "scopeCustom": "已选 {{n}} 个"
 }

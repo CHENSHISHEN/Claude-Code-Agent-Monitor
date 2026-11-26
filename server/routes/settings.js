@@ -55,6 +55,7 @@ const APP_VERSION = (() => {
 
 const { getSettingsPath, getClaudeHome, setClaudeHome } = require("../lib/claude-home");
 const { getCodexHome, setCodexHome } = require("../lib/codex-home");
+const { getAgyHome, setAgyHome } = require("../lib/agy-ingest");
 
 function getDbSize() {
   try {
@@ -444,6 +445,30 @@ router.put("/codex-home", (req, res) => {
   try {
     const resolved = setCodexHome(newPath);
     res.json({ ok: true, codex_home: resolved });
+  } catch (err) {
+    res.status(400).json({
+      error: { code: "INVALID_PATH", message: err.message },
+    });
+  }
+});
+
+// GET /api/settings/agy-home — get the active Antigravity data directory.
+router.get("/agy-home", (_req, res) => {
+  res.json({ agy_home: getAgyHome() });
+});
+
+// PUT /api/settings/agy-home — repoint the Antigravity summary poller. The 5s
+// poller re-reads the home each tick, so no watcher notification is needed.
+router.put("/agy-home", (req, res) => {
+  const { path: newPath } = req.body;
+  if (!newPath || typeof newPath !== "string") {
+    return res.status(400).json({
+      error: { code: "INVALID_PATH", message: "path is required and must be a string" },
+    });
+  }
+  try {
+    const resolved = setAgyHome(newPath);
+    res.json({ ok: true, agy_home: resolved });
   } catch (err) {
     res.status(400).json({
       error: { code: "INVALID_PATH", message: err.message },

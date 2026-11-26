@@ -640,6 +640,46 @@ const schemas = {
     },
   },
 
+  SettingsAgyHomeResponse: {
+    type: "object",
+    description:
+      "The Antigravity (agy) data directory the dashboard polls for conversation summaries. Defaults to DASHBOARD_AGY_HOME, then `~/.gemini/antigravity-cli`.",
+    required: ["agy_home"],
+    properties: {
+      agy_home: {
+        type: "string",
+        description: "Absolute path to the active local Antigravity data directory.",
+        example: "/Users/son/.gemini/antigravity-cli",
+      },
+    },
+  },
+
+  SettingsAgyHomeUpdateRequest: {
+    type: "object",
+    description:
+      "Request body for changing the Antigravity data directory. A leading `~` is expanded to the user's home directory; the resolved path must be absolute and point to an existing directory.",
+    required: ["path"],
+    properties: {
+      path: {
+        type: "string",
+        description:
+          "New Antigravity data directory. A leading `~/` is expanded before validation. Must resolve to an absolute existing directory.",
+        example: "~/.gemini/antigravity-cli",
+      },
+    },
+  },
+
+  SettingsAgyHomeUpdateResponse: {
+    type: "object",
+    description:
+      "Confirmation that DASHBOARD_AGY_HOME was updated and persisted to `.env`. The 5s summary poller picks the new directory up on its next tick — no server restart needed.",
+    required: ["ok", "agy_home"],
+    properties: {
+      ok: { type: "boolean", enum: [true] },
+      agy_home: { type: "string", example: "/Users/son/.gemini/antigravity-cli" },
+    },
+  },
+
   WorkflowToolRun: {
     type: "object",
     description:
@@ -1540,6 +1580,69 @@ const paths = {
                 error: {
                   code: "INVALID_PATH",
                   message: "Directory does not exist: /Users/son/.codex",
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+
+  "/api/settings/agy-home": {
+    get: {
+      tags: ["Settings"],
+      summary: "Get the active Antigravity data directory",
+      description:
+        "Returns the local Antigravity (agy) directory the dashboard polls for conversation summaries. Resolves to DASHBOARD_AGY_HOME, then `<homedir>/.gemini/antigravity-cli`.",
+      operationId: "getAgyHome",
+      responses: {
+        200: {
+          description: "Current Antigravity data directory",
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/SettingsAgyHomeResponse" },
+              example: { agy_home: "/Users/son/.gemini/antigravity-cli" },
+            },
+          },
+        },
+      },
+    },
+    put: {
+      tags: ["Settings"],
+      summary: "Update the Antigravity data directory",
+      description:
+        "Changes the Antigravity directory used for summary discovery. A leading `~/` in `path` is expanded; the result must be an existing absolute directory. On success, DASHBOARD_AGY_HOME is applied immediately and persisted to the project `.env`; the 5s summary poller switches on its next tick without a server restart.",
+      operationId: "updateAgyHome",
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: { $ref: "#/components/schemas/SettingsAgyHomeUpdateRequest" },
+            example: { path: "~/.gemini/antigravity-cli" },
+          },
+        },
+      },
+      responses: {
+        200: {
+          description: "Antigravity data directory updated",
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/SettingsAgyHomeUpdateResponse" },
+              example: { ok: true, agy_home: "/Users/son/.gemini/antigravity-cli" },
+            },
+          },
+        },
+        400: {
+          description:
+            "Invalid path — `path` missing or not a string, or the resolved path is not absolute / does not exist / is not a directory (code INVALID_PATH).",
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/ErrorResponse" },
+              example: {
+                error: {
+                  code: "INVALID_PATH",
+                  message: "Directory does not exist: /Users/son/.gemini/antigravity-cli",
                 },
               },
             },

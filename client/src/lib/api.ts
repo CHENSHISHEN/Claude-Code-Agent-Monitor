@@ -1481,6 +1481,18 @@ export const api = {
           body: JSON.stringify({ path }),
         }),
     },
+    /** Get/set the local Antigravity (agy) data root. The 5s summary poller
+     * picks the new directory up on its next tick — no restart needed. */
+    agyHome: {
+      /** @returns `{ agy_home }` — the resolved Antigravity data directory. */
+      get: () => request<{ agy_home: string }>("/settings/agy-home"),
+      /** @param path New absolute `~/.gemini/antigravity-cli`-style directory. */
+      set: (path: string) =>
+        request<{ ok: boolean; agy_home: string }>("/settings/agy-home", {
+          method: "PUT",
+          body: JSON.stringify({ path }),
+        }),
+    },
     /**
      * POST /api/settings/clear-data - DESTRUCTIVE: wipes sessions/agents/
      * events/etc. from the dashboard DB. Returns per-table row counts deleted.
@@ -2288,6 +2300,7 @@ export const api = {
       if (params?.unacked) qs.set("unacked", "true");
       if (params?.limit) qs.set("limit", String(params.limit));
       if (params?.offset) qs.set("offset", String(params.offset));
+      applyScope(qs);
       const q = qs.toString();
       return request<{
         alerts: AlertEvent[];

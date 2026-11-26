@@ -8388,6 +8388,11 @@ exports[`screen snapshots > Settings 1`] = `
         </div>
       </div>
       <div
+        class="mb-4 px-4 py-2.5 bg-red-500/10 border border-red-500/20 rounded-lg text-sm text-red-400"
+      >
+        Cannot read properties of undefined (reading 'get')
+      </div>
+      <div
         class="card overflow-x-auto mt-4"
       >
         <table
@@ -9224,7 +9229,7 @@ exports[`screen snapshots > Settings 1`] = `
               class="flex-1 bg-surface-4 border border-surface-3 rounded-lg px-3 py-2 text-sm text-gray-200 font-mono focus:outline-none focus:border-violet-500/50"
               placeholder="/path/to/claude-home"
               type="text"
-              value="/home/test/.claude"
+              value=""
             />
             <button
               class="btn-primary px-4 py-2 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
@@ -9233,16 +9238,6 @@ exports[`screen snapshots > Settings 1`] = `
               Save
             </button>
           </div>
-          <p
-            class="text-xs text-gray-500"
-          >
-            Current:
-            <code
-              class="ml-1 text-gray-400"
-            >
-              /home/test/.claude
-            </code>
-          </p>
         </div>
         <div
           class="border-t border-border pt-5"
@@ -9273,7 +9268,7 @@ exports[`screen snapshots > Settings 1`] = `
               class="flex-1 bg-surface-4 border border-surface-3 rounded-lg px-3 py-2 text-sm text-gray-200 font-mono focus:outline-none focus:border-violet-500/50"
               placeholder="/path/to/codex-home"
               type="text"
-              value="/home/test/.codex"
+              value=""
             />
             <button
               class="btn-primary px-4 py-2 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
@@ -9282,16 +9277,45 @@ exports[`screen snapshots > Settings 1`] = `
               Save
             </button>
           </div>
-          <p
-            class="mt-2 text-xs text-gray-500"
+        </div>
+        <div
+          class="border-t border-border pt-5"
+        >
+          <div
+            class="mb-2 flex items-center gap-2"
           >
-            Current:
-            <code
-              class="ml-1 text-gray-400"
+            <p
+              class="text-sm font-medium text-gray-200"
             >
-              /home/test/.codex
+              Antigravity home
+            </p>
+            <code
+              class="rounded bg-surface-3 px-1.5 py-0.5 text-[10px] text-gray-500"
+            >
+              DASHBOARD_AGY_HOME
             </code>
+          </div>
+          <p
+            class="mb-3 text-xs text-gray-500"
+          >
+            The Antigravity (agy) data directory containing conversation_summaries.db. The summary poller picks up a new location on its next tick.
           </p>
+          <div
+            class="flex items-center gap-3"
+          >
+            <input
+              class="flex-1 bg-surface-4 border border-surface-3 rounded-lg px-3 py-2 text-sm text-gray-200 font-mono focus:outline-none focus:border-violet-500/50"
+              placeholder="/path/to/antigravity-cli"
+              type="text"
+              value=""
+            />
+            <button
+              class="btn-primary px-4 py-2 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+              disabled=""
+            >
+              Save
+            </button>
+          </div>
         </div>
       </div>
     </section>

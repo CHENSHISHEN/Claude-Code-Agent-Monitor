@@ -7,9 +7,10 @@
 
 const { Router } = require("express");
 const { v4: uuidv4 } = require("uuid");
-const { stmts } = require("../db");
+const { stmts, db } = require("../db");
 const { broadcast } = require("../websocket");
 const { RULE_TYPES, validateRuleConfig, invalidateRuleCache } = require("../lib/alerts");
+const { parseSources, sourceColumnClause } = require("../lib/source-filter");
 
 const router = Router();
 
@@ -113,21 +114,44 @@ router.delete("/rules/:id", (req, res) => {
 });
 
 // GET /api/alerts - Fired-alert feed, newest first. ?unacked=true filters to
-// unacknowledged alerts; limit/offset paginate.
+// unacknowledged alerts; limit/offset paginate. ?sources= scopes the feed to
+// sessions collected on the chosen machines (rule evaluation itself stays
+// global — scoping affects what is shown, not what is monitored).
 router.get("/", (req, res) => {
   // Clamp to sane bounds — negative values would make SQLite's LIMIT/OFFSET
   // misbehave (a negative LIMIT means "no limit").
   const limit = Math.max(1, Math.min(parseInt(req.query.limit, 10) || 50, 200));
   const offset = Math.max(0, parseInt(req.query.offset, 10) || 0);
   const unackedOnly = req.query.unacked === "true";
+  const sources = parseSources(req);
 
-  const alerts = unackedOnly
-    ? stmts.listUnackedAlertEvents.all(limit, offset)
-    : stmts.listAlertEvents.all(limit, offset);
-  const total = unackedOnly
-    ? stmts.countUnackedAlertEvents.get().count
-    : stmts.countAlertEvents.get().count;
-  const unacked = stmts.countUnackedAlertEvents.get().count;
+  if (!sources) {
+    const alerts = unackedOnly
+      ? stmts.listUnackedAlertEvents.all(limit, offset)
+      : stmts.listAlertEvents.all(limit, offset);
+    const total = unackedOnly
+      ? stmts.countUnackedAlertEvents.get().count
+      : stmts.countAlertEvents.get().count;
+    const unacked = stmts.countUnackedAlertEvents.get().count;
+    res.json({ alerts, total, unacked, limit, offset });
+    return;
+  }
+
+  // Scoped path. Session-less alerts (rule-level, no session match) stay
+  // visible in every scope because they are not machine-specific.
+  const filter = sourceColumnClause(sources, "s.source");
+  const scoped = `FROM alert_events a LEFT JOIN sessions s ON s.id = a.session_id WHERE ${
+    unackedOnly ? "a.acknowledged_at IS NULL AND " : ""
+  }(a.session_id IS NULL OR ${filter.clause})`;
+  const alerts = db
+    .prepare(`SELECT a.* ${scoped} ORDER BY a.triggered_at DESC, a.id DESC LIMIT ? OFFSET ?`)
+    .all(...filter.params, limit, offset);
+  const total = db.prepare(`SELECT COUNT(*) AS count ${scoped}`).get(...filter.params).count;
+  const unacked = db
+    .prepare(
+      `SELECT COUNT(*) AS count FROM alert_events a LEFT JOIN sessions s ON s.id = a.session_id WHERE a.acknowledged_at IS NULL AND (a.session_id IS NULL OR ${filter.clause})`
+    )
+    .get(...filter.params).count;
 
   res.json({ alerts, total, unacked, limit, offset });
 });

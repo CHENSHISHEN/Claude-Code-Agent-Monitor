@@ -661,5 +661,14 @@
     "remoteSourceBadgeTitle": "Recopilado desde una máquina remota",
     "retryLastError": "Reintentando. Último error:"
   },
-  "cursorPathsNote": "Cursor está incluido en el ámbito de Claude Code del panel. El historial local se detecta y conserva automáticamente desde ~/.cursor; las importaciones SSH solo de Claude no sincronizan carpetas remotas de Cursor."
+  "cursorPathsNote": "Cursor está incluido en el ámbito de Claude Code del panel. El historial local se detecta y conserva automáticamente desde ~/.cursor; las importaciones SSH solo de Claude no sincronizan carpetas remotas de Cursor.",
+  "agyHome": {
+    "title": "Directorio de Antigravity",
+    "description": "El directorio de datos de Antigravity (agy) que contiene conversation_summaries.db. El sondeo de resúmenes cambia a la nueva ubicación en su siguiente ciclo.",
+    "save": "Guardar",
+    "saving": "Guardando...",
+    "current": "Actual:",
+    "placeholder": "/path/to/antigravity-cli",
+    "saveFailed": "No se pudo guardar el directorio de Antigravity."
+  }
 }

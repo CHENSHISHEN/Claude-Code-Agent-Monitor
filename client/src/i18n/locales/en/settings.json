@@ -661,5 +661,14 @@
     "remoteSourceBadgeTitle": "Collected from a remote machine",
     "retryLastError": "Retrying. Last error:"
   },
-  "cursorPathsNote": "Cursor is included with the Claude Code dashboard scope. Local history is discovered and snapshotted from ~/.cursor automatically; remote Cursor folders are not synced by Claude-only SSH imports."
+  "cursorPathsNote": "Cursor is included with the Claude Code dashboard scope. Local history is discovered and snapshotted from ~/.cursor automatically; remote Cursor folders are not synced by Claude-only SSH imports.",
+  "agyHome": {
+    "title": "Antigravity home",
+    "description": "The Antigravity (agy) data directory containing conversation_summaries.db. The summary poller picks up a new location on its next tick.",
+    "save": "Save",
+    "saving": "Saving...",
+    "current": "Current:",
+    "placeholder": "/path/to/antigravity-cli",
+    "saveFailed": "Failed to save Antigravity home."
+  }
 }

@@ -126,5 +126,9 @@
     "actionMuteTabby": "Silenciar a Tabby",
     "actionReportIssue": "Informar de un problema en GitHub",
     "actionReleases": "Ver las notas de la versión"
-  }
+  },
+  "dataScope": "Ámbito de datos",
+  "scopeAll": "Todas las fuentes",
+  "scopeLocal": "Esta máquina",
+  "scopeCustom": "{{n}} seleccionadas"
 }

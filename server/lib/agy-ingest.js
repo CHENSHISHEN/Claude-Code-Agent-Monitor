@@ -14,6 +14,7 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const { writeEnvFile } = require("./claude-home");
 
 // Antigravity is the only writer; never wait on its locks during a poll.
 const BUSY_TIMEOUT_MS = 250;
@@ -32,6 +33,28 @@ function getAgyHome() {
   const home = os.homedir();
   if (override) return path.resolve(override.replace(/^~(?=$|[\\/])/, home));
   return path.join(home, ".gemini", "antigravity-cli");
+}
+
+/**
+ * Update the Antigravity data home at runtime: sets process.env so the 5s
+ * summary poller picks the new directory up on its next tick (no watcher to
+ * re-arm) and persists the override to the .env file. Returns the resolved
+ * absolute path.
+ */
+function setAgyHome(newPath) {
+  const resolved = newPath.replace(/^~(?=\/)/, os.homedir());
+  if (!path.isAbsolute(resolved)) {
+    throw new Error("DASHBOARD_AGY_HOME must be an absolute path");
+  }
+  if (!fs.existsSync(resolved)) {
+    throw new Error(`Directory does not exist: ${resolved}`);
+  }
+  if (!fs.statSync(resolved).isDirectory()) {
+    throw new Error(`Not a directory: ${resolved}`);
+  }
+  writeEnvFile("DASHBOARD_AGY_HOME", resolved);
+  process.env.DASHBOARD_AGY_HOME = resolved;
+  return resolved;
 }
 
 /** Summary store path (override: DASHBOARD_AGY_STATE_DB). */
@@ -416,6 +439,7 @@ function syncAgySessions(dbModule = require("../db"), options = {}) {
 
 module.exports = {
   getAgyHome,
+  setAgyHome,
   getAgyHistoryPath,
   getAgyStatus,
   getAgySummaryDbPath,

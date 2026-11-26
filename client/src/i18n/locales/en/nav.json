@@ -126,5 +126,9 @@
     "actionMuteTabby": "Mute Tabby",
     "actionReportIssue": "Report an issue on GitHub",
     "actionReleases": "View release notes"
-  }
+  },
+  "dataScope": "Data scope",
+  "scopeAll": "All sources",
+  "scopeLocal": "This machine",
+  "scopeCustom": "{{n}} selected"
 }

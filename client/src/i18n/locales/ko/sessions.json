@@ -89,5 +89,7 @@
     "transcript": {
       "loadOlder": "↑ 이전 메시지 불러오기"
     }
-  }
+  },
+  "localSourceBadgeTitle": "이 머신에서 수집",
+  "localSourceBadge": "이 머신"
 }
