@@ -652,6 +652,40 @@ function stagingDir(sourceId, provider = "claude") {
   );
 }
 
+/** Local calendar day stamp (YYYY-MM-DD) for the daily full-mirror marker. */
+function localDayStamp(d = new Date()) {
+  const pad = (n) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+}
+
+/**
+ * Daily corrective full mirror, once per source per local day. Incremental
+ * rsync trusts size+mtime, so the first sync after local midnight re-transfers
+ * the whole tree with `--link-dest` suppressed. Attempt-based: the day is
+ * marked when the full starts, success or not. DASHBOARD_REMOTE_DAILY_FULL=0
+ * disables it (scp-only remotes are already full on every sync).
+ */
+function dailyFullDue(sourceId) {
+  const enabled = (process.env.DASHBOARD_REMOTE_DAILY_FULL ?? "1").trim();
+  if (/^(0|false|no|off)$/i.test(enabled)) return false;
+  const marker = path.join(getDataDir(), "remote-sources", sourceId, ".last-full-day");
+  const today = localDayStamp();
+  let last = null;
+  try {
+    last = fs.readFileSync(marker, "utf8").trim();
+  } catch {
+    /* no full recorded yet */
+  }
+  if (last === today) return false;
+  try {
+    fs.mkdirSync(path.dirname(marker), { recursive: true });
+    fs.writeFileSync(marker, today);
+  } catch {
+    /* best-effort marker — the full attempt still proceeds */
+  }
+  return true;
+}
+
 /**
  * Run a command with an argument array and no shell. Resolves with
  * {code, stdout, stderr}; rejects on spawn error or timeout. Never interpolates
@@ -917,7 +951,14 @@ async function mirrorViaScp(source, dest, timeoutMs, provider = "claude") {
  * against. Codex's tiny title index keeps its single-file scp so the optional
  * file's absence semantics stay identical.
  */
-async function mirrorViaRsync(source, dest, published, timeoutMs, provider = "claude") {
+async function mirrorViaRsync(
+  source,
+  dest,
+  published,
+  timeoutMs,
+  provider = "claude",
+  full = false
+) {
   assertProvider(provider);
   fs.rmSync(dest, { recursive: true, force: true });
   fs.mkdirSync(dest, { recursive: true });
@@ -926,7 +967,7 @@ async function mirrorViaRsync(source, dest, published, timeoutMs, provider = "cl
     const sessionsDest = path.join(dest, "sessions");
     fs.mkdirSync(sessionsDest, { recursive: true });
     const publishedSessions = path.join(published, "sessions");
-    const sessionsLink = fs.existsSync(publishedSessions) ? publishedSessions : null;
+    const sessionsLink = !full && fs.existsSync(publishedSessions) ? publishedSessions : null;
     const sessions = await runRsyncCopy(
       source,
       scpRemoteSpec(source, "codex"),
@@ -959,7 +1000,7 @@ async function mirrorViaRsync(source, dest, published, timeoutMs, provider = "cl
     };
   }
 
-  const linkDest = fs.existsSync(published) ? published : null;
+  const linkDest = !full && fs.existsSync(published) ? published : null;
   const result = await runRsyncCopy(
     source,
     scpRemoteSpec(source, "claude"),
@@ -1141,7 +1182,14 @@ async function mirrorRemoteTree(source, dest, timeoutMs, provider = "claude", op
   recoverPublishedTree(dest);
   const incoming = fs.mkdtempSync(`${dest}.incoming-${process.pid}-`);
   try {
-    const result = await transferRemoteTree(source, incoming, timeoutMs, provider, dest);
+    const result = await transferRemoteTree(
+      source,
+      incoming,
+      timeoutMs,
+      provider,
+      dest,
+      opts.full === true
+    );
     if (opts.beforePublish) opts.beforePublish();
     publishMirroredTree(incoming, dest);
     return result;
@@ -1216,7 +1264,7 @@ function removeMirrorTree(dir) {
 }
 
 /** Transfer into an unpublished, disposable directory using the existing OpenSSH paths. */
-async function transferRemoteTree(source, dest, timeoutMs, provider, published) {
+async function transferRemoteTree(source, dest, timeoutMs, provider, published, full = false) {
   // Antigravity is POSIX-only and mirrors two flat files; scp is its whole story.
   if (provider === "agy") {
     return mirrorViaScp(source, dest, timeoutMs, provider);
@@ -1227,10 +1275,11 @@ async function transferRemoteTree(source, dest, timeoutMs, provider, published) 
   }
 
   // Incremental fast path: both ends must have rsync (probed over SSH; Windows
-  // default shells reject `command -v` and fall through to scp).
+  // default shells reject `command -v` and fall through to scp). A `full`
+  // transfer suppresses link-dest so every byte is re-sent for correction.
   if (resolveRsyncBinary() && (await remoteRsyncAvailable(source))) {
     try {
-      return await mirrorViaRsync(source, dest, published, timeoutMs, provider);
+      return await mirrorViaRsync(source, dest, published, timeoutMs, provider, full);
     } catch (err) {
       // Remote rsync vanished or is too old for our options — rebuild the
       // generation with the always-available scp transport instead.
@@ -1771,6 +1820,7 @@ async function importMirroredProvider(dbModule, source, provider, opts = {}) {
   const dest = stagingDir(source.id, provider);
   const mirror = await mirrorRemoteTree(source, dest, SYNC_TIMEOUT_MS, provider, {
     beforePublish: () => assertSourceConfiguration(dbModule, source),
+    full: opts.full === true,
   });
   return ingestStagedProvider(dbModule, source, provider, dest, {
     ...opts,
@@ -1964,6 +2014,9 @@ async function syncSource(dbModule, source, opts = {}) {
 
   const results = {};
   const providerStates = { claude: "syncing", codex: "syncing", agy: "syncing" };
+  // Once per local day the first sync re-mirrors the full tree (corrective);
+  // explicit callers (tests, manual overrides) pass opts.full themselves.
+  const full = opts.full ?? dailyFullDue(source.id);
   try {
     emitStatus("syncing", null, providerStates);
 
@@ -1972,6 +2025,7 @@ async function syncSource(dbModule, source, opts = {}) {
         results[provider] = await importMirroredProvider(dbModule, source, provider, {
           onProgress,
           broadcast,
+          full,
         });
         providerStates[provider] = "ok";
       } catch (err) {
@@ -2103,6 +2157,7 @@ module.exports = {
   mirrorViaWslTar,
   mirrorViaScp,
   mirrorViaRsync,
+  dailyFullDue,
   mirrorRemoteTree,
   recoverPublishedTree,
   publishMirroredTree,

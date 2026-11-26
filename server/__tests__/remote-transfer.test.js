@@ -515,3 +515,40 @@ it("keeps plain scp when the remote answers the rsync probe negatively", async (
     process.env.DASHBOARD_REMOTE_RSYNC_BIN = "none";
   }
 });
+
+it("marks one full mirror per source per local day and can be disabled", () => {
+  const sync = loadSync(() => 0);
+  delete process.env.DASHBOARD_REMOTE_DAILY_FULL;
+  try {
+    assert.equal(sync.dailyFullDue("src_full_a"), true);
+    assert.equal(sync.dailyFullDue("src_full_a"), false);
+    assert.equal(sync.dailyFullDue("src_full_b"), true);
+    process.env.DASHBOARD_REMOTE_DAILY_FULL = "0";
+    assert.equal(sync.dailyFullDue("src_full_c"), false);
+  } finally {
+    delete process.env.DASHBOARD_REMOTE_DAILY_FULL;
+  }
+});
+
+it("a full mirror re-transfers every byte by suppressing --link-dest", async () => {
+  process.env.DASHBOARD_REMOTE_RSYNC_BIN = "rsync";
+  try {
+    const dest = stage("rsync-daily-full"); // published tree exists
+    const dailySource = { ...source, host: "daily-full.invalid" };
+    let links = 0;
+    const sync = loadSync((command, args, child) => {
+      if (answerRsyncProbe(command, args, child)) return 0;
+      assert.equal(command, "rsync");
+      if (args.some((a) => a.startsWith("--link-dest="))) links++;
+      fs.writeFileSync(path.join(args.at(-1), "new.jsonl"), "full history\n");
+      return 0;
+    });
+    await sync.mirrorRemoteTree(dailySource, dest, 1000, "claude", { full: true });
+    assert.equal(links, 0);
+    await sync.mirrorRemoteTree(dailySource, dest, 1000, "claude", { full: false });
+    assert.equal(links, 1);
+    assert.equal(fs.readFileSync(path.join(dest, "new.jsonl"), "utf8"), "full history\n");
+  } finally {
+    process.env.DASHBOARD_REMOTE_RSYNC_BIN = "none";
+  }
+});
