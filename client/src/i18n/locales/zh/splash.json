@@ -18,9 +18,12 @@
     "codex": {
       "description": "Codex 会话、GPT 令牌用量和成本。"
     },
+    "agy": {
+      "description": "以只读方式从本地摘要库镜像 Antigravity（agy）会话——无需钩子。"
+    },
     "both": {
-      "label": "两者",
-      "description": "所有 Claude Code、Cursor 和 Codex 会话、用量及成本。"
+      "label": "全部",
+      "description": "所有 Claude Code、Cursor、Codex 和 Antigravity 会话、用量及成本。"
     },
     "beta": "测试版",
     "continue": "进入仪表板"

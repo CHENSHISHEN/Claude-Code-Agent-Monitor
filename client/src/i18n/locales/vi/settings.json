@@ -157,10 +157,11 @@
     "claude": "Claude Code",
     "cursor": "Cursor",
     "codex": "Codex",
-    "both": "Cả hai",
+    "both": "Tất cả",
     "claudeDescription": "Hiển thị dữ liệu Claude Code và Cursor.",
     "codexDescription": "Chỉ hiển thị dữ liệu Codex.",
-    "bothDescription": "Kết hợp dữ liệu Claude Code, Cursor và Codex.",
+    "agyDescription": "Chỉ hiển thị dữ liệu Antigravity (agy), sao chép chỉ-đọc từ kho tóm tắt.",
+    "bothDescription": "Kết hợp dữ liệu Claude Code, Cursor, Codex và Antigravity.",
     "beta": "Beta"
   },
   "hooks": {
@@ -169,6 +170,7 @@
     "allInstalled": "Đã cài đầy đủ hooks",
     "someInstalled": "Đã cấu hình hooks",
     "incomplete": "Hooks chưa đầy đủ",
+    "agyPoll": "Poll chỉ-đọc",
     "reinstall": "Cài lại hooks",
     "configure": "Cấu hình hooks",
     "success": "Cài hooks thành công",
@@ -176,7 +178,7 @@
     "display": {
       "title": "Dữ liệu dashboard",
       "description": "Lọc ngay mọi chế độ xem dashboard theo sản phẩm. Bộ lọc nguồn dữ liệu máy vẫn độc lập.",
-      "both": "Cả hai"
+      "both": "Tất cả"
     },
     "modal": {
       "title": "Cài hooks cho dashboard",

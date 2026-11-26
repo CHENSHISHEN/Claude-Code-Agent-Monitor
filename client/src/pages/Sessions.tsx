@@ -303,6 +303,7 @@ type SessionProviderFilter = (typeof SESSION_PROVIDER_FILTERS)[number];
 const PROVIDER_FILTERS_BY_SCOPE: Record<ProviderScope, readonly SessionProviderFilter[]> = {
   claude: ["", "claude", "cursor"],
   codex: ["", "codex"],
+  agy: ["", "agy"],
   both: SESSION_PROVIDER_FILTERS,
 };
 

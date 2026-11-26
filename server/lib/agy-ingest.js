@@ -173,6 +173,31 @@ function readAgyHistoryPrompts(historyPath) {
 // conversation_id → fingerprint, so unchanged rows cost one string compare.
 const rowFingerprints = new Map();
 
+// Read-only mirror health surfaced through `/api/settings/info` — the agy
+// counterpart of the hook-installation status Claude/Codex report.
+const syncStatus = {
+  home: null,
+  summaryPath: null,
+  dbExists: false,
+  sessions: 0,
+  lastSyncAt: null,
+  lastError: null,
+};
+
+/** Hook-compatible provider status for the Settings UI (agy needs no hooks). */
+function getAgyStatus() {
+  return {
+    installed: syncStatus.dbExists,
+    path: syncStatus.summaryPath || getAgySummaryDbPath(),
+    home: syncStatus.home || getAgyHome(),
+    dbExists: syncStatus.dbExists,
+    sessions: syncStatus.sessions,
+    lastSyncAt: syncStatus.lastSyncAt,
+    lastError: syncStatus.lastError,
+    hooks: {},
+  };
+}
+
 function agyRowFingerprint(row) {
   return [
     row.last_modified_time || "",
@@ -316,7 +341,15 @@ function upsertAgySession(dbModule, row, id, source, prompts) {
  */
 function syncAgySessions(dbModule = require("../db"), options = {}) {
   const summaryPath = options.dbPath || getAgySummaryDbPath();
-  if (!summaryPath || !fs.existsSync(summaryPath)) return [];
+  syncStatus.summaryPath = summaryPath;
+  syncStatus.home = getAgyHome();
+  if (!summaryPath || !fs.existsSync(summaryPath)) {
+    syncStatus.dbExists = false;
+    syncStatus.sessions = 0;
+    syncStatus.lastError = null;
+    return [];
+  }
+  syncStatus.dbExists = true;
   const source = options.source || "local";
   const historyPath =
     options.historyPath === null ? null : options.historyPath || getAgyHistoryPath();
@@ -328,6 +361,9 @@ function syncAgySessions(dbModule = require("../db"), options = {}) {
     if (!open) return [];
     store = open(summaryPath);
     const rows = store.prepare(SUMMARY_QUERY).all();
+    syncStatus.sessions = rows.length;
+    syncStatus.lastSyncAt = new Date().toISOString();
+    syncStatus.lastError = null;
     const changed = [];
     for (const row of rows) {
       const id = typeof row.conversation_id === "string" ? row.conversation_id : "";
@@ -340,9 +376,10 @@ function syncAgySessions(dbModule = require("../db"), options = {}) {
       if (result) changed.push(result);
     }
     return changed;
-  } catch {
+  } catch (err) {
     // The summary store is optional and owned by Antigravity; a locked or
     // evolving schema must never affect dashboard startup or polling.
+    syncStatus.lastError = err?.message || String(err);
     return [];
   } finally {
     try {
@@ -356,6 +393,7 @@ function syncAgySessions(dbModule = require("../db"), options = {}) {
 module.exports = {
   getAgyHome,
   getAgyHistoryPath,
+  getAgyStatus,
   getAgySummaryDbPath,
   mapAgyStatus,
   parseAgyTime,

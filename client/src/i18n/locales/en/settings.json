@@ -157,10 +157,11 @@
     "claude": "Claude Code",
     "cursor": "Cursor",
     "codex": "Codex",
-    "both": "Both",
+    "both": "All",
     "claudeDescription": "Show Claude Code and Cursor data.",
     "codexDescription": "Show only Codex data.",
-    "bothDescription": "Combine Claude Code, Cursor, and Codex data.",
+    "agyDescription": "Show only Antigravity (agy) data, mirrored read-only from the summary store.",
+    "bothDescription": "Combine Claude Code, Cursor, Codex, and Antigravity data.",
     "beta": "Beta"
   },
   "hooks": {
@@ -169,6 +170,7 @@
     "allInstalled": "All hooks installed",
     "someInstalled": "Hooks configured",
     "incomplete": "Hooks incomplete",
+    "agyPoll": "Read-only polling",
     "reinstall": "Reinstall Hooks",
     "configure": "Configure Hooks",
     "success": "Hooks installed successfully",
@@ -176,7 +178,7 @@
     "display": {
       "title": "Dashboard data",
       "description": "Immediately filter every dashboard view to a product. Machine data-source filtering remains independent.",
-      "both": "Both"
+      "both": "All"
     },
     "modal": {
       "title": "Install dashboard hooks",

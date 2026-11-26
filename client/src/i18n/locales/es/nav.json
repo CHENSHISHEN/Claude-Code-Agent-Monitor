@@ -100,9 +100,10 @@
     "actionClearRecents": "Borrar los comandos recientes",
     "actionApiDocs": "Abrir la referencia de la API",
     "provider": {
-      "both": "datos de Claude y Codex",
+      "both": "datos de todos los productos",
       "claude": "solo datos de Claude",
-      "codex": "solo datos de Codex"
+      "codex": "solo datos de Codex",
+      "agy": "solo datos de Antigravity"
     },
     "on": "Activado",
     "off": "Desactivado",

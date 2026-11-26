@@ -157,10 +157,11 @@
     "claude": "Claude Code",
     "cursor": "Cursor",
     "codex": "Codex",
-    "both": "둘 다",
+    "both": "전체",
     "claudeDescription": "Claude Code 및 Cursor 데이터를 표시합니다.",
     "codexDescription": "Codex 데이터만 표시합니다.",
-    "bothDescription": "Claude Code, Cursor 및 Codex 데이터를 함께 표시합니다.",
+    "agyDescription": "요약 저장소에서 읽기 전용으로 미러링한 Antigravity (agy) 데이터만 표시합니다.",
+    "bothDescription": "Claude Code, Cursor, Codex 및 Antigravity 데이터를 함께 표시합니다.",
     "beta": "베타"
   },
   "hooks": {
@@ -169,6 +170,7 @@
     "allInstalled": "모든 hooks가 설치되었습니다",
     "someInstalled": "Hooks가 구성되었습니다",
     "incomplete": "Hooks가 불완전합니다",
+    "agyPoll": "읽기 전용 폴링",
     "reinstall": "Hooks 재설치",
     "configure": "Hooks 구성",
     "success": "Hooks가 성공적으로 설치되었습니다",
@@ -176,7 +178,7 @@
     "display": {
       "title": "대시보드 데이터",
       "description": "모든 대시보드 보기를 제품별로 즉시 필터링합니다. 머신 데이터 소스 필터는 별도로 유지됩니다.",
-      "both": "둘 다"
+      "both": "전체"
     },
     "modal": {
       "title": "대시보드 hooks 설치",

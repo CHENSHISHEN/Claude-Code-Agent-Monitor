@@ -90,13 +90,15 @@ function getTableCounts(eventCount) {
 function getHookStatus() {
   const claude = require("../../scripts/install-hooks").getClaudeHookStatus();
   const codex = require("../../scripts/install-codex-hooks").getCodexHookStatus();
+  const agy = require("../lib/agy-ingest").getAgyStatus();
   return {
     // Backward-compatible Claude fields; `providers` is the canonical product
-    // status used by the chooser UI.
+    // status used by the chooser UI. `agy` reports read-only mirror health
+    // instead of hooks — Antigravity has no hook system.
     installed: claude.installed || codex.installed,
     path: claude.path || getSettingsPath(),
     hooks: claude.hooks,
-    providers: { claude, codex },
+    providers: { claude, codex, agy },
   };
 }
 

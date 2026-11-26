@@ -18,9 +18,12 @@
     "codex": {
       "description": "Codex sessions, GPT token usage, and costs."
     },
+    "agy": {
+      "description": "Antigravity (agy) sessions mirrored read-only from the local summary store — no hooks needed."
+    },
     "both": {
-      "label": "Both",
-      "description": "All Claude Code, Cursor, and Codex sessions, usage, and costs."
+      "label": "All",
+      "description": "All Claude Code, Cursor, Codex, and Antigravity sessions, usage, and costs."
     },
     "beta": "Beta",
     "continue": "Continue to dashboard"

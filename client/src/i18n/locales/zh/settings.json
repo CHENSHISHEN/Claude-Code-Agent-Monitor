@@ -157,10 +157,11 @@
     "claude": "Claude Code",
     "cursor": "Cursor",
     "codex": "Codex",
-    "both": "两者",
+    "both": "全部",
     "claudeDescription": "显示 Claude Code 和 Cursor 数据。",
     "codexDescription": "仅显示 Codex 数据。",
-    "bothDescription": "合并 Claude Code、Cursor 和 Codex 数据。",
+    "agyDescription": "仅显示 Antigravity (agy) 数据，从摘要库只读镜像。",
+    "bothDescription": "合并 Claude Code、Cursor、Codex 和 Antigravity 数据。",
     "beta": "测试版"
   },
   "hooks": {
@@ -169,6 +170,7 @@
     "allInstalled": "所有钩子已安装",
     "someInstalled": "钩子已配置",
     "incomplete": "钩子不完整",
+    "agyPoll": "只读轮询",
     "reinstall": "重新安装钩子",
     "configure": "配置钩子",
     "success": "钩子安装成功",
@@ -176,7 +178,7 @@
     "display": {
       "title": "仪表盘数据",
       "description": "立即按产品筛选所有仪表盘视图。机器数据源筛选保持独立。",
-      "both": "两者"
+      "both": "全部"
     },
     "modal": {
       "title": "安装仪表盘钩子",

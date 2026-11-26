@@ -157,10 +157,11 @@
     "claude": "Claude Code",
     "cursor": "Cursor",
     "codex": "Codex",
-    "both": "Ambos",
+    "both": "Todo",
     "claudeDescription": "Mostrar datos de Claude Code y Cursor.",
     "codexDescription": "Mostrar solo datos de Codex.",
-    "bothDescription": "Combinar datos de Claude Code, Cursor y Codex.",
+    "agyDescription": "Mostrar solo datos de Antigravity (agy), reflejados de solo lectura desde el almacén de resúmenes.",
+    "bothDescription": "Combinar datos de Claude Code, Cursor, Codex y Antigravity.",
     "beta": "Beta"
   },
   "hooks": {
@@ -169,6 +170,7 @@
     "allInstalled": "Todos los ganchos instalados",
     "someInstalled": "Ganchos configurados",
     "incomplete": "Ganchos incompletos",
+    "agyPoll": "Sondeo de solo lectura",
     "reinstall": "Reinstalar ganchos",
     "configure": "Configurar ganchos",
     "success": "Ganchos instalados correctamente",
@@ -176,7 +178,7 @@
     "display": {
       "title": "Datos del panel",
       "description": "Filtra inmediatamente todas las vistas del panel por producto. El filtrado de fuentes de datos de máquinas permanece independiente.",
-      "both": "Ambos"
+      "both": "Todo"
     },
     "modal": {
       "title": "Instalar ganchos del panel",

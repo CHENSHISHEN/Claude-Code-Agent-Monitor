@@ -1411,13 +1411,19 @@ export const api = {
           path: string;
           hooks: Record<string, boolean>;
           providers?: Record<
-            "claude" | "codex",
+            "claude" | "codex" | "agy",
             {
               installed: boolean;
               has_dashboard_hooks?: boolean;
               has_existing_hooks?: boolean;
               path: string;
               hooks: Record<string, boolean>;
+              /** `agy` read-only mirror health (no hooks installed). */
+              home?: string;
+              dbExists?: boolean;
+              sessions?: number;
+              lastSyncAt?: string | null;
+              lastError?: string | null;
             }
           >;
         };

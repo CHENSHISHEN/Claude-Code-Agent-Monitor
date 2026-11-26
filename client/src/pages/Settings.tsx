@@ -571,7 +571,17 @@ interface SystemInfo {
     installed: boolean;
     path: string;
     hooks: Record<string, boolean>;
-    providers?: Record<"claude" | "codex", HookProviderStatus>;
+    /** `agy` carries read-only mirror health instead of hook installation. */
+    providers?: Record<
+      "claude" | "codex" | "agy",
+      HookProviderStatus & {
+        home?: string;
+        dbExists?: boolean;
+        sessions?: number;
+        lastSyncAt?: string | null;
+        lastError?: string | null;
+      }
+    >;
   };
   /**
    * Dashboard version, uptime in seconds, Node.js version, platform, and the number of open
@@ -2611,18 +2621,20 @@ export function Settings() {
         </div>
         <div className="card p-4">
           <div
-            className="grid grid-cols-1 gap-2 sm:grid-cols-3"
+            className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4"
             role="radiogroup"
             aria-label={t("display.title")}
           >
-            {(["claude", "codex", "both"] as ProviderScope[]).map((provider) => {
+            {(["claude", "codex", "agy", "both"] as ProviderScope[]).map((provider) => {
               const selected = (dataScope.provider || "claude") === provider;
               const title =
                 provider === "claude"
                   ? "Claude Code"
                   : provider === "codex"
                     ? "Codex"
-                    : t("display.both");
+                    : provider === "agy"
+                      ? "Antigravity"
+                      : t("display.both");
               return (
                 <button
                   key={provider}
@@ -2921,8 +2933,8 @@ export function Settings() {
 
           {sysInfo && (
             <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {(["claude", "codex"] as const).map((provider) => {
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {(["claude", "codex", "agy"] as const).map((provider) => {
                   const providerStatus = sysInfo.hooks.providers?.[provider];
                   const active =
                     providerStatus?.installed ?? (provider === "claude" && sysInfo.hooks.installed);
@@ -2935,15 +2947,29 @@ export function Settings() {
                           <XCircle className="w-3 h-3 text-red-400" />
                         )}
                         <span className="font-medium text-gray-300">
-                          {provider === "claude" ? "Claude Code" : "Codex"}
+                          {provider === "claude"
+                            ? "Claude Code"
+                            : provider === "codex"
+                              ? "Codex"
+                              : "Antigravity"}
                         </span>
                         {provider === "codex" && (
                           <span className="text-[10px] text-amber-300">Beta</span>
                         )}
+                        {provider === "agy" && (
+                          <span className="text-[10px] text-gray-500">{t("hooks.agyPoll")}</span>
+                        )}
                       </div>
                       <p className="mt-1 truncate text-[10px] text-gray-600">
-                        {providerStatus?.path || "Not configured"}
+                        {provider === "agy"
+                          ? providerStatus?.home || providerStatus?.path || "Not configured"
+                          : providerStatus?.path || "Not configured"}
                       </p>
+                      {provider === "agy" && providerStatus?.lastSyncAt && (
+                        <p className="mt-0.5 truncate text-[10px] text-gray-600">
+                          {providerStatus.sessions ?? 0} sessions · {providerStatus.lastSyncAt}
+                        </p>
+                      )}
                     </div>
                   );
                 })}

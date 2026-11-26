@@ -688,7 +688,7 @@ const SESSION_FILTER_COMMANDS: { status: string; labelKey: string }[] = [
 const LANGUAGES = ["en", "zh", "vi", "ko", "es"] as const;
 
 /** Product scopes the palette offers, in display order. */
-const PROVIDER_SCOPES: ProviderScope[] = ["both", "claude", "codex"];
+const PROVIDER_SCOPES: ProviderScope[] = ["both", "claude", "codex", "agy"];
 
 /**
  * Build every non-session command. Session results are appended by the palette
