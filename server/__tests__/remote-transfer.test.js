@@ -17,6 +17,8 @@ process.env.DASHBOARD_DB_PATH = path.join(root, "test.db");
 process.env.DASHBOARD_DATA_DIR = path.join(root, "data");
 process.env.CLAUDE_HOME = path.join(root, "claude");
 process.env.DASHBOARD_CODEX_HOME = path.join(root, "codex");
+// Deterministic scp-path assertions below; rsync-specific tests override this.
+process.env.DASHBOARD_REMOTE_RSYNC_BIN = "none";
 const source = { id: "src_transfer", host: "test.invalid", enabled: 1 };
 after(() => {
   require("../db").db.close();
@@ -395,4 +397,121 @@ it("probes the Antigravity summary file and honors a custom remote agy home", ()
     ),
     "~/.gemini/antigravity-cli"
   );
+});
+
+/** Mock handler answering the availability probe the rsync transport sends. */
+function answerRsyncProbe(command, args, child) {
+  if (args.at(-1) !== "command -v rsync") return false;
+  child.stdout.emit("data", "/usr/bin/rsync\n");
+  return true;
+}
+
+it("transfers incrementally with rsync --link-dest once a tree is published", async () => {
+  process.env.DASHBOARD_REMOTE_RSYNC_BIN = "rsync";
+  try {
+    const dest = path.join(root, "rsync-fresh"); // no published tree yet
+    const rsyncSource = { ...source, host: "rsync.invalid" };
+    let sawLinkDest = false;
+    const sync = loadSync((command, args, child) => {
+      if (answerRsyncProbe(command, args, child)) return 0;
+      assert.equal(command, "rsync");
+      assert.ok(args.includes("-a"));
+      const link = args.find((a) => a.startsWith("--link-dest="));
+      if (fs.existsSync(dest)) {
+        assert.equal(link, `--link-dest=${dest}`);
+        sawLinkDest = true;
+      } else {
+        assert.equal(link, undefined);
+      }
+      assert.ok(args.at(-2).endsWith("/."), "copies the remote directory contents");
+      fs.writeFileSync(path.join(args.at(-1), "new.jsonl"), "new history\n");
+      return 0;
+    });
+    await sync.mirrorRemoteTree(rsyncSource, dest, 1000);
+    await sync.mirrorRemoteTree(rsyncSource, dest, 1000);
+    assert.deepEqual(fs.readdirSync(dest), ["new.jsonl"]);
+    assert.equal(sawLinkDest, true);
+  } finally {
+    process.env.DASHBOARD_REMOTE_RSYNC_BIN = "none";
+  }
+});
+
+it("rsync mirrors codex sessions while the title index stays a single-file scp", async () => {
+  process.env.DASHBOARD_REMOTE_RSYNC_BIN = "rsync";
+  try {
+    const dest = stage("rsync-codex");
+    fs.mkdirSync(path.join(dest, "sessions"));
+    fs.writeFileSync(path.join(dest, "sessions", "old.jsonl"), "old\n");
+    const codexSource = { ...source, host: "rsync-codex.invalid" };
+    const commands = [];
+    const sync = loadSync((command, args, child) => {
+      if (answerRsyncProbe(command, args, child)) return 0;
+      commands.push(path.basename(command));
+      if (command === "rsync") {
+        assert.equal(
+          args.find((a) => a.startsWith("--link-dest=")),
+          `--link-dest=${path.join(dest, "sessions")}`
+        );
+        fs.writeFileSync(path.join(args.at(-1), "rollout.jsonl"), "rollout\n");
+        return 0;
+      }
+      assert.ok(args.at(-2).endsWith("session_index.jsonl"));
+      assert.ok(!args.includes("-r"));
+      fs.writeFileSync(args.at(-1), "{}\n");
+      return 0;
+    });
+    const result = await sync.mirrorRemoteTree(codexSource, dest, 1000, "codex");
+    assert.equal(result.titleIndexWarning, null);
+    assert.deepEqual(fs.readdirSync(dest).sort(), ["session_index.jsonl", "sessions"]);
+    assert.deepEqual(fs.readdirSync(path.join(dest, "sessions")), ["rollout.jsonl"]);
+    assert.deepEqual(commands, ["rsync", "scp"]);
+  } finally {
+    process.env.DASHBOARD_REMOTE_RSYNC_BIN = "none";
+  }
+});
+
+it("rebuilds the generation with scp when the remote rsync breaks mid-run", async () => {
+  process.env.DASHBOARD_REMOTE_RSYNC_BIN = "rsync";
+  try {
+    const dest = stage("rsync-broken");
+    const brokenSource = { ...source, host: "rsync-broken.invalid" };
+    const seen = [];
+    const sync = loadSync((command, args, child) => {
+      if (answerRsyncProbe(command, args, child)) return 0;
+      seen.push(path.basename(command));
+      if (command === "rsync") {
+        child.stderr.emit("data", "sh: rsync: command not found");
+        return 127;
+      }
+      assert.ok(args.includes("-r"));
+      fs.writeFileSync(path.join(args.at(-1), "new.jsonl"), "via scp\n");
+      return 0;
+    });
+    await sync.mirrorRemoteTree(brokenSource, dest, 1000);
+    assert.deepEqual(fs.readdirSync(dest), ["new.jsonl"]);
+    assert.deepEqual(seen, ["rsync", "scp"]);
+  } finally {
+    process.env.DASHBOARD_REMOTE_RSYNC_BIN = "none";
+  }
+});
+
+it("keeps plain scp when the remote answers the rsync probe negatively", async () => {
+  process.env.DASHBOARD_REMOTE_RSYNC_BIN = "rsync";
+  try {
+    const dest = stage("rsync-absent");
+    const absentSource = { ...source, host: "rsync-absent.invalid" };
+    const seen = [];
+    const sync = loadSync((command, args) => {
+      if (args.at(-1) === "command -v rsync") return 1;
+      seen.push(path.basename(command));
+      assert.ok(args.includes("-r"));
+      fs.writeFileSync(path.join(args.at(-1), "new.jsonl"), "via scp\n");
+      return 0;
+    });
+    await sync.mirrorRemoteTree(absentSource, dest, 1000);
+    assert.deepEqual(fs.readdirSync(dest), ["new.jsonl"]);
+    assert.deepEqual(seen, ["scp"]);
+  } finally {
+    process.env.DASHBOARD_REMOTE_RSYNC_BIN = "none";
+  }
 });

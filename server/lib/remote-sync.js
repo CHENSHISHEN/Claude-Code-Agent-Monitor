@@ -10,13 +10,18 @@
  *      ssh-agent, keys, known_hosts. This module stores and handles NO secrets;
  *      a source's `host` is just an ssh destination (user@host or a config alias)
  *      and `identity_file` is at most a path to a key the user already controls.
- *   2. `scp -r` mirrors remote Claude `<home>/projects` and Codex
- *      `<home>/sessions` trees into isolated provider staging dirs. Codex also
- *      receives its lightweight native title index without copying credentials
- *      or unrelated config. Antigravity mirrors only its two small summary
- *      files (`conversation_summaries.db` + optional `history.jsonl`) — its
- *      multi-GB conversations/ protobuf tree is never pulled. Only OpenSSH is
- *      required on the remote — no rsync.
+ *   2. Provider trees are mirrored into isolated staging dirs and published
+ *      atomically (rename + `.previous` rollback). When BOTH ends have rsync,
+ *      recursive trees transfer incrementally via
+ *      `rsync -a --link-dest=<published tree>` — unchanged files hardlink to
+ *      the previous generation so only changed bytes cross the wire. Without
+ *      rsync the transport is a plain `scp -r` re-copy, fine for LAN-scale
+ *      histories. Codex also receives its lightweight native title index
+ *      without copying credentials or unrelated config. Antigravity mirrors
+ *      only its two small summary files (`conversation_summaries.db` +
+ *      optional `history.jsonl`) — its multi-GB conversations/ protobuf tree
+ *      is never pulled. Only OpenSSH is required on the remote; rsync is an
+ *      optional accelerator.
  *   3. The SAME provider importer the dashboard uses locally parses the mirror,
  *      so remote sessions, agents, tokens, costs, lifecycle state, and native
  *      Codex rename titles line up with local history. Imported rows are then
@@ -384,6 +389,44 @@ async function scpOptionArgs(source) {
   return args;
 }
 
+/**
+ * Resolve the local rsync binary for the incremental transport. Honors
+ * DASHBOARD_REMOTE_RSYNC_BIN: an explicit path pins a build (e.g. Homebrew
+ * rsync when the OS ships an unsuitable one), while "none"/"0"/"false" forces
+ * the scp transport (tests use this for determinism). Without the override the
+ * PATH is scanned; Windows has no fallback because rsync is not part of
+ * Windows OpenSSH. Returns null when unavailable.
+ */
+let rsyncBinaryCache;
+function resolveRsyncBinary() {
+  const override = process.env.DASHBOARD_REMOTE_RSYNC_BIN;
+  if (override) {
+    const trimmed = override.trim();
+    return /^(none|0|false)$/i.test(trimmed) ? null : trimmed;
+  }
+  if (rsyncBinaryCache !== undefined) return rsyncBinaryCache;
+  const exe = process.platform === "win32" ? "rsync.exe" : "rsync";
+  const pathDirs = (process.env.PATH || "").split(path.delimiter).filter(Boolean);
+  rsyncBinaryCache = null;
+  for (const dir of pathDirs) {
+    try {
+      const full = path.join(dir, exe);
+      if (fs.existsSync(full)) {
+        rsyncBinaryCache = full;
+        break;
+      }
+    } catch {
+      /* try next PATH entry */
+    }
+  }
+  return rsyncBinaryCache;
+}
+
+/** Shell-quote one token of the `-e` remote-shell command rsync re-parses. */
+function shellQuoteArg(arg) {
+  return /^[A-Za-z0-9@%+=:,./_-]*$/.test(arg) ? arg : `'${arg.replace(/'/g, `'\\''`)}'`;
+}
+
 function assertProvider(provider) {
   if (!REMOTE_PROVIDERS.includes(provider)) {
     throw new Error(`Unsupported remote provider: ${provider}`);
@@ -677,6 +720,28 @@ async function runSsh(source, remoteCmd, timeoutMs) {
   });
 }
 
+// Remote rsync availability, cached per host key with a TTL so an rsync
+// installed later is picked up without a dashboard restart. Probed over plain
+// SSH; Windows default shells reject `command -v` and fall through to scp.
+const remoteRsyncCache = new Map();
+const RSYNC_PROBE_TTL_MS = 600_000;
+
+async function remoteRsyncAvailable(source) {
+  const key = `${source.host}\0${source.ssh_port ?? ""}\0${source.identity_file ?? ""}`;
+  const hit = remoteRsyncCache.get(key);
+  if (hit && Date.now() - hit.at < RSYNC_PROBE_TTL_MS) return hit.available;
+  let available = false;
+  try {
+    const probe = await runSsh(source, "command -v rsync", TEST_TIMEOUT_MS);
+    const found = probe.stdout.trim();
+    available = probe.code === 0 && !!found && !/\s/.test(found);
+  } catch {
+    /* unreachable remote or non-POSIX shell — scp transport */
+  }
+  remoteRsyncCache.set(key, { available, at: Date.now() });
+  return available;
+}
+
 async function runScpCopy(source, remoteSpec, dest, timeoutMs, { legacy = false, recursive } = {}) {
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   const args = recursive ? ["-r", "-p"] : ["-p"];
@@ -707,6 +772,42 @@ async function copyViaScp(source, remoteSpec, dest, timeoutMs, options = {}) {
     });
   }
   return scpResult;
+}
+
+/** True when the remote rsync is missing or too old for our options — scp applies. */
+function isRsyncUnavailableResult(result) {
+  const detail = stripAnsi(result?.stderr || "").toLowerCase();
+  return (
+    detail.includes("command not found") ||
+    detail.includes("unknown option") ||
+    detail.includes("invalid option") ||
+    detail.includes("protocol version")
+  );
+}
+
+function rsyncUnavailableError(detail) {
+  const err = new Error(`rsync unusable on remote: ${detail || "unspecified failure"}`);
+  err.code = "RSYNC_UNAVAILABLE";
+  return err;
+}
+
+/**
+ * Pull `remoteSpec` (`host:path/.`) into `destDir` with rsync. `linkDest` —
+ * the currently published tree, when one exists — makes the new generation
+ * hardlink unchanged files instead of re-transferring them, so a steady-state
+ * sync moves only the bytes that changed remotely. Publication stays atomic:
+ * the staging dir is disposable until the rename, exactly like the scp path.
+ */
+async function runRsyncCopy(source, remoteSpec, destDir, linkDest, timeoutMs) {
+  const bin = resolveRsyncBinary();
+  if (!bin) throw new Error("rsync not available locally");
+  const args = ["-a"];
+  if (linkDest) args.push(`--link-dest=${linkDest}`);
+  const sshCommand = [resolveSshBinary("ssh"), ...(await sshOptionArgs(source))]
+    .map(shellQuoteArg)
+    .join(" ");
+  args.push("-e", sshCommand, remoteSpec, destDir);
+  return runCommand(bin, args, { timeoutMs, env: buildSshChildEnv() });
 }
 
 function isMissingRemotePathResult(result) {
@@ -806,6 +907,73 @@ async function mirrorViaScp(source, dest, timeoutMs, provider = "claude") {
   if (scpResult.code !== 0) {
     if (isMissingRemotePathResult(scpResult)) throw missingHistoryError(source, "claude");
     throw formatTransferError("scp", scpResult);
+  }
+  return { titleIndexWarning: null };
+}
+
+/**
+ * Mirror one provider tree with rsync (`-a --link-dest`). Same contract as
+ * mirrorViaScp, plus `published` — the live tree unchanged files hardlink
+ * against. Codex's tiny title index keeps its single-file scp so the optional
+ * file's absence semantics stay identical.
+ */
+async function mirrorViaRsync(source, dest, published, timeoutMs, provider = "claude") {
+  assertProvider(provider);
+  fs.rmSync(dest, { recursive: true, force: true });
+  fs.mkdirSync(dest, { recursive: true });
+
+  if (provider === "codex") {
+    const sessionsDest = path.join(dest, "sessions");
+    fs.mkdirSync(sessionsDest, { recursive: true });
+    const publishedSessions = path.join(published, "sessions");
+    const sessionsLink = fs.existsSync(publishedSessions) ? publishedSessions : null;
+    const sessions = await runRsyncCopy(
+      source,
+      scpRemoteSpec(source, "codex"),
+      sessionsDest,
+      sessionsLink,
+      timeoutMs
+    );
+    if (sessions.code !== 0) {
+      // "command not found" must win over the broader missing-path match.
+      if (isRsyncUnavailableResult(sessions)) {
+        throw rsyncUnavailableError(stripAnsi((sessions.stderr || "").trim()).slice(0, 200));
+      }
+      if (isMissingRemotePathResult(sessions)) throw missingHistoryError(source, "codex");
+      throw formatTransferError("rsync", sessions);
+    }
+    const home = normalizedRemoteHome(source, "codex").replace(/\/+$/, "");
+    const titleIndex = await copyViaScp(
+      source,
+      `${source.host}:${home}/session_index.jsonl`,
+      path.join(dest, "session_index.jsonl"),
+      timeoutMs,
+      { recursive: false }
+    );
+    return {
+      titleIndexWarning:
+        titleIndex.code === 0
+          ? null
+          : stripAnsi((titleIndex.stderr || "").trim()).slice(0, 400) ||
+            "Codex title index was unavailable",
+    };
+  }
+
+  const linkDest = fs.existsSync(published) ? published : null;
+  const result = await runRsyncCopy(
+    source,
+    scpRemoteSpec(source, "claude"),
+    dest,
+    linkDest,
+    timeoutMs
+  );
+  if (result.code !== 0) {
+    // "command not found" must win over the broader missing-path match.
+    if (isRsyncUnavailableResult(result)) {
+      throw rsyncUnavailableError(stripAnsi((result.stderr || "").trim()).slice(0, 200));
+    }
+    if (isMissingRemotePathResult(result)) throw missingHistoryError(source, "claude");
+    throw formatTransferError("rsync", result);
   }
   return { titleIndexWarning: null };
 }
@@ -966,13 +1134,14 @@ function mirrorViaWslTar(source, wslHome, dest, timeoutMs, provider = "claude") 
  * present in WSL, streams a tar archive from `wsl.exe` instead.
  */
 async function mirrorRemoteTree(source, dest, timeoutMs, provider = "claude", opts = {}) {
-  // Keep the last complete tree readable while a new SCP/tar generation is in flight.
-  // A failed transfer is never eligible for ingestion. This does not resume SCP bytes.
+  // Keep the last complete tree readable while a new rsync/scp/tar generation
+  // is in flight. A failed transfer is never eligible for ingestion. This does
+  // not resume transfer bytes; incremental rsync recovers the waste instead.
   fs.mkdirSync(path.dirname(dest), { recursive: true });
   recoverPublishedTree(dest);
   const incoming = fs.mkdtempSync(`${dest}.incoming-${process.pid}-`);
   try {
-    const result = await transferRemoteTree(source, incoming, timeoutMs, provider);
+    const result = await transferRemoteTree(source, incoming, timeoutMs, provider, dest);
     if (opts.beforePublish) opts.beforePublish();
     publishMirroredTree(incoming, dest);
     return result;
@@ -1047,7 +1216,7 @@ function removeMirrorTree(dir) {
 }
 
 /** Transfer into an unpublished, disposable directory using the existing OpenSSH paths. */
-async function transferRemoteTree(source, dest, timeoutMs, provider) {
+async function transferRemoteTree(source, dest, timeoutMs, provider, published) {
   // Antigravity is POSIX-only and mirrors two flat files; scp is its whole story.
   if (provider === "agy") {
     return mirrorViaScp(source, dest, timeoutMs, provider);
@@ -1055,6 +1224,18 @@ async function transferRemoteTree(source, dest, timeoutMs, provider) {
   const home = normalizedRemoteHome(source, provider);
   if (isWslRemoteHome(home)) {
     return mirrorViaWslTar(source, home.slice(4), dest, timeoutMs, provider);
+  }
+
+  // Incremental fast path: both ends must have rsync (probed over SSH; Windows
+  // default shells reject `command -v` and fall through to scp).
+  if (resolveRsyncBinary() && (await remoteRsyncAvailable(source))) {
+    try {
+      return await mirrorViaRsync(source, dest, published, timeoutMs, provider);
+    } catch (err) {
+      // Remote rsync vanished or is too old for our options — rebuild the
+      // generation with the always-available scp transport instead.
+      if (err?.code !== "RSYNC_UNAVAILABLE") throw err;
+    }
   }
 
   try {
@@ -1921,6 +2102,7 @@ module.exports = {
   wslPathExists,
   mirrorViaWslTar,
   mirrorViaScp,
+  mirrorViaRsync,
   mirrorRemoteTree,
   recoverPublishedTree,
   publishMirroredTree,
