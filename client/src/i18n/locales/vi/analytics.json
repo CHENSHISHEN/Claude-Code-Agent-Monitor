@@ -50,5 +50,14 @@
   "noSessionTrendData": "Chưa có dữ liệu xu hướng phiên.",
   "last7Days": "7 ngày gần nhất",
   "less": "Ít",
-  "more": "Nhiều"
+  "more": "Nhiều",
+  "rangeLabel": "Khoảng thời gian",
+  "rangeToday": "Hôm nay",
+  "range24h": "24 giờ",
+  "range7d": "7 ngày",
+  "range30d": "30 ngày",
+  "rangeAll": "Tất cả",
+  "rangeCustom": "Tùy chọn",
+  "rangeFrom": "Từ ngày",
+  "rangeTo": "Đến ngày"
 }

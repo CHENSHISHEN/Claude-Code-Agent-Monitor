@@ -161,8 +161,7 @@
     "claudeDescription": "显示 Claude Code 和 Cursor 数据。",
     "codexDescription": "仅显示 Codex 数据。",
     "agyDescription": "仅显示 Antigravity (agy) 数据，从摘要库只读镜像。",
-    "bothDescription": "合并 Claude Code、Cursor、Codex 和 Antigravity 数据。",
-    "beta": "测试版"
+    "bothDescription": "合并 Claude Code、Cursor、Codex 和 Antigravity 数据。"
   },
   "hooks": {
     "title": "钩子配置",

@@ -25,7 +25,6 @@
       "label": "全部",
       "description": "所有 Claude Code、Cursor、Codex 和 Antigravity 会话、用量及成本。"
     },
-    "beta": "测试版",
     "continue": "进入仪表板"
   },
   "hookGate": {

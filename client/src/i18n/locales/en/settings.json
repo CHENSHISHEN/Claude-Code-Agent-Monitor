@@ -161,8 +161,7 @@
     "claudeDescription": "Show Claude Code and Cursor data.",
     "codexDescription": "Show only Codex data.",
     "agyDescription": "Show only Antigravity (agy) data, mirrored read-only from the summary store.",
-    "bothDescription": "Combine Claude Code, Cursor, Codex, and Antigravity data.",
-    "beta": "Beta"
+    "bothDescription": "Combine Claude Code, Cursor, Codex, and Antigravity data."
   },
   "hooks": {
     "title": "Hook Configuration",

@@ -3,7 +3,6 @@
   "subtitle": "Inspect and understand your local agent setup.",
   "provider": {
     "aria": "Configuration provider",
-    "beta": "BETA",
     "claude": {
       "label": "Claude Code",
       "subtitle": "Your Claude Code setup at a glance — plugins, skills, subagents, MCP servers, hooks, and settings."
@@ -11,7 +10,29 @@
     "codex": {
       "label": "Codex",
       "subtitle": "Manage your local Codex configuration, models, profiles, MCP servers, skills, hooks, and rules."
+    },
+    "agy": {
+      "label": "Antigravity",
+      "subtitle": "Read-only view of your local Antigravity (agy) home — settings, MCP servers, and built-in skills."
     }
+  },
+  "agy": {
+    "agy.model": "Model",
+    "agy.agentMode": "Agent mode",
+    "agy.mcp": "MCP servers",
+    "agy.builtinSkills": "Built-in skills",
+    "agy.allowedCommands": "Allowed commands",
+    "agy.trustedWorkspaces": "Trusted workspaces",
+    "agy.verbosity": "Verbosity",
+    "agy.nonWorkspaceAccess": "Non-workspace access",
+    "agy.enabled": "Enabled",
+    "agy.disabled": "Disabled",
+    "agy.mcpTitle": "MCP servers",
+    "agy.mcpTools": "{{count}} tools",
+    "agy.builtinSkillsTitle": "Built-in skills",
+    "agy.settingsFile": "settings.json",
+    "agy.empty": "Nothing found",
+    "agy.loadError": "Failed to load Antigravity config: {{message}}"
   },
   "codex": {
     "title": "Codex configuration",

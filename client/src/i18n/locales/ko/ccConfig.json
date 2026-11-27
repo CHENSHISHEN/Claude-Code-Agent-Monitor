@@ -3,7 +3,6 @@
   "subtitle": "로컬 Agent 설정을 확인하고 이해하세요.",
   "provider": {
     "aria": "설정 제공자",
-    "beta": "베타",
     "claude": {
       "label": "Claude Code",
       "subtitle": "플러그인, 스킬, Subagent, MCP 서버, hooks, 설정 등 Claude Code 구성을 한눈에 확인하세요."
@@ -11,7 +10,29 @@
     "codex": {
       "label": "Codex",
       "subtitle": "로컬 Codex 설정, 모델, 프로필, MCP 서버, 스킬, hooks, 규칙을 관리합니다."
+    },
+    "agy": {
+      "label": "Antigravity",
+      "subtitle": "로컬 Antigravity(agy) 홈의 읽기 전용 보기 — 설정, MCP 서버, 내장 스킬."
     }
+  },
+  "agy": {
+    "agy.model": "모델",
+    "agy.agentMode": "에이전트 모드",
+    "agy.mcp": "MCP 서버",
+    "agy.builtinSkills": "내장 스킬",
+    "agy.allowedCommands": "허용된 명령",
+    "agy.trustedWorkspaces": "신뢰한 워크스페이스",
+    "agy.verbosity": "상세도",
+    "agy.nonWorkspaceAccess": "워크스페이스 외 접근",
+    "agy.enabled": "켜짐",
+    "agy.disabled": "꺼짐",
+    "agy.mcpTitle": "MCP 서버",
+    "agy.mcpTools": "도구 {{count}}개",
+    "agy.builtinSkillsTitle": "내장 스킬",
+    "agy.settingsFile": "settings.json",
+    "agy.empty": "항목이 없습니다",
+    "agy.loadError": "Antigravity 설정을 불러오지 못했습니다: {{message}}"
   },
   "codex": {
     "title": "Codex 설정",

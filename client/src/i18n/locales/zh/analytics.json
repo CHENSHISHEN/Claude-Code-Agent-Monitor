@@ -50,5 +50,14 @@
   "noSessionTrendData": "暂无会话趋势数据。",
   "last7Days": "过去 7 天",
   "less": "少",
-  "more": "多"
+  "more": "多",
+  "rangeLabel": "时间范围",
+  "rangeToday": "今天",
+  "range24h": "24 小时",
+  "range7d": "7 天",
+  "range30d": "30 天",
+  "rangeAll": "全部",
+  "rangeCustom": "自定义",
+  "rangeFrom": "开始日期",
+  "rangeTo": "结束日期"
 }

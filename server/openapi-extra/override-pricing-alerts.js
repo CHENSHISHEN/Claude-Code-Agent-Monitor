@@ -336,6 +336,27 @@ module.exports = {
               "for all sources. Narrows the aggregate cost to the given origins.",
             example: "local",
           },
+          {
+            name: "from",
+            in: "query",
+            required: false,
+            schema: { type: "string" },
+            description:
+              "Optional window start for the Analytics time-range selector: a UTC ISO " +
+              "instant or a bare YYYY-MM-DD date (server-local midnight). Filters on the " +
+              "owning session's `started_at`.",
+            example: "2026-11-27T00:00:00.000Z",
+          },
+          {
+            name: "to",
+            in: "query",
+            required: false,
+            schema: { type: "string" },
+            description:
+              "Optional exclusive window end; same formats as `from` (a bare date covers " +
+              "that whole day). Malformed values return 400 INVALID_RANGE.",
+            example: "2026-11-28T00:00:00.000Z",
+          },
         ],
         responses: {
           200: {

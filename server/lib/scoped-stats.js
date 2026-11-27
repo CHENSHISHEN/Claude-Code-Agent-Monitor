@@ -3,6 +3,11 @@
  * @description Provider- and source-scoped variants of the dashboard aggregate
  * queries. They keep all statistics aligned with the global data selectors
  * without changing the fast prepared-statement path when no scope is active.
+ * Every helper also accepts an optional time window (`range`, precomputed UTC
+ * instants) so the Analytics page can narrow its metrics to today / 24h / 7d /
+ * 30d / a custom span. Sessions window on `started_at`; event-driven metrics
+ * window on `events.created_at` so a long-running session's fresh activity
+ * still lands in a "today" view.
  * @author Son Nguyen <hoangson091104@gmail.com>
  */
 
@@ -10,7 +15,15 @@ function placeholders(values) {
   return values.map(() => "?").join(",");
 }
 
-function sessionScope(sources, providers, alias = "") {
+/**
+ * Optional time window shared by every helper: `{ from, to }` are UTC ISO
+ * instants (either may be null for an open bound). Date-only values are not
+ * accepted — callers convert local dates to instants so day boundaries match
+ * the viewer's timezone.
+ * @typedef {{from?: string|null, to?: string|null}} StatsRange
+ */
+
+function sessionScope(sources, providers, alias = "", range = null) {
   const prefix = alias ? `${alias}.` : "";
   const clauses = [];
   const params = [];
@@ -22,12 +35,36 @@ function sessionScope(sources, providers, alias = "") {
     clauses.push(`${prefix}provider IN (${placeholders(providers)})`);
     params.push(...providers);
   }
+  if (range?.from) {
+    clauses.push(`${prefix}started_at >= ?`);
+    params.push(range.from);
+  }
+  if (range?.to) {
+    clauses.push(`${prefix}started_at < ?`);
+    params.push(range.to);
+  }
   return { where: clauses.length ? `WHERE ${clauses.join(" AND ")}` : "", params };
 }
 
-function sessionSubquery(sources, providers) {
-  const scope = sessionScope(sources, providers);
+function sessionSubquery(sources, providers, range = null) {
+  const scope = sessionScope(sources, providers, "", range);
   return { sql: `SELECT id FROM sessions ${scope.where}`, params: scope.params };
+}
+
+/** WHERE fragment bounding an event column (`created_at`) to the range. */
+function eventRangeClause(range) {
+  if (!range?.from && !range?.to) return { where: "", params: [] };
+  const clauses = [];
+  const params = [];
+  if (range.from) {
+    clauses.push("created_at >= ?");
+    params.push(range.from);
+  }
+  if (range.to) {
+    clauses.push("created_at < ?");
+    params.push(range.to);
+  }
+  return { where: clauses.join(" AND "), params };
 }
 
 const GLOBAL_STATS_SQL = `SELECT
@@ -46,10 +83,10 @@ function globalStatsSql(db) {
       );
 }
 
-function statsOverview(db, sources, providers) {
-  const scope = sessionScope(sources, providers);
+function statsOverview(db, sources, providers, range = null) {
+  const scope = sessionScope(sources, providers, "", range);
   const sessions = `SELECT id FROM sessions ${scope.where}`;
-  const active = sessionScope(sources, providers);
+  const active = sessionScope(sources, providers, "", range);
   const activeWhere = active.where
     ? `${active.where} AND status = 'active'`
     : "WHERE status = 'active'";
@@ -69,8 +106,8 @@ function statsOverview(db, sources, providers) {
     .get(...scope.params, ...active.params, ...scope.params, ...scope.params, ...scope.params);
 }
 
-function agentStatusCounts(db, sources, providers) {
-  const scope = sessionSubquery(sources, providers);
+function agentStatusCounts(db, sources, providers, range = null) {
+  const scope = sessionSubquery(sources, providers, range);
   return db
     .prepare(
       `SELECT status, COUNT(*) as count FROM agents WHERE session_id IN (${scope.sql}) GROUP BY status`
@@ -78,8 +115,8 @@ function agentStatusCounts(db, sources, providers) {
     .all(...scope.params);
 }
 
-function sessionStatusCounts(db, sources, providers) {
-  const scope = sessionScope(sources, providers);
+function sessionStatusCounts(db, sources, providers, range = null) {
+  const scope = sessionScope(sources, providers, "", range);
   return db
     .prepare(`SELECT status, COUNT(*) as count FROM sessions ${scope.where} GROUP BY status`)
     .all(...scope.params);
@@ -96,8 +133,8 @@ function countEventsToday(db, sources, providers, todayStart) {
     .get(todayStart, ...scope.params);
 }
 
-function tokenTotals(db, sources, providers) {
-  const scope = sessionSubquery(sources, providers);
+function tokenTotals(db, sources, providers, range = null) {
+  const scope = sessionSubquery(sources, providers, range);
   return db
     .prepare(
       `SELECT
@@ -114,43 +151,49 @@ function tokenTotals(db, sources, providers) {
     .get(...scope.params);
 }
 
-function toolUsageCounts(db, sources, providers) {
+function toolUsageCounts(db, sources, providers, range = null) {
   const scope = sessionSubquery(sources, providers);
+  const window = eventRangeClause(range);
+  const where = ["tool_name IS NOT NULL", window.where].filter(Boolean).join(" AND ");
   return db
     .prepare(
       `SELECT tool_name, COUNT(*) as count FROM events
-       WHERE tool_name IS NOT NULL AND session_id IN (${scope.sql})
+       WHERE ${where} AND session_id IN (${scope.sql})
        GROUP BY tool_name ORDER BY count DESC LIMIT 20`
     )
-    .all(...scope.params);
+    .all(...window.params, ...scope.params);
 }
 
-function dailyEventCounts(db, sources, providers, tzModifier) {
+function dailyEventCounts(db, sources, providers, tzModifier, range = null) {
   const scope = sessionSubquery(sources, providers);
+  const window = eventRangeClause(range);
+  const where = ["created_at >= DATE('now', '-365 days')", window.where]
+    .filter(Boolean)
+    .join(" AND ");
   return db
     .prepare(
       `SELECT DATE(created_at, ?) as date, COUNT(*) as count FROM events
-       WHERE created_at >= DATE('now', '-365 days') AND session_id IN (${scope.sql})
+       WHERE ${where} AND session_id IN (${scope.sql})
        GROUP BY 1 ORDER BY date ASC`
     )
-    .all(tzModifier, ...scope.params);
+    .all(tzModifier, ...window.params, ...scope.params);
 }
 
-function dailySessionCounts(db, sources, providers, tzModifier) {
-  const scope = sessionScope(sources, providers);
-  const where = scope.where
-    ? `${scope.where} AND started_at >= DATE('now', '-365 days')`
-    : "WHERE started_at >= DATE('now', '-365 days')";
+function dailySessionCounts(db, sources, providers, tzModifier, range = null) {
+  const scope = sessionScope(sources, providers, "", range);
+  const clauses = ["started_at >= DATE('now', '-365 days')", scope.where.replace(/^WHERE /, "")]
+    .filter(Boolean)
+    .join(" AND ");
   return db
     .prepare(
       `SELECT DATE(started_at, ?) as date, COUNT(*) as count FROM sessions
-       ${where} GROUP BY 1 ORDER BY date ASC`
+       WHERE ${clauses} GROUP BY 1 ORDER BY date ASC`
     )
     .all(tzModifier, ...scope.params);
 }
 
-function agentTypeDistribution(db, sources, providers) {
-  const scope = sessionSubquery(sources, providers);
+function agentTypeDistribution(db, sources, providers, range = null) {
+  const scope = sessionSubquery(sources, providers, range);
   return db
     .prepare(
       `SELECT subagent_type, COUNT(*) as count FROM agents
@@ -160,8 +203,8 @@ function agentTypeDistribution(db, sources, providers) {
     .all(...scope.params);
 }
 
-function totalSubagentCount(db, sources, providers) {
-  const scope = sessionSubquery(sources, providers);
+function totalSubagentCount(db, sources, providers, range = null) {
+  const scope = sessionSubquery(sources, providers, range);
   return db
     .prepare(
       `SELECT COUNT(*) as count FROM agents WHERE type = 'subagent' AND session_id IN (${scope.sql})`
@@ -169,30 +212,35 @@ function totalSubagentCount(db, sources, providers) {
     .get(...scope.params);
 }
 
-function eventTypeCounts(db, sources, providers) {
+function eventTypeCounts(db, sources, providers, range = null) {
   const scope = sessionSubquery(sources, providers);
+  const window = eventRangeClause(range);
+  const where = [window.where].filter(Boolean).join(" AND ");
+  const whereSql = where ? `AND ${where}` : "";
   return db
     .prepare(
       `SELECT event_type, COUNT(*) as count FROM events
-       WHERE session_id IN (${scope.sql}) GROUP BY event_type ORDER BY count DESC`
+       WHERE session_id IN (${scope.sql}) ${whereSql} GROUP BY event_type ORDER BY count DESC`
     )
-    .all(...scope.params);
+    .all(...scope.params, ...window.params);
 }
 
-function avgEventsPerSession(db, sources, providers) {
+function avgEventsPerSession(db, sources, providers, range = null) {
   const scope = sessionSubquery(sources, providers);
-  const sessions = sessionScope(sources, providers);
+  const window = eventRangeClause(range);
+  const windowSql = window.where ? `AND ${window.where}` : "";
+  const sessions = sessionScope(sources, providers, "", range);
   return db
     .prepare(
       `SELECT ROUND(CAST(COUNT(*) AS REAL) /
          MAX(1, (SELECT COUNT(*) FROM sessions ${sessions.where})), 1) as avg
-       FROM events WHERE session_id IN (${scope.sql})`
+       FROM events WHERE session_id IN (${scope.sql}) ${windowSql}`
     )
-    .get(...sessions.params, ...scope.params);
+    .get(...sessions.params, ...scope.params, ...window.params);
 }
 
-function scopedTokenUsageWithDate(db, sources, providers) {
-  const scope = sessionScope(sources, providers, "s");
+function scopedTokenUsageWithDate(db, sources, providers, range = null) {
+  const scope = sessionScope(sources, providers, "s", range);
   return db
     .prepare(
       `SELECT tu.*, s.provider, DATE(s.started_at) as date

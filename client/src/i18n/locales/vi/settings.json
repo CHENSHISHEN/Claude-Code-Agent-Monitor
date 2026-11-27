@@ -161,8 +161,7 @@
     "claudeDescription": "Hiển thị dữ liệu Claude Code và Cursor.",
     "codexDescription": "Chỉ hiển thị dữ liệu Codex.",
     "agyDescription": "Chỉ hiển thị dữ liệu Antigravity (agy), sao chép chỉ-đọc từ kho tóm tắt.",
-    "bothDescription": "Kết hợp dữ liệu Claude Code, Cursor, Codex và Antigravity.",
-    "beta": "Beta"
+    "bothDescription": "Kết hợp dữ liệu Claude Code, Cursor, Codex và Antigravity."
   },
   "hooks": {
     "title": "Cấu hình hook",

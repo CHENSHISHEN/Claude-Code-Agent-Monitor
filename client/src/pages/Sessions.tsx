@@ -236,7 +236,7 @@
  *
  * ----------------------------------------------------------------------------- */
 
-import { useEffect, useRef, useState, useCallback, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useCallback, useMemo, useSyncExternalStore } from "react";
 import { Link, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import {
@@ -318,6 +318,7 @@ const PROVIDER_FILTERS_BY_SCOPE: Record<ProviderScope, readonly SessionProviderF
 export function Sessions() {
   const navigate = useNavigate();
   const { t } = useTranslation("sessions");
+  const { t: tNav } = useTranslation("nav");
   const [sessions, setSessions] = useState<Session[]>([]);
   const [total, setTotal] = useState(0);
   // The status filter lives in the URL so the command palette (and any shared
@@ -347,6 +348,9 @@ export function Sessions() {
   const [sortBy, setSortBy] = useState<SessionSort>("time");
   const [sortDesc, setSortDesc] = useState(true);
   const [directories, setDirectories] = useState<string[]>([]);
+  // cwd → machine ids that have sessions in it, so the directory filter can
+  // badge each row with its machine when several sources are in scope.
+  const [cwdSources, setCwdSources] = useState<Record<string, string[]>>({});
   // Global data scope (which source machines to show). Included in `load`'s deps
   // so switching scope re-fetches; the actual `sources` param is injected by the
   // api layer (see lib/api.ts applyScope).
@@ -405,9 +409,28 @@ export function Sessions() {
       .facets()
       .then((res) => {
         setDirectories(res.cwds);
+        setCwdSources(res.cwdSources ?? {});
       })
       .catch(console.error);
-  }, []);
+  }, [scope]);
+
+  // Machine badge for each directory row — only meaningful when the scope
+  // spans several machines ("all"); a single-source view would repeat the same
+  // label on every row.
+  const directorySourceHints = useMemo(() => {
+    if (scope.mode !== "all") return new Map<string, string>();
+    const hints = new Map<string, string>();
+    for (const [dir, ids] of Object.entries(cwdSources)) {
+      if (!ids?.length) continue;
+      hints.set(
+        dir,
+        ids
+          .map((id) => (id === "local" ? tNav("scopeLocal") : sourceLabels.get(id) || id))
+          .join(" · ")
+      );
+    }
+    return hints;
+  }, [cwdSources, scope.mode, sourceLabels, tNav]);
 
   // Load remote-source labels so remote-origin rows can show a friendly badge
   // instead of a raw `src_…` id. Refreshed when a source's status changes.
@@ -662,7 +685,11 @@ export function Sessions() {
         <div className="w-full shrink-0 sm:w-[280px] lg:w-[300px]">
           <MultiSelect
             label={t("directoryFilterLabel")}
-            options={directories.map((directory) => ({ value: directory, label: directory }))}
+            options={directories.map((directory) => ({
+              value: directory,
+              label: directory,
+              hint: directorySourceHints.get(directory),
+            }))}
             value={cwds}
             onChange={setCwds}
             allLabel={t("allDirectories")}

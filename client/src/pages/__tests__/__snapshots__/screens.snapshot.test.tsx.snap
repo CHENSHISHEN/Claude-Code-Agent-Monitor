@@ -840,6 +840,58 @@ exports[`screen snapshots > Analytics 1`] = `
       </div>
     </div>
     <div
+      class="flex flex-wrap items-center gap-2"
+    >
+      <div
+        aria-label="Time range"
+        class="flex gap-1 rounded-lg border border-border bg-surface-2 p-1"
+        role="group"
+      >
+        <button
+          aria-pressed="true"
+          class="rounded-md px-3 py-1.5 text-xs font-medium transition-colors bg-surface-4 text-gray-200"
+          type="button"
+        >
+          Today
+        </button>
+        <button
+          aria-pressed="false"
+          class="rounded-md px-3 py-1.5 text-xs font-medium transition-colors text-gray-500 hover:text-gray-300"
+          type="button"
+        >
+          24 hours
+        </button>
+        <button
+          aria-pressed="false"
+          class="rounded-md px-3 py-1.5 text-xs font-medium transition-colors text-gray-500 hover:text-gray-300"
+          type="button"
+        >
+          7 days
+        </button>
+        <button
+          aria-pressed="false"
+          class="rounded-md px-3 py-1.5 text-xs font-medium transition-colors text-gray-500 hover:text-gray-300"
+          type="button"
+        >
+          30 days
+        </button>
+        <button
+          aria-pressed="false"
+          class="rounded-md px-3 py-1.5 text-xs font-medium transition-colors text-gray-500 hover:text-gray-300"
+          type="button"
+        >
+          All
+        </button>
+        <button
+          aria-pressed="false"
+          class="rounded-md px-3 py-1.5 text-xs font-medium transition-colors text-gray-500 hover:text-gray-300"
+          type="button"
+        >
+          Custom
+        </button>
+      </div>
+    </div>
+    <div
       class="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4"
     >
       <div
@@ -3069,11 +3121,11 @@ exports[`screen snapshots > Claude Config 1`] = `
                 class="rounded-full px-2 py-px text-[10px] font-medium transition-colors text-gray-400 hover:text-gray-200"
               >
                 Codex
-                <span
-                  class="ml-1 text-[9px] text-amber-400"
-                >
-                  BETA
-                </span>
+              </button>
+              <button
+                class="rounded-full px-2 py-px text-[10px] font-medium transition-colors text-gray-400 hover:text-gray-200"
+              >
+                Antigravity
               </button>
             </div>
           </div>
@@ -5871,11 +5923,11 @@ exports[`screen snapshots > Run 1`] = `
               class="rounded-full px-2 py-px text-[10px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-55 text-gray-400 hover:text-gray-200"
             >
               Codex
-              <span
-                class="ml-1 text-[9px] text-amber-400"
-              >
-                BETA
-              </span>
+            </button>
+            <button
+              class="rounded-full px-2 py-px text-[10px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-55 text-gray-400 hover:text-gray-200"
+            >
+              Antigravity
             </button>
           </div>
         </div>
@@ -5986,16 +6038,35 @@ exports[`screen snapshots > Run 1`] = `
               >
                 Codex
               </span>
-              <span
-                class="rounded-full border border-amber-400/30 bg-amber-400/10 px-1.5 py-0.5 text-[9px] font-semibold text-amber-300"
-              >
-                BETA
-              </span>
             </div>
             <p
               class="mt-2 text-sm leading-relaxed text-gray-500"
             >
               Run a persistent Codex app-server thread from your signed-in local CLI.
+            </p>
+            <span
+              class="mt-4 inline-flex text-xs font-medium text-accent group-hover:underline"
+            >
+              Choose
+               →
+            </span>
+          </button>
+          <button
+            class="group rounded-xl border border-border bg-surface-2 p-5 text-left transition-colors hover:border-accent/50 hover:bg-accent/5 focus:outline-none focus:ring-2 focus:ring-accent/40"
+          >
+            <div
+              class="flex items-center gap-2"
+            >
+              <span
+                class="text-base font-semibold text-gray-100"
+              >
+                Antigravity
+              </span>
+            </div>
+            <p
+              class="mt-2 text-sm leading-relaxed text-gray-500"
+            >
+              Run the agy CLI in conversation mode or as a one-shot task.
             </p>
             <span
               class="mt-4 inline-flex text-xs font-medium text-accent group-hover:underline"
@@ -8081,11 +8152,6 @@ exports[`screen snapshots > Settings 1`] = `
                 >
                   Codex
                 </span>
-                <span
-                  class="rounded bg-amber-400/10 px-1.5 py-0.5 text-[10px] text-amber-300"
-                >
-                  Beta
-                </span>
               </span>
             </span>
             <span
@@ -9460,11 +9526,6 @@ exports[`screen snapshots > Settings 1`] = `
                 </svg>
                 <span>
                   Codex
-                </span>
-                <span
-                  class="rounded bg-amber-400/10 px-1 py-0.5 text-[8px] font-bold tracking-wider text-amber-300"
-                >
-                  Beta
                 </span>
               </button>
             </div>

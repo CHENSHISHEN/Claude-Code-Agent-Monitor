@@ -8,6 +8,7 @@ const { stmts, db } = require("../db");
 const { parseSources } = require("../lib/source-filter");
 const { parseProviders } = require("../lib/provider-filter");
 const scoped = require("../lib/scoped-stats");
+const { parseTimeRange } = require("../lib/time-range");
 
 const { calculateProviderCost } = require("./pricing");
 
@@ -19,41 +20,57 @@ router.get("/", (req, res) => {
   const rawOffset = parseInt(req.query.tz_offset, 10);
   const tzModifier = Number.isFinite(rawOffset) ? `${-rawOffset} minutes` : "+0 minutes";
 
+  // Optional time window from the Analytics range selector: ISO instants or
+  // bare local dates (see lib/time-range.js).
+  const range = parseTimeRange(req.query);
+  if (range === undefined) {
+    return res.status(400).json({
+      error: {
+        code: "INVALID_RANGE",
+        message: "from/to must be ISO instants or YYYY-MM-DD dates.",
+      },
+    });
+  }
+
   // Data-scope: restrict every metric to a subset of source machines when the
-  // user has chosen one; otherwise use the cached prepared statements.
+  // user has chosen one; otherwise use the cached prepared statements. A time
+  // range also forces the dynamic path — the cached stmts are all-time only.
   const sources = parseSources(req);
   const providers = parseProviders(req);
   const isScoped = !!sources || !!providers;
-  const tokenTotals = isScoped
-    ? scoped.tokenTotals(db, sources, providers)
+  const dynamic = isScoped || !!range;
+  const tokenTotals = dynamic
+    ? scoped.tokenTotals(db, sources, providers, range)
     : stmts.getTokenTotals.get();
-  const toolUsage = isScoped
-    ? scoped.toolUsageCounts(db, sources, providers)
+  const toolUsage = dynamic
+    ? scoped.toolUsageCounts(db, sources, providers, range)
     : stmts.toolUsageCounts.all();
-  const dailyEvents = isScoped
-    ? scoped.dailyEventCounts(db, sources, providers, tzModifier)
+  const dailyEvents = dynamic
+    ? scoped.dailyEventCounts(db, sources, providers, tzModifier, range)
     : stmts.dailyEventCounts.all(tzModifier);
-  const dailySessions = isScoped
-    ? scoped.dailySessionCounts(db, sources, providers, tzModifier)
+  const dailySessions = dynamic
+    ? scoped.dailySessionCounts(db, sources, providers, tzModifier, range)
     : stmts.dailySessionCounts.all(tzModifier);
-  const agentTypes = isScoped
-    ? scoped.agentTypeDistribution(db, sources, providers)
+  const agentTypes = dynamic
+    ? scoped.agentTypeDistribution(db, sources, providers, range)
     : stmts.agentTypeDistribution.all();
-  const overview = isScoped ? scoped.statsOverview(db, sources, providers) : stmts.stats.get();
-  const agentsByStatus = isScoped
-    ? scoped.agentStatusCounts(db, sources, providers)
+  const overview = dynamic
+    ? scoped.statsOverview(db, sources, providers, range)
+    : stmts.stats.get();
+  const agentsByStatus = dynamic
+    ? scoped.agentStatusCounts(db, sources, providers, range)
     : stmts.agentStatusCounts.all();
-  const sessionsByStatus = isScoped
-    ? scoped.sessionStatusCounts(db, sources, providers)
+  const sessionsByStatus = dynamic
+    ? scoped.sessionStatusCounts(db, sources, providers, range)
     : stmts.sessionStatusCounts.all();
-  const totalSubagents = isScoped
-    ? scoped.totalSubagentCount(db, sources, providers)
+  const totalSubagents = dynamic
+    ? scoped.totalSubagentCount(db, sources, providers, range)
     : stmts.totalSubagentCount.get();
-  const eventTypes = isScoped
-    ? scoped.eventTypeCounts(db, sources, providers)
+  const eventTypes = dynamic
+    ? scoped.eventTypeCounts(db, sources, providers, range)
     : stmts.eventTypeCounts.all();
-  const avgEvents = isScoped
-    ? scoped.avgEventsPerSession(db, sources, providers)
+  const avgEvents = dynamic
+    ? scoped.avgEventsPerSession(db, sources, providers, range)
     : stmts.avgEventsPerSession.get();
 
   // Calculate total cost across all sessions
@@ -62,8 +79,8 @@ router.get("/", (req, res) => {
   const cursorPricingRules = stmts.listCursorPricing.all();
   // Join the owning session's start date so each bucket is priced at the rate
   // effective when it was used (date-effective promo rates, e.g. Sonnet 5 intro).
-  const allTokenUsage = isScoped
-    ? scoped.scopedTokenUsageWithDate(db, sources, providers)
+  const allTokenUsage = dynamic
+    ? scoped.scopedTokenUsageWithDate(db, sources, providers, range)
     : db
         .prepare(
           "SELECT tu.*, s.provider, DATE(s.started_at) as date FROM token_usage tu JOIN sessions s ON s.id = tu.session_id"

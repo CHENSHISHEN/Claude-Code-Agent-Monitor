@@ -939,6 +939,19 @@ const ANALYTICS_TAB_LABEL_KEYS: Record<(typeof ANALYTICS_TABS)[number], string> 
   workflow: "tabs.workflowIntelligence",
 };
 
+/** Selectable time windows for the range bar; "today" is the default view. */
+type RangePreset = "today" | "24h" | "7d" | "30d" | "all" | "custom";
+
+/** Preset buttons in display order, labels resolved through the analytics ns. */
+const RANGE_PRESETS: { value: RangePreset; labelKey: string }[] = [
+  { value: "today", labelKey: "rangeToday" },
+  { value: "24h", labelKey: "range24h" },
+  { value: "7d", labelKey: "range7d" },
+  { value: "30d", labelKey: "range30d" },
+  { value: "all", labelKey: "rangeAll" },
+  { value: "custom", labelKey: "rangeCustom" },
+];
+
 // ── Main page ─────────────────────────────────────────────────────────────────
 
 /**
@@ -962,6 +975,51 @@ export function Analytics() {
   const highestAppliedSequence = useRef(0);
   const scopeRef = useRef(scope);
 
+  // Time-range selector state: preset buttons plus the custom date pair.
+  // "today" (local midnight → now) is the default analytics view.
+  const [rangePreset, setRangePreset] = useState<RangePreset>("today");
+  const [customFrom, setCustomFrom] = useState("");
+  const [customTo, setCustomTo] = useState("");
+
+  /** The window sent to the API: local-boundary UTC ISO instants. */
+  const rangeParams = useMemo(() => {
+    const now = new Date();
+    switch (rangePreset) {
+      case "today": {
+        const start = new Date(now);
+        start.setHours(0, 0, 0, 0);
+        return { from: start.toISOString() };
+      }
+      case "24h":
+        return { from: new Date(now.getTime() - 86_400_000).toISOString() };
+      case "7d":
+        return { from: new Date(now.getTime() - 7 * 86_400_000).toISOString() };
+      case "30d":
+        return { from: new Date(now.getTime() - 30 * 86_400_000).toISOString() };
+      case "all":
+        return {};
+      case "custom": {
+        const params: { from?: string; to?: string } = {};
+        if (customFrom) {
+          const start = new Date(`${customFrom}T00:00:00`);
+          if (!Number.isNaN(start.getTime())) params.from = start.toISOString();
+        }
+        if (customTo) {
+          const end = new Date(`${customTo}T00:00:00`);
+          if (!Number.isNaN(end.getTime()))
+            params.to = new Date(end.getTime() + 86_400_000).toISOString();
+        }
+        return params;
+      }
+    }
+  }, [rangePreset, customFrom, customTo]);
+
+  const rangeRef = useRef(rangeParams);
+
+  useLayoutEffect(() => {
+    rangeRef.current = rangeParams;
+  }, [rangeParams]);
+
   useLayoutEffect(() => {
     scopeRef.current = scope;
   }, [scope]);
@@ -973,12 +1031,18 @@ export function Analytics() {
   const load = useCallback(async () => {
     const sequence = ++loadSequence.current;
     const requestedScope = scope;
+    const requestedRange = rangeParams;
     try {
       const [result, cost] = await Promise.all([
-        api.analytics.get(),
-        api.pricing.totalCost().catch(() => null),
+        api.analytics.get(requestedRange),
+        api.pricing.totalCost(requestedRange).catch(() => null),
       ]);
-      if (scopeRef.current !== requestedScope || sequence <= highestAppliedSequence.current) return;
+      if (
+        scopeRef.current !== requestedScope ||
+        rangeRef.current !== requestedRange ||
+        sequence <= highestAppliedSequence.current
+      )
+        return;
       highestAppliedSequence.current = sequence;
       setData(result);
       setCostData(cost);
@@ -990,7 +1054,7 @@ export function Analytics() {
         setLoading(false);
       }
     }
-  }, [scope]);
+  }, [scope, rangeParams]);
 
   usePaletteAction("page.refresh", () => {
     void load();
@@ -1248,6 +1312,53 @@ export function Analytics() {
             {t("export")}
           </button>
         </div>
+      </div>
+
+      {/* Time-range selector — narrows every metric, chart, and cost figure
+          below it. "today" is the default view; custom reveals date inputs. */}
+      <div className="flex flex-wrap items-center gap-2">
+        <div
+          role="group"
+          aria-label={t("rangeLabel")}
+          className="flex gap-1 rounded-lg border border-border bg-surface-2 p-1"
+        >
+          {RANGE_PRESETS.map(({ value, labelKey }) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setRangePreset(value)}
+              aria-pressed={rangePreset === value}
+              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                rangePreset === value
+                  ? "bg-surface-4 text-gray-200"
+                  : "text-gray-500 hover:text-gray-300"
+              }`}
+            >
+              {t(labelKey)}
+            </button>
+          ))}
+        </div>
+        {rangePreset === "custom" && (
+          <div className="flex items-center gap-2">
+            <input
+              type="date"
+              value={customFrom}
+              onChange={(e) => setCustomFrom(e.target.value)}
+              aria-label={t("rangeFrom")}
+              className="input h-9 w-36 text-xs"
+            />
+            <span className="text-xs text-gray-500" aria-hidden>
+              →
+            </span>
+            <input
+              type="date"
+              value={customTo}
+              onChange={(e) => setCustomTo(e.target.value)}
+              aria-label={t("rangeTo")}
+              className="input h-9 w-36 text-xs"
+            />
+          </div>
+        )}
       </div>
 
       {/* Key stats */}

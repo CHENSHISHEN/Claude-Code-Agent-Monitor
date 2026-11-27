@@ -199,6 +199,8 @@ export interface MultiSelectOption {
   value: string;
   /** Visible option label and value searched by the filter field. */
   label: string;
+  /** Optional right-aligned chip after the label (e.g. a machine/source tag). */
+  hint?: string;
 }
 
 /** Props for the searchable multi-select popover. */
@@ -384,11 +386,21 @@ export function MultiSelect({
                   onChange={() => toggle(option.value)}
                   className="w-full rounded-md px-2 py-2 hover:bg-surface-3"
                   label={
-                    <span className="block truncate" title={option.label}>
-                      {option.label}
+                    <span className="flex min-w-0 flex-1 items-center gap-2">
+                      <span className="min-w-0 flex-1 truncate" title={option.label}>
+                        {option.label}
+                      </span>
+                      {option.hint && (
+                        <span
+                          title={option.hint}
+                          className="max-w-32 shrink-0 truncate rounded bg-surface-3 px-1.5 py-0.5 text-[10px] text-gray-400"
+                        >
+                          {option.hint}
+                        </span>
+                      )}
                     </span>
                   }
-                  labelClassName="min-w-0 flex-1 truncate font-mono text-xs text-gray-300 group-hover:text-gray-100"
+                  labelClassName="min-w-0 flex-1 font-mono text-xs text-gray-300 group-hover:text-gray-100"
                 />
               ))
             )}

@@ -1,5 +1,5 @@
 /**
- * @file Global data-scope bar rendered full-width at the top of every page:
+ * @file Sticky global data-scope filter bar pinned to the top of every page:
  * picks which machines' data (this Mac, one remote SSH source, or everything)
  * all scoped views show. Writes the shared `dataScope` store, so every page
  * that already depends on it refetches immediately — the same pattern as the
@@ -90,14 +90,20 @@ export function DataScopeSelect() {
   };
 
   return (
-    <div className="flex items-center gap-3 border-b border-border bg-surface-1/70 px-4 py-2 lg:px-6">
-      <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-accent">
+    // Sticky global filter bar: stays pinned to the top of the viewport while
+    // page content scrolls beneath it, and is styled as a live filter (accent
+    // badge + control + right-aligned hint) rather than a settings row.
+    <div className="sticky top-0 z-20 flex items-center gap-3 border-b border-accent/25 bg-surface-1/95 px-4 py-2 shadow-[0_1px_0_0_rgba(0,0,0,0.05)] backdrop-blur lg:px-6">
+      <span className="inline-flex shrink-0 items-center gap-1.5 rounded-md border border-accent/30 bg-accent/15 px-2 py-0.5 text-[11px] font-semibold text-accent">
         <Layers className="h-3.5 w-3.5" aria-hidden />
         {t("dataScope")}
       </span>
-      <div className="min-w-40 max-w-xs flex-1">
+      <div className="min-w-44 max-w-sm flex-1">
         <Select<ScopeValue> value={value} onChange={onChange} options={options} />
       </div>
+      <span className="ml-auto hidden shrink-0 text-[11px] text-gray-500 sm:inline">
+        {t("scopeHint")}
+      </span>
     </div>
   );
 }

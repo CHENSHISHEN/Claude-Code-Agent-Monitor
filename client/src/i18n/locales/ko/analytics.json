@@ -50,5 +50,14 @@
   "noSessionTrendData": "아직 세션 추이 데이터가 없습니다.",
   "last7Days": "최근 7일",
   "less": "적음",
-  "more": "많음"
+  "more": "많음",
+  "rangeLabel": "시간 범위",
+  "rangeToday": "오늘",
+  "range24h": "24시간",
+  "range7d": "7일",
+  "range30d": "30일",
+  "rangeAll": "전체",
+  "rangeCustom": "사용자 지정",
+  "rangeFrom": "시작일",
+  "rangeTo": "종료일"
 }

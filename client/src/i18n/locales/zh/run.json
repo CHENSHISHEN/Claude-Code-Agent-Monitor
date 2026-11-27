@@ -8,7 +8,6 @@
     "chooseDescription": "选择一个交互式本地 Agent。开始新运行前可以切换。",
     "choose": "选择",
     "cancel": "取消",
-    "beta": "测试版",
     "claude": {
       "label": "Claude Code",
       "subtitle": "使用实时流、多轮对话和终端相同的 hooks 分析启动 Claude Code。",
@@ -20,6 +19,11 @@
       "description": "通过已登录的本地 CLI 运行持久 Codex app-server 线程。",
       "interactiveLabel": "交互式 Codex 线程",
       "interactiveHint": "启动具有实时回复、工具活动、取消和后续对话的持久本地线程。"
+    },
+    "agy": {
+      "label": "Antigravity",
+      "subtitle": "通过已登录的本地 CLI 启动 Antigravity（agy）会话，获得流式输出与后续对话。",
+      "description": "以对话模式或一次性任务方式运行 agy CLI。"
     }
   },
   "mode": {
@@ -58,6 +62,7 @@
     "sandboxWorkspaceWrite": "工作区写入",
     "sandboxDanger": "危险的完全访问",
     "modelLiveCatalog": "来自已登录 Codex CLI 的实时目录",
+    "modelAgyCatalog": "来自已登录 agy CLI（Antigravity）的实时目录",
     "modelCuratedCatalog": "Claude Code 不提供账户模型列表；请选择其稳定别名，或输入其他模型 ID。",
     "modelCustomClaudeHint": "对于旧版或账户专属 Claude 模型，请输入其准确的 --model 值。",
     "effort": "思考强度",
@@ -84,6 +89,7 @@
   },
   "binary": {
     "missing": "未在 PATH 中找到 `claude` CLI。请安装 Claude Code 或设置 PATH。",
+    "missingAgy": "未在 PATH 中找到 `agy` CLI。请安装 Antigravity CLI 或设置 PATH。",
     "found": "使用 {{path}}"
   },
   "concurrency": {

@@ -1,6 +1,5 @@
 {
   "brand": "Agent 仪表盘",
-  "brandSub": "Claude Code 监控",
   "dashboard": "仪表盘",
   "agentBoard": "Kanban 看板",
   "sessions": "会话",
@@ -128,6 +127,7 @@
     "actionReleases": "查看发布说明"
   },
   "dataScope": "数据范围",
+  "scopeHint": "筛选下方所有页面",
   "scopeAll": "全部来源",
   "scopeLocal": "本机",
   "scopeCustom": "已选 {{n}} 个"

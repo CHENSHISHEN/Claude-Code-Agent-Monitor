@@ -3,7 +3,6 @@
   "subtitle": "检查并了解本地 Agent 配置。",
   "provider": {
     "aria": "配置提供方",
-    "beta": "测试版",
     "claude": {
       "label": "Claude Code",
       "subtitle": "查看 Claude Code 配置：插件、技能、子代理、MCP 服务器、Hook 与设置。"
@@ -11,7 +10,29 @@
     "codex": {
       "label": "Codex",
       "subtitle": "管理本地 Codex 配置、模型、配置文件、MCP 服务器、技能、Hook 与规则。"
+    },
+    "agy": {
+      "label": "Antigravity",
+      "subtitle": "只读查看本地 Antigravity（agy）主目录 —— 设置、MCP 服务器与内置技能。"
     }
+  },
+  "agy": {
+    "agy.model": "模型",
+    "agy.agentMode": "Agent 模式",
+    "agy.mcp": "MCP 服务器",
+    "agy.builtinSkills": "内置技能",
+    "agy.allowedCommands": "允许的命令",
+    "agy.trustedWorkspaces": "信任的工作区",
+    "agy.verbosity": "详细程度",
+    "agy.nonWorkspaceAccess": "工作区外访问",
+    "agy.enabled": "已启用",
+    "agy.disabled": "已禁用",
+    "agy.mcpTitle": "MCP 服务器",
+    "agy.mcpTools": "{{count}} 个工具",
+    "agy.builtinSkillsTitle": "内置技能",
+    "agy.settingsFile": "settings.json",
+    "agy.empty": "未发现内容",
+    "agy.loadError": "加载 Antigravity 配置失败:{{message}}"
   },
   "codex": {
     "title": "Codex 配置",

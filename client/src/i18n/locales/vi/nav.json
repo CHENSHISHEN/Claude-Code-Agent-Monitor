@@ -1,6 +1,5 @@
 {
   "brand": "Bảng điều khiển Agent",
-  "brandSub": "Giám sát Claude Code",
   "dashboard": "Tổng quan",
   "agentBoard": "Bảng Kanban",
   "sessions": "Phiên",
@@ -128,6 +127,7 @@
     "actionReleases": "Xem ghi chú phát hành"
   },
   "dataScope": "Phạm vi dữ liệu",
+  "scopeHint": "Lọc mọi trang phía dưới",
   "scopeAll": "Tất cả nguồn",
   "scopeLocal": "Máy này",
   "scopeCustom": "Đã chọn {{n}}"

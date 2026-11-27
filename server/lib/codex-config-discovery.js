@@ -34,6 +34,23 @@ function list(dir) {
     return [];
   }
 }
+/**
+ * True when the entry is a directory or a symlink resolving to one. Skill and
+ * plugin installs are frequently symlinked from a shared library (e.g.
+ * `~/.config/magpie/library/skills`), and Dirent.isDirectory() is false for
+ * symlinks — filtering on it alone silently dropped every linked skill.
+ */
+function isDirEntry(base, entry) {
+  if (entry.isDirectory()) return true;
+  if (!entry.isSymbolicLink()) return false;
+  return Boolean(stat(path.join(base, entry.name))?.isDirectory());
+}
+/** True when the entry is a file or a symlink resolving to one. */
+function isFileEntry(base, entry) {
+  if (entry.isFile()) return true;
+  if (!entry.isSymbolicLink()) return false;
+  return Boolean(stat(path.join(base, entry.name))?.isFile());
+}
 function safeRead(file) {
   const meta = stat(file);
   if (!meta?.isFile()) return null;
@@ -283,7 +300,7 @@ function readProfiles(home) {
   return list(home)
     .filter(
       (entry) =>
-        entry.isFile() &&
+        isFileEntry(home, entry) &&
         PROFILE_NAME_RE.test(entry.name.slice(0, -PROFILE_SUFFIX.length)) &&
         entry.name.endsWith(PROFILE_SUFFIX)
     )
@@ -309,7 +326,7 @@ function readProfiles(home) {
 function readSkills(home) {
   const base = path.join(home, "skills");
   return list(base)
-    .filter((entry) => entry.isDirectory())
+    .filter((entry) => isDirEntry(base, entry))
     .map((entry) => {
       const file = path.join(base, entry.name, "SKILL.md");
       const read = safeRead(file);
@@ -327,7 +344,7 @@ function readSkills(home) {
 function readRules(home) {
   const base = path.join(home, "rules");
   return list(base)
-    .filter((entry) => entry.isFile() && entry.name.endsWith(".rules"))
+    .filter((entry) => isFileEntry(base, entry) && entry.name.endsWith(".rules"))
     .map((entry) => {
       const file = path.join(base, entry.name);
       const read = safeRead(file);
@@ -419,14 +436,14 @@ function cachedPluginManifests(home) {
   const cache = path.join(home, "plugins", "cache");
   const items = [];
   for (const marketplaceEntry of list(cache)) {
-    if (!marketplaceEntry.isDirectory() || marketplaceEntry.name.startsWith(".")) continue;
+    if (!isDirEntry(cache, marketplaceEntry) || marketplaceEntry.name.startsWith(".")) continue;
     const marketplace = marketplaceEntry.name;
     const marketplaceDir = path.join(cache, marketplace);
     for (const pluginEntry of list(marketplaceDir)) {
-      if (!pluginEntry.isDirectory() || pluginEntry.name.startsWith(".")) continue;
+      if (!isDirEntry(marketplaceDir, pluginEntry) || pluginEntry.name.startsWith(".")) continue;
       const pluginDir = path.join(marketplaceDir, pluginEntry.name);
       for (const versionEntry of list(pluginDir)) {
-        if (!versionEntry.isDirectory() || versionEntry.name.startsWith(".")) continue;
+        if (!isDirEntry(pluginDir, versionEntry) || versionEntry.name.startsWith(".")) continue;
         const installPath = path.join(pluginDir, versionEntry.name);
         const item = pluginManifest(
           path.join(installPath, ".codex-plugin", "plugin.json"),

@@ -660,6 +660,10 @@ describe("source scoping across data endpoints", () => {
     const res = await get("/api/sessions/facets");
     assert.ok(res.body.sources.includes("local"));
     assert.ok(res.body.sources.includes("src_scope"));
+    // Per-directory machine map for the directory-filter badges.
+    assert.deepEqual(res.body.cwdSources["/local"], ["local"]);
+    assert.deepEqual(res.body.cwdSources["/remote"], ["src_scope"]);
+    assert.deepEqual(res.body.cwds, Object.keys(res.body.cwdSources).sort());
   });
 
   it("sessions?sources=local excludes the remote session", async () => {
@@ -698,6 +702,48 @@ describe("source scoping across data endpoints", () => {
   it("analytics respects the source scope", async () => {
     const remote = await get("/api/analytics?sources=src_scope");
     assert.equal(remote.body.overview.total_sessions, 1);
+  });
+
+  it("analytics and cost respect the from/to time range", async () => {
+    // One session pinned far in the past with token usage; every other session
+    // in this suite starts "now", so a window around the old day isolates it.
+    const oldIso = "2026-01-10T12:00:00.000Z";
+    stmts.insertCodexSession.run(
+      "range-old",
+      "Old",
+      "completed",
+      "/range",
+      "gpt-5.1",
+      "local",
+      oldIso,
+      oldIso,
+      null
+    );
+    stmts.upsertTokenUsage.run("range-old", "gpt-5.1", 111, 22, 0, 0);
+
+    const onlyOld = await get("/api/analytics?from=2026-01-10&to=2026-01-10");
+    assert.equal(onlyOld.body.overview.total_sessions, 1);
+    assert.equal(onlyOld.body.tokens.total_input, 111);
+    assert.equal(onlyOld.body.tokens.total_output, 22);
+
+    const before = await get("/api/analytics?to=2026-01-09");
+    assert.equal(before.body.overview.total_sessions, 0);
+    assert.equal(before.body.tokens.total_input, 0);
+
+    const after = await get("/api/analytics?from=2026-01-11");
+    assert.ok(after.body.overview.total_sessions >= 1); // the "now" sessions
+    assert.equal(after.body.tokens.total_input, 0); // old usage excluded
+
+    // The cost endpoint honors the same window.
+    const costOld = await get("/api/pricing/cost?from=2026-01-10&to=2026-01-10");
+    const costNone = await get("/api/pricing/cost?to=2026-01-09");
+    assert.ok(costOld.body.total_cost >= 0);
+    assert.equal(costNone.body.total_cost, 0);
+
+    // Malformed dates are rejected, not silently ignored.
+    const bad = await get("/api/analytics?from=not-a-date");
+    assert.equal(bad.status, 400);
+    assert.equal(bad.body.error.code, "INVALID_RANGE");
   });
 
   it("events?sources=src_scope only returns the remote session's events", async () => {

@@ -485,9 +485,7 @@ export function SplashScreen() {
                 disabled={checkingHooks}
                 className={`splash-provider-card ${provider === value ? "is-selected" : ""}`}
               >
-                <span className="splash-provider-card-name">
-                  {label} {value === "codex" && <em>{t("provider.beta")}</em>}
-                </span>
+                <span className="splash-provider-card-name">{label}</span>
                 <span>{t(`${key}.description`)}</span>
               </button>
             ))}
@@ -545,7 +543,6 @@ export function SplashScreen() {
                   {hookProvidersToInstall.map((hookProvider) => (
                     <span key={hookProvider} className="splash-hook-gate-provider">
                       {hookProvider === "claude" ? "Claude Code" : "Codex"}
-                      {hookProvider === "codex" && <em>{t("provider.beta")}</em>}
                     </span>
                   ))}
                 </div>

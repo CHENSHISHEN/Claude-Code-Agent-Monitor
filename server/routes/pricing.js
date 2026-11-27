@@ -10,6 +10,7 @@ const { stmts, db, readCostQuery, GPT_FAST_LONG_FIELDS } = require("../db");
 const { parseSources, sourceColumnClause } = require("../lib/source-filter");
 const { parseProviders, providerColumnClause } = require("../lib/provider-filter");
 const { resolveCursorSessionId } = require("../lib/cursor-session-identity");
+const { parseTimeRange } = require("../lib/time-range");
 const {
   WEB_SEARCH_PER_1K_SEARCHES,
   CODE_EXEC_PER_HOUR,
@@ -715,8 +716,27 @@ router.get("/cost", async (req, res, next) => {
     const tzModifier = Number.isFinite(rawOffset) ? `${-rawOffset} minutes` : "+0 minutes";
     const sourceScope = sourceColumnClause(parseSources(req), "s.source");
     const providerScope = providerColumnClause(parseProviders(req), "s.provider");
+    // Optional time window (Analytics range selector): ISO instants or bare
+    // local dates, applied to the owning session's started_at.
+    const range = parseTimeRange(req.query);
+    if (range === undefined) {
+      return res.status(400).json({
+        error: {
+          code: "INVALID_RANGE",
+          message: "from/to must be ISO instants or YYYY-MM-DD dates.",
+        },
+      });
+    }
     const clauses = [sourceScope.clause, providerScope.clause].filter(Boolean);
     const params = [...sourceScope.params, ...providerScope.params];
+    if (range?.from) {
+      clauses.push("s.started_at >= ?");
+      params.push(range.from);
+    }
+    if (range?.to) {
+      clauses.push("s.started_at < ?");
+      params.push(range.to);
+    }
     const whereClause = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
 
     const { dailyTokens, rules, gptRules, cursorRules } = await readCostQuery(

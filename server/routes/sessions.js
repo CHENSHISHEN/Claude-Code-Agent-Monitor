@@ -503,14 +503,22 @@ router.get("/facets", (req, res) => {
     sourceFilter.clause,
     providerFilter.clause,
   ].filter(Boolean);
+  // Group by cwd + source in one pass: the keys give the sorted distinct cwd
+  // facet while the per-cwd source lists let the Sessions directory filter
+  // badge each row with the machines it belongs to (scope = all sources).
   const rows = db
-    .prepare(`SELECT DISTINCT s.cwd FROM sessions s WHERE ${clauses.join(" AND ")} ORDER BY s.cwd`)
+    .prepare(`SELECT s.cwd, s.source FROM sessions s WHERE ${clauses.join(" AND ")} ORDER BY s.cwd`)
     .all(...sourceFilter.params, ...providerFilter.params);
+  const cwdSources = {};
+  for (const row of rows) {
+    (cwdSources[row.cwd] ??= []).push(row.source);
+  }
+  const cwds = Object.keys(cwdSources).sort();
   // Distinct origins present in the data, so the UI can offer a source facet /
   // scope selector. Always includes at least 'local' (the column default).
   const sources = stmts.distinctSessionSources.all().map((r) => r.source);
   const providers = stmts.distinctSessionProviders.all().map((r) => r.provider);
-  res.json({ cwds: rows.map((r) => r.cwd), sources, providers });
+  res.json({ cwds, cwdSources, sources, providers });
 });
 
 router.get("/:id", (req, res) => {

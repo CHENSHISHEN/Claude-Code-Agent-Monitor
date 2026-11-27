@@ -25,7 +25,6 @@
       "label": "Todo",
       "description": "Todas las sesiones, el uso y los costos de Claude Code, Cursor, Codex y Antigravity."
     },
-    "beta": "Beta",
     "continue": "Continuar al panel"
   },
   "hookGate": {

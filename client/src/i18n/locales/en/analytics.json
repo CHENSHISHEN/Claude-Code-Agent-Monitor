@@ -50,5 +50,14 @@
   "noSessionTrendData": "No session trend data yet.",
   "last7Days": "Last 7 days",
   "less": "Less",
-  "more": "More"
+  "more": "More",
+  "rangeLabel": "Time range",
+  "rangeToday": "Today",
+  "range24h": "24 hours",
+  "range7d": "7 days",
+  "range30d": "30 days",
+  "rangeAll": "All",
+  "rangeCustom": "Custom",
+  "rangeFrom": "Start date",
+  "rangeTo": "End date"
 }

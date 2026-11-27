@@ -250,7 +250,7 @@ The responsive dark interface covers the full workflow. Every preview uses a mob
 <p align="center">
   <a href="images/config.png"><img src="images/readme/config.png" alt="Claude Code and Codex configuration explorers" width="100%"></a>
   <br>
-  <em>🧰 <strong>Agent Config</strong> · inspect and safely edit supported Claude Code and Codex configuration</em>
+  <em>🧰 <strong>Agent Config</strong> · inspect and safely edit supported Claude Code and Codex configuration, plus a read-only Antigravity overview</em>
 </p>
 
 <p align="center">
@@ -268,7 +268,7 @@ The responsive dark interface covers the full workflow. Every preview uses a mob
 <p align="center">
   <a href="images/run.png"><img src="images/readme/run.png" alt="Run Agent provider selection" width="100%"></a>
   <br>
-  <em>▶️ <strong>Run Agent</strong> · launch Claude Code or Codex with provider-native controls</em>
+  <em>▶️ <strong>Run Agent</strong> · launch local Claude Code, Codex, or Antigravity with provider-native controls</em>
 </p>
 
 <p align="center">
@@ -317,7 +317,7 @@ The dashboard covers the complete local agent lifecycle. Detailed operational co
 | **Sessions** | Searchable, filterable, server-paginated history with visible-page cost calculation and a temporary in-memory Codex startup row. Its provider selector narrows to Claude Code, Cursor, or Codex while respecting the product scope chosen in onboarding or Settings. Search covers `id`, `name`, and `cwd` with a 300 ms debounce. Names resolve from explicit title, AI title, then the first meaningful user prompt. Cursor replaces a temporary first-prompt fallback with the native generated title only when ingestion metadata proves CCAM owns the current name; manual and ambiguous legacy names remain unchanged. |
 | **Session Detail** | Live stats, active work, tool usage, subagents, tokens, hierarchy, filtered event timelines, `tool_use_id` grouping, and tool-specific renderers. Conversation view renders queued turns, system notices, Markdown, highlighted code, and styled tools; waiting banners show the reason and elapsed time. |
 | **Activity Feed** | Pausable real-time events with shared filters, server pagination, grouping, project/session/subagent origin, session links, and consistent Claude/Codex status badges. |
-| **Analytics** | Model tokens, tool frequency, Sunday-aligned activity heatmaps, session trends, connection state, layout-matched loading skeletons, and paged long legends. |
+| **Analytics** | Model tokens, tool frequency, Sunday-aligned activity heatmaps, session trends, connection state, layout-matched loading skeletons, and paged long legends. A time-range selector narrows every metric and the cost estimate to today (default), the last 24 hours / 7 days / 30 days, all time, or a custom date window. |
 | **Command Palette** | `Cmd/Ctrl+K` searches recent commands, all routes, live server-side sessions, page actions, project directories, subviews, filters, Settings, Agent Config, preferences, scope, and language. It supports subsequence ranking, `>`/`@`/`#` scopes, full keyboard control, translated labels, quiet search failure, and navigation-only handling for destructive actions. |
 | **One Shortcut** | `Cmd/Ctrl+K` is the sole global dashboard chord, including inside fields. Removed multi-key navigation avoids hidden modes; Tabby retains `Cmd/Ctrl+B`. |
 | **Live Updates** | WebSocket push updates the interface without polling. |
@@ -334,7 +334,7 @@ The dashboard covers the complete local agent lifecycle. Detailed operational co
 | **Update Notifier** | A non-blocking scheduled `git fetch` compares the checkout with the canonical remote, then shows the exact update command in the modal, sidebar, and terminal. CCAM never pulls or restarts itself. |
 | **Settings** | System and hook status, per-provider pricing, notifications, cleanup, provider homes, instant data refresh, and idempotent restore of export JSON up to 25 MiB. Pricing supports provider-scoped defaults, wildcard rules, published-rate guidance, the 272K GPT boundary, and separate Cursor-native and third-party catalogs. |
 | **Editor Folder Launcher** | Settings → Editors adds VS Code, Cursor, VS Code Insiders, Windsurf, or VSCodium and selects a default. Session cards, Dashboard session cards, the Sessions list, and session details open the working folder through an editor link; a selector offers other configured editors. Preferences stay in this browser. Requires localhost access, a local-source session, an installed editor, and an existing folder on this computer. Missing paths and remote sessions are disabled; missing folders or apps cannot be detected. No agent conversation is resumed and no shell command is run. |
-| **Run Agent + Agent Config** | `/run` launches Claude Code or native Codex app-server threads with provider-specific models, approvals, sandboxing, resume, stop, stream, and reattach. `/cc-config` pairs editable Claude and Codex explorers; supported user files use guarded atomic saves and timestamped backups, secret-redacted previews, exact profile commands, and provider-specific watchers. |
+| **Run Agent + Agent Config** | `/run` launches Claude Code or native Codex app-server threads with provider-specific models, approvals, sandboxing, resume, stop, stream, and reattach, plus local Antigravity (`agy`) sessions whose streamed output renders in the same chat view; only CLIs on this machine can be spawned, so resume pickers and cwd suggestions stay local even when the data scope includes remote sources. `/cc-config` pairs editable Claude and Codex explorers with a read-only Antigravity overview (settings summary, MCP servers, and built-in skills); supported user files use guarded atomic saves and timestamped backups, secret-redacted previews, exact profile commands, and provider-specific watchers. |
 | **Codex Agent Config** | Shows the full account model catalog plus base/profile overrides, creates standard `<name>.config.toml` overlays, and guards editing with canonical containment and symlink checks. Profiles, hooks, rules, skills, and instructions support source/path/edit/delete actions with backup-first deletion; `config.toml` is edit-only. |
 | **MCP Server (Local)** | Three transports, stdio, HTTP+SSE, and REPL, expose 103 typed tools across 16 modules. One validated catalog enforces localhost or HTTPS targets, bearer-token rules, redirect rejection, mutation gates, 50 MiB per-file and 100 MiB per-call uploads, 10 MiB binary responses, and 25 MiB restores. |
 | **Workflows** | Eleven D3 sections cover orchestration, tool flow, collaboration, effectiveness, patterns, delegation, errors, concurrency, complexity, compaction, and session drill-in. Localized explanatory tooltips, cross-filtering, JSON export, 3-second-debounced live refresh, and journal-reconstructed dynamic runs preserve per-agent phase, token, tool, duration, prompt, and result detail. |
@@ -386,7 +386,7 @@ npm run setup
 npm run install-hooks
 ```
 
-Choose **Claude Code**, **Codex (beta)**, or both with the arrow keys, Space, and Enter. By default, Claude hooks are stored in `~/.claude/settings.json` and Codex hooks in `~/.codex/hooks.json`. Reinstalling replaces only CCAM entries and preserves unrelated hooks; the same action is available under **Settings → Hook Configuration**.
+Choose **Claude Code**, **Codex**, or both with the arrow keys, Space, and Enter. By default, Claude hooks are stored in `~/.claude/settings.json` and Codex hooks in `~/.codex/hooks.json`. Reinstalling replaces only CCAM entries and preserves unrelated hooks; the same action is available under **Settings → Hook Configuration**.
 
 Claude home follows `CLAUDE_HOME || CLAUDE_CONFIG_DIR || ~/.claude`, so hooks and transcripts use the relocated directory. With `CLAUDE_CONFIG_DIR`, Agent Config reads `$CLAUDE_CONFIG_DIR/.claude.json`. Discovery uses machine-local app data whenever Claude home is relocated. For dashboard data, an existing machine-local directory wins; otherwise an existing `<CLAUDE_HOME>/agent-dashboard` or `~/.claude/agent-dashboard` is reused, and new data uses machine-local app data. `DASHBOARD_DATA_DIR` can select another local path. `CCAM_NO_AUTO_HOOKS=1` skips startup installation and leaves legacy entries unchanged; manual installation still works, and a legacy entry with a missing handler should be reinstalled or removed. Hook paths installed by the current version exit silently and show as uninstalled if their handler disappears. Packaged desktop Settings saves home overrides in Electron `userData/.env` when it owns the server; an adopted server uses its own environment file. Development keeps the repository `.env`.
 

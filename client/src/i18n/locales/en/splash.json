@@ -25,7 +25,6 @@
       "label": "All",
       "description": "All Claude Code, Cursor, Codex, and Antigravity sessions, usage, and costs."
     },
-    "beta": "Beta",
     "continue": "Continue to dashboard"
   },
   "hookGate": {

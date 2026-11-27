@@ -230,6 +230,15 @@ const schemas = {
         items: { type: "string" },
         example: ["local", "4d1f0e2a-7b9c-4c33-8a21-9e0f7b6d4c11"],
       },
+      cwdSources: {
+        type: "object",
+        description:
+          "Map of each cwd in `cwds` to the distinct data-source ids that have sessions in it. Lets the directory filter badge each row with its machine(s) when several sources are in scope.",
+        additionalProperties: { type: "array", items: { type: "string" } },
+        example: {
+          "/Users/son/WebstormProjects/Claude-Code-Agent-Monitor": ["local"],
+        },
+      },
     },
   },
 
@@ -976,7 +985,7 @@ const paths = {
       tags: ["Sessions"],
       summary: "List session facet values",
       description:
-        "Returns the distinct facet values for the Sessions page filters: the non-empty working directories (the `cwd` column, sorted ascending) in `cwds`, and the distinct data-source ids (the `sessions.source` column) in `sources`. `sources` always includes the built-in `local` history plus any configured remote SSH machines. Always returns a 200 with (possibly empty) arrays.",
+        "Returns the distinct facet values for the Sessions page filters: the non-empty working directories (the `cwd` column, sorted ascending) in `cwds`, and the distinct data-source ids (the `sessions.source` column) in `sources`. `cwdSources` maps each cwd to its distinct source ids so the directory filter can badge rows by machine. `sources` always includes the built-in `local` history plus any configured remote SSH machines. Always returns a 200 with (possibly empty) arrays.",
       operationId: "listSessionFacets",
       responses: {
         200: {
@@ -989,6 +998,13 @@ const paths = {
                   "/Users/son/WebstormProjects/Claude-Code-Agent-Monitor",
                   "/Users/son/code/another-project",
                 ],
+                cwdSources: {
+                  "/Users/son/WebstormProjects/Claude-Code-Agent-Monitor": ["local"],
+                  "/Users/son/code/another-project": [
+                    "local",
+                    "4d1f0e2a-7b9c-4c33-8a21-9e0f7b6d4c11",
+                  ],
+                },
                 sources: ["local", "4d1f0e2a-7b9c-4c33-8a21-9e0f7b6d4c11"],
               },
             },

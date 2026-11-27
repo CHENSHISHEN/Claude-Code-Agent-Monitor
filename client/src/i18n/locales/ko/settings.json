@@ -161,8 +161,7 @@
     "claudeDescription": "Claude Code 및 Cursor 데이터를 표시합니다.",
     "codexDescription": "Codex 데이터만 표시합니다.",
     "agyDescription": "요약 저장소에서 읽기 전용으로 미러링한 Antigravity (agy) 데이터만 표시합니다.",
-    "bothDescription": "Claude Code, Cursor, Codex 및 Antigravity 데이터를 함께 표시합니다.",
-    "beta": "베타"
+    "bothDescription": "Claude Code, Cursor, Codex 및 Antigravity 데이터를 함께 표시합니다."
   },
   "hooks": {
     "title": "Hook 설정",

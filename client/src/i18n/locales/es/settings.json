@@ -161,8 +161,7 @@
     "claudeDescription": "Mostrar datos de Claude Code y Cursor.",
     "codexDescription": "Mostrar solo datos de Codex.",
     "agyDescription": "Mostrar solo datos de Antigravity (agy), reflejados de solo lectura desde el almacén de resúmenes.",
-    "bothDescription": "Combinar datos de Claude Code, Cursor, Codex y Antigravity.",
-    "beta": "Beta"
+    "bothDescription": "Combinar datos de Claude Code, Cursor, Codex y Antigravity."
   },
   "hooks": {
     "title": "Configuración de ganchos",

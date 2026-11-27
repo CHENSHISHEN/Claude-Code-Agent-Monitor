@@ -323,6 +323,26 @@ const paths = {
           $ref: "#/components/parameters/SourcesQuery",
           example: "local,4d1f0e2a-7b9c-4c33-8a21-9e0f7b6d4c11",
         },
+        {
+          in: "query",
+          name: "from",
+          description:
+            "Optional window start for the Analytics time-range selector. Either a full UTC " +
+            "ISO instant (the dashboard client resolves local day boundaries itself) or a bare " +
+            "YYYY-MM-DD date interpreted as a server-local midnight. Narrows every metric in " +
+            "the rollup: sessions window on `started_at`, event-driven metrics on `created_at`.",
+          schema: { type: "string" },
+          example: "2026-11-27T00:00:00.000Z",
+        },
+        {
+          in: "query",
+          name: "to",
+          description:
+            "Optional exclusive window end; same formats as `from` (a bare date covers that " +
+            "whole day). Malformed values return 400 INVALID_RANGE.",
+          schema: { type: "string" },
+          example: "2026-11-28T00:00:00.000Z",
+        },
       ],
       responses: {
         200: {

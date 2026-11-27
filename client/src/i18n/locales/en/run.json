@@ -8,7 +8,6 @@
     "chooseDescription": "Choose an interactive local agent. You can switch before starting a new run.",
     "choose": "Choose",
     "cancel": "Cancel",
-    "beta": "BETA",
     "claude": {
       "label": "Claude Code",
       "subtitle": "Start Claude Code sessions with live streaming, conversation, and the same hooks-driven analytics as your terminal.",
@@ -20,6 +19,11 @@
       "description": "Run a persistent Codex app-server thread from your signed-in local CLI.",
       "interactiveLabel": "Interactive Codex thread",
       "interactiveHint": "Starts a persistent local thread with live replies, tool activity, cancellation, and follow-up turns."
+    },
+    "agy": {
+      "label": "Antigravity",
+      "subtitle": "Start an Antigravity (agy) session from your signed-in local CLI, with streamed output and follow-up turns.",
+      "description": "Run the agy CLI in conversation mode or as a one-shot task."
     }
   },
   "mode": {
@@ -58,6 +62,7 @@
     "sandboxWorkspaceWrite": "Workspace write",
     "sandboxDanger": "Danger full access",
     "modelLiveCatalog": "Live catalog from your signed-in Codex CLI",
+    "modelAgyCatalog": "Live catalog from your signed-in agy CLI (Antigravity)",
     "modelCuratedCatalog": "Claude Code does not publish an account model list; choose its stable aliases or enter another model ID.",
     "modelCustomClaudeHint": "For a previous or account-specific Claude model, enter its exact --model value.",
     "effort": "Thinking effort",
@@ -84,6 +89,7 @@
   },
   "binary": {
     "missing": "The `claude` CLI isn't on your PATH. Install Claude Code or set PATH so the dashboard can spawn it.",
+    "missingAgy": "The `agy` CLI isn't on your PATH. Install the Antigravity CLI or set PATH so the dashboard can spawn it.",
     "found": "Using {{path}}"
   },
   "concurrency": {

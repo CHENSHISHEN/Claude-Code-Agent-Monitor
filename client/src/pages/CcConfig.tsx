@@ -392,6 +392,7 @@ import {
 } from "lucide-react";
 import { api } from "../lib/api";
 import { CodexConfigExplorer } from "../components/CodexConfigExplorer";
+import { AgyConfigExplorer } from "../components/AgyConfigExplorer";
 import { useUrlTab } from "../hooks/usePageShortcuts";
 import { usePaletteAction } from "../components/PaletteActionProvider";
 import { PaletteHint } from "../components/PaletteHint";
@@ -618,7 +619,7 @@ type Toast = { kind: "success" | "error"; message: string } | null;
  */
 export function CcConfig() {
   const { t } = useTranslation("ccConfig");
-  const [provider, setProvider] = useState<"claude" | "codex">("claude");
+  const [provider, setProvider] = useState<"claude" | "codex" | "agy">("claude");
   // URL-backed so the palette can open any Agent Config tab directly.
   const [tab, setTab] = useUrlTab(TAB_KEYS, "overview");
   const [scope, setScope] = useState<CcScope>("all");
@@ -916,6 +917,8 @@ export function CcConfig() {
 
       {provider === "codex" ? (
         <CodexConfigExplorer />
+      ) : provider === "agy" ? (
+        <AgyConfigExplorer />
       ) : (
         <>
           {error && (
@@ -1004,9 +1007,9 @@ export function CcConfig() {
 /** Props for the Agent Config {@link Header}. */
 interface HeaderProps {
   /** Which explorer is shown. */
-  provider: "claude" | "codex";
+  provider: "claude" | "codex" | "agy";
   /** Switches between the Claude Code and Codex explorers. */
-  onProviderChange: (provider: "claude" | "codex") => void;
+  onProviderChange: (provider: "claude" | "codex" | "agy") => void;
   /** True while a fetch is in flight; spins the refresh icon. */
   loading: boolean;
   /** When the last successful fetch finished, shown as a time. */
@@ -1108,15 +1111,15 @@ function Header({
   );
 }
 
-/** Pill toggle between the Claude Code and Codex explorers; Codex carries a BETA tag. */
+/** Pill toggle between the Claude Code, Codex, and Antigravity (agy) explorers. */
 function ProviderToggle({
   value,
   onChange,
 }: {
   /** Selected explorer. */
-  value: "claude" | "codex";
+  value: "claude" | "codex" | "agy";
   /** Called with the chosen explorer. */
-  onChange: (value: "claude" | "codex") => void;
+  onChange: (value: "claude" | "codex" | "agy") => void;
 }) {
   const { t } = useTranslation("ccConfig");
   return (
@@ -1124,16 +1127,13 @@ function ProviderToggle({
       className="inline-flex rounded-full border border-border bg-surface-2 p-0.5"
       aria-label={t("provider.aria", "Configuration provider")}
     >
-      {(["claude", "codex"] as const).map((option) => (
+      {(["claude", "codex", "agy"] as const).map((option) => (
         <button
           key={option}
           onClick={() => onChange(option)}
           className={`rounded-full px-2 py-px text-[10px] font-medium transition-colors ${value === option ? "bg-accent/20 text-accent" : "text-gray-400 hover:text-gray-200"}`}
         >
           {t(`provider.${option}.label`)}
-          {option === "codex" && (
-            <span className="ml-1 text-[9px] text-amber-400">{t("provider.beta", "BETA")}</span>
-          )}
         </button>
       ))}
     </div>

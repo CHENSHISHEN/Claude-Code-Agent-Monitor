@@ -1012,14 +1012,18 @@ export const api = {
      * the UI can offer them as filter options.
      *
      * @returns An object with `cwds`: the distinct working-directory strings,
+     *   `cwdSources`: each cwd mapped to the machine origins it appears under,
      *   and `sources`: the distinct machine origins present in the data (always
      *   includes at least `"local"`), for the data-scope selector.
      */
     facets: () => {
       const qs = applyScope(new URLSearchParams());
-      return request<{ cwds: string[]; sources: string[]; providers: string[] }>(
-        `/sessions/facets${qs.size ? `?${qs.toString()}` : ""}`
-      );
+      return request<{
+        cwds: string[];
+        cwdSources?: Record<string, string[]>;
+        sources: string[];
+        providers: string[];
+      }>(`/sessions/facets${qs.size ? `?${qs.toString()}` : ""}`);
     },
     /**
      * GET /api/sessions - paginated, filterable, sortable session list.
@@ -1068,6 +1072,11 @@ export const api = {
       include_transient?: boolean;
       /** Attach the compact task-progress summary (`todo_summary`) to each row. */
       include_task_progress?: boolean;
+      /**
+       * Override the global data-scope source filter. The Run Agent resume picker pins
+       * `"local"` because only CLIs installed on this machine can actually be spawned.
+       */
+      sources?: string;
     }) => {
       const qs = new URLSearchParams();
       // Only append params that were actually supplied so the URL stays minimal.
@@ -1083,6 +1092,9 @@ export const api = {
       if (params?.offset) qs.set("offset", String(params.offset));
       if (params?.include_transient) qs.set("include_transient", "1");
       if (params?.include_task_progress) qs.set("include_task_progress", "1");
+      // Set before applyScope so an explicit caller override wins over the
+      // global scope (applyScope only adds sources when absent).
+      if (params?.sources) qs.set("sources", params.sources);
       applyScope(qs); // narrow to the active machine and product scope
       // A provider-specific picker (for example Sessions or Run Agent resume)
       // narrows, but never replaces, the global plural product scope.
@@ -1355,11 +1367,15 @@ export const api = {
      * day, the viewer's timezone offset is sent so the daily buckets align to
      * the user's local midnight.
      *
+     * @param params.range Optional local-date window (`from`/`to`, YYYY-MM-DD)
+     *   from the Analytics time-range selector; narrows every metric.
      * @returns {@link Analytics} — the chart-ready analytics payload.
      */
-    get: () => {
+    get: (params?: { from?: string; to?: string }) => {
       const qs = new URLSearchParams({ tz_offset: String(new Date().getTimezoneOffset()) });
       applyScope(qs);
+      if (params?.from) qs.set("from", params.from);
+      if (params?.to) qs.set("to", params.to);
       return request<Analytics>(`/analytics?${qs.toString()}`);
     },
   },
@@ -1847,14 +1863,18 @@ export const api = {
      * prices each day's usage with that day's effective rate; `tz_offset` keeps
      * the day boundaries aligned to the viewer's timezone.
      *
+     * @param params.range Optional local-date window (`from`/`to`, YYYY-MM-DD)
+     *   from the Analytics time-range selector; narrows the cost aggregate.
      * @returns {@link CostResult} — the aggregate cost breakdown across sessions.
      */
-    totalCost: () => {
+    totalCost: (params?: { from?: string; to?: string }) => {
       // Scope the aggregate to the active data-scope, exactly like the sessions /
       // stats / analytics endpoints — otherwise switching the Data scope selector
       // left the Dashboard "total cost" showing the un-narrowed global total.
       const qs = new URLSearchParams({ tz_offset: String(new Date().getTimezoneOffset()) });
       applyScope(qs);
+      if (params?.from) qs.set("from", params.from);
+      if (params?.to) qs.set("to", params.to);
       return request<CostResult>(`/pricing/cost?${qs.toString()}`);
     },
     /**
@@ -2161,6 +2181,16 @@ export const api = {
         method: "POST",
         body: JSON.stringify(args),
       }),
+  },
+
+  /** Local Antigravity (agy) configuration discovery (read-only). */
+  agyConfig: {
+    /**
+     * GET /api/agy-config/overview - settings summary, MCP servers, and
+     * built-in skills from the resolved agy home.
+     * @returns {@link AgyConfigOverview} — the agy explorer payload.
+     */
+    overview: () => request<AgyConfigOverview>("/agy-config/overview"),
   },
 
   // ────────────────────────────────── Run API ─────────────────────────────────
@@ -3305,6 +3335,37 @@ export interface CodexConfigCreateProfileArgs {
  * Secret values in `config.toml` are redacted, and MCP servers expose environment variable names
  * but never their values.
  */
+/** Read-only overview of the local Antigravity (agy) config home. */
+export interface AgyConfigOverview {
+  /** Resolved agy home (`DASHBOARD_AGY_HOME`, else `~/.gemini/antigravity-cli`). */
+  home: string;
+  /** Whether the resolved home directory exists on disk. */
+  exists: boolean;
+  /** Raw `settings.json` (truncated) plus a parsed friendly summary. */
+  settings: {
+    file: string;
+    exists: boolean;
+    text: string;
+    size: number;
+    mtime: number | null;
+    truncated: boolean;
+    summary: {
+      model: string | null;
+      agentMode: string | null;
+      verbosity: string | null;
+      allowNonWorkspaceAccess: boolean | null;
+      allowedCommands: number;
+      trustedWorkspaces: number;
+    } | null;
+  };
+  /** MCP server folders under `<home>/mcp` with their tool counts. */
+  mcp: Array<{ name: string; dir: string; tools: number }>;
+  /** Built-in skills under `<home>/builtin/skills` with SKILL.md previews. */
+  builtinSkills: Array<{ name: string; file: string; preview: string; mtime: number }>;
+  /** Item counts used for the overview tiles. */
+  counts: { mcp: number; builtinSkills: number };
+}
+
 export interface CodexConfigOverview {
   /** Resolved Codex home (`DASHBOARD_CODEX_HOME`, else `CODEX_HOME`, else `~/.codex`). */
   home: string;
@@ -3411,7 +3472,7 @@ export interface CodexConfigOverview {
 
 /** "headless" runs to completion unattended and streams only output;
  *  "conversation" keeps stdin open so the user can send follow-up messages. */
-export type RunProvider = "claude" | "codex";
+export type RunProvider = "claude" | "codex" | "agy";
 /**
  * How a run talks to the CLI. `headless` runs to completion unattended and streams only output;
  * `conversation` keeps the process open so the user can send follow-up messages.

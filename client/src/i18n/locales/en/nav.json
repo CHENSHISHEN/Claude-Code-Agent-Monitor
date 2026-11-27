@@ -1,6 +1,5 @@
 {
   "brand": "Agent Dashboard",
-  "brandSub": "Claude Code Monitor",
   "dashboard": "Dashboard",
   "agentBoard": "Kanban Board",
   "sessions": "Sessions",
@@ -128,6 +127,7 @@
     "actionReleases": "View release notes"
   },
   "dataScope": "Data scope",
+  "scopeHint": "Filters every page below",
   "scopeAll": "All sources",
   "scopeLocal": "This machine",
   "scopeCustom": "{{n}} selected"

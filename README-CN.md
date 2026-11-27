@@ -252,7 +252,7 @@ flowchart LR
 <p align="center">
   <a href="images/config.png"><img src="images/readme/config.png" alt="Claude Code 和 Codex 配置浏览器" width="100%"></a>
   <br>
-  <em>🧰 <strong>Agent 配置</strong> · 检查并安全编辑支持的 Claude Code 和 Codex 配置</em>
+  <em>🧰 <strong>Agent 配置</strong> · 检查并安全编辑支持的 Claude Code 和 Codex 配置，并提供只读的 Antigravity 概览</em>
 </p>
 
 <p align="center">
@@ -270,7 +270,7 @@ flowchart LR
 <p align="center">
   <a href="images/run.png"><img src="images/readme/run.png" alt="Run Agent Provider 选择" width="100%"></a>
   <br>
-  <em>▶️ <strong>Run Agent</strong> · 使用 Provider 原生控制启动 Claude Code 或 Codex</em>
+  <em>▶️ <strong>Run Agent</strong> · 使用 Provider 原生控制启动本地 Claude Code、Codex 或 Antigravity</em>
 </p>
 
 <p align="center">
@@ -318,7 +318,7 @@ Dashboard 覆盖完整的本地 Agent 生命周期。详细运行契约仍见相
 | **会话** | 可搜索、可筛选、服务端分页的历史记录，费用仅按可见页计算，并包含临时的内存 Codex 启动行。提供方选择器可进一步筛选 Claude Code、Cursor 或 Codex，同时遵循引导页或 Settings 中选择的产品范围。搜索以 300 ms 防抖匹配 `id`、`name` 和 `cwd`。名称依次取显式标题、AI 标题和首条有意义的用户提示。只有导入元数据能够证明当前名称由 CCAM 管理时，Cursor 原生生成标题才会替换临时的首条提示回退名；手动名称和归属不明确的旧名称保持不变。 |
 | **会话详情** | 实时统计、当前工作、工具用量、Subagent、Token、层级、筛选后的事件时间线、`tool_use_id` 分组和工具专用渲染器。对话视图渲染排队回合、系统通知、Markdown、高亮代码和样式化工具；等待横幅显示原因和已等待时长。 |
 | **活动流** | 可暂停的实时事件流，带共享筛选器、服务端分页、分组、项目/会话/Subagent 来源、会话链接，以及一致的 Claude/Codex 状态徽标。 |
-| **分析** | 模型 Token、工具频率、从周日开始的活动热力图、会话趋势、连接状态、与布局匹配的加载骨架和分页长图例。 |
+| **分析** | 模型 Token、工具频率、从周日开始的活动热力图、会话趋势、连接状态、与布局匹配的加载骨架和分页长图例。时间范围选择器可将所有指标和成本估算限定为当天（默认）、近 24 小时 / 7 天 / 30 天、全部或自定义日期区间。 |
 | **命令面板** | `Cmd/Ctrl+K` 搜索最近命令、所有路由、实时服务端会话、页面操作、项目目录、子视图、筛选器、Settings、Agent Config、偏好、范围和语言。支持子序列排序、`>`/`@`/`#` 范围、完整键盘控制、已翻译标签、静默处理搜索失败，并且对破坏性操作只导航不执行。 |
 | **唯一快捷键** | `Cmd/Ctrl+K` 是 Dashboard 唯一的全局组合键，在输入框中也有效。移除多键导航可避免隐藏模式；Tabby 保留 `Cmd/Ctrl+B`。 |
 | **实时更新** | WebSocket 推送直接更新界面，无需轮询。 |
@@ -335,7 +335,7 @@ Dashboard 覆盖完整的本地 Agent 生命周期。详细运行契约仍见相
 | **更新提醒** | 非阻塞定时 `git fetch` 将当前检出与规范远程比较，再在模态框、侧边栏和终端显示准确的更新命令。CCAM 从不自行拉取或重启。 |
 | **设置** | 系统与 Hook 状态、按 Provider 的定价、通知、清理、Provider 主目录、即时数据刷新，以及最大 25 MiB 的导出 JSON 幂等恢复。定价支持 Provider 级默认值、通配规则、公开费率指引、272K GPT 边界，以及独立的 Cursor 原生与第三方目录。 |
 | **编辑器文件夹启动器** | 在设置 → 编辑器中添加 VS Code、Cursor、VS Code Insiders、Windsurf 或 VSCodium，并选择默认编辑器。会话卡片、仪表盘会话卡片、会话列表和详情通过编辑器链接打开工作文件夹；选择器可切换其他已配置编辑器。偏好仅保存在此浏览器中。需要通过 localhost 访问、来自本地的会话、已安装的编辑器，以及此计算机上已存在的文件夹。缺少路径和远程会话会被禁用；无法检测缺失的文件夹或应用。不会恢复 Agent 对话，也不会执行 shell 命令。 |
-| **Run Agent + Agent 配置** | `/run` 启动 Claude Code 或原生 Codex app-server 线程，提供对应 Provider 的模型、审批、沙箱、恢复、停止、流式输出和重新连接。`/cc-config` 并列提供可编辑的 Claude 与 Codex 浏览器；受支持的用户文件使用受保护的原子保存和带时间戳备份、Secret 脱敏预览、准确的 Profile 命令和 Provider 专用监听器。 |
+| **Run Agent + Agent 配置** | `/run` 启动 Claude Code 或原生 Codex app-server 线程，提供对应 Provider 的模型、审批、沙箱、恢复、停止、流式输出和重新连接，也可启动本地 Antigravity（`agy`）会话，其流式输出渲染在同一聊天视图中；只有本机安装的 CLI 可以启动，因此即使数据范围包含远程来源，恢复选择器与工作目录建议也只显示本机会话和路径。`/cc-config` 并列提供可编辑的 Claude 与 Codex 浏览器以及只读的 Antigravity 概览（设置摘要、MCP 服务器和内置技能）；受支持的用户文件使用受保护的原子保存和带时间戳备份、Secret 脱敏预览、准确的 Profile 命令和 Provider 专用监听器。 |
 | **Codex Agent 配置** | 显示完整账户模型目录及基础/Profile 覆盖，创建标准 `<name>.config.toml` Overlay，并通过规范路径包含检查和符号链接检查保护编辑。Profile、Hook、规则、技能和指令支持来源/路径/编辑/删除操作，删除前备份；`config.toml` 仅可编辑。 |
 | **MCP Server（本地）** | stdio、HTTP+SSE 和 REPL 三种传输在 16 个模块中暴露 103 个类型化工具。统一的已验证目录强制 localhost 或 HTTPS 目标、Bearer Token 规则、拒绝重定向、变更门禁、每文件 50 MiB 和每调用 100 MiB 上传、10 MiB 二进制响应，以及 25 MiB 恢复。 |
 | **工作流** | 11 个 D3 区域覆盖编排、工具流、协作、效能、模式、委派、错误、并发、复杂度、压缩和会话下钻。本地化说明 Tooltip、交叉筛选、JSON 导出、3 秒防抖的实时刷新，以及从日志重建的动态运行，会保留每个 Agent 的阶段、Token、工具、时长、提示和结果详情。 |
@@ -386,7 +386,7 @@ npm run setup
 npm run install-hooks
 ```
 
-使用方向键、Space 和 Enter 选择 **Claude Code**、**Codex (beta)** 或两者。默认情况下，Claude Hook 存储在 `~/.claude/settings.json`，Codex Hook 存储在 `~/.codex/hooks.json`。重新安装只替换 CCAM 条目并保留无关 Hook；同一操作也可在 **Settings → Hook Configuration** 中执行。
+使用方向键、Space 和 Enter 选择 **Claude Code**、**Codex** 或两者。默认情况下，Claude Hook 存储在 `~/.claude/settings.json`，Codex Hook 存储在 `~/.codex/hooks.json`。重新安装只替换 CCAM 条目并保留无关 Hook；同一操作也可在 **Settings → Hook Configuration** 中执行。
 
 Claude 主目录按 `CLAUDE_HOME || CLAUDE_CONFIG_DIR || ~/.claude` 解析，因此 Hook 和转录使用迁移后的目录。设置 `CLAUDE_CONFIG_DIR` 后，Agent 配置读取 `$CLAUDE_CONFIG_DIR/.claude.json`。只要 Claude 主目录已迁移，发现文件就使用本机应用数据目录。对于仪表盘数据，现有本机数据目录优先；否则依次复用现有的 `<CLAUDE_HOME>/agent-dashboard` 或 `~/.claude/agent-dashboard`，新数据则使用本机应用数据目录。`DASHBOARD_DATA_DIR` 可选择其他本地路径。`CCAM_NO_AUTO_HOOKS=1` 会跳过启动时自动安装并保留旧版条目；手动安装仍可使用，处理器缺失的旧版条目应重新安装或删除。本版本安装的 Hook 路径如果处理器后来消失，会静默退出并显示为未安装。打包的桌面版在自行启动服务器时将主目录覆盖值保存在 Electron 的 `userData/.env` 中；采用现有服务器时使用该服务器的环境文件。开发模式继续使用仓库 `.env`。
 

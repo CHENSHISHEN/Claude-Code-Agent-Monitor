@@ -3,7 +3,6 @@
   "subtitle": "Kiểm tra và hiểu cấu hình Agent cục bộ của bạn.",
   "provider": {
     "aria": "Nhà cung cấp cấu hình",
-    "beta": "BETA",
     "claude": {
       "label": "Claude Code",
       "subtitle": "Toàn cảnh thiết lập Claude Code: plugin, skill, subagent, máy chủ MCP, hook và cài đặt."
@@ -11,7 +10,29 @@
     "codex": {
       "label": "Codex",
       "subtitle": "Quản lý cấu hình Codex cục bộ, model, profile, máy chủ MCP, skill, hook và rule."
+    },
+    "agy": {
+      "label": "Antigravity",
+      "subtitle": "Xem chỉ-đọc thư mục Antigravity (agy) cục bộ — cài đặt, máy chủ MCP và kỹ năng tích hợp."
     }
+  },
+  "agy": {
+    "agy.model": "Mô hình",
+    "agy.agentMode": "Chế độ agent",
+    "agy.mcp": "Máy chủ MCP",
+    "agy.builtinSkills": "Kỹ năng tích hợp",
+    "agy.allowedCommands": "Lệnh được phép",
+    "agy.trustedWorkspaces": "Workspace tin cậy",
+    "agy.verbosity": "Mức chi tiết",
+    "agy.nonWorkspaceAccess": "Truy cập ngoài workspace",
+    "agy.enabled": "Bật",
+    "agy.disabled": "Tắt",
+    "agy.mcpTitle": "Máy chủ MCP",
+    "agy.mcpTools": "{{count}} công cụ",
+    "agy.builtinSkillsTitle": "Kỹ năng tích hợp",
+    "agy.settingsFile": "settings.json",
+    "agy.empty": "Không tìm thấy",
+    "agy.loadError": "Không tải được cấu hình Antigravity: {{message}}"
   },
   "codex": {
     "title": "Cấu hình Codex",

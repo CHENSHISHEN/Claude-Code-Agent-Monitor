@@ -220,9 +220,9 @@ describe("Sidebar", () => {
     expect(screen.getByText("Agent Dashboard")).toBeInTheDocument();
   });
 
-  it("should render the subtitle", () => {
+  it("should not render the retired product subtitle", () => {
     renderSidebar(true);
-    expect(screen.getByText("Claude Code Monitor")).toBeInTheDocument();
+    expect(screen.queryByText("Claude Code Monitor")).not.toBeInTheDocument();
   });
 
   it("should render all navigation links", () => {

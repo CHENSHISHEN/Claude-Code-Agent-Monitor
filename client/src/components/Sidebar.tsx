@@ -855,9 +855,8 @@ export function Sidebar({ wsConnected, collapsed, onToggle }: SidebarProps) {
             <Activity className="w-4 h-4 text-accent" />
           </div>
           {!collapsed && (
-            <div className="min-w-0">
+            <div className="min-w-0 self-center">
               <h1 className="text-sm font-semibold text-gray-100 truncate">{t("nav:brand")}</h1>
-              <p className="text-[11px] text-gray-500">{t("nav:brandSub")}</p>
             </div>
           )}
         </div>

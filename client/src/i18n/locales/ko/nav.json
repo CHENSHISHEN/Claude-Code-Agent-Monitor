@@ -1,6 +1,5 @@
 {
   "brand": "Agent Dashboard",
-  "brandSub": "Claude Code Monitor",
   "dashboard": "대시보드",
   "agentBoard": "칸반 보드",
   "sessions": "세션",
@@ -128,6 +127,7 @@
     "actionReleases": "릴리스 노트 보기"
   },
   "dataScope": "데이터 범위",
+  "scopeHint": "아래 모든 페이지에 적용",
   "scopeAll": "모든 소스",
   "scopeLocal": "이 머신",
   "scopeCustom": "{{n}}개 선택됨"

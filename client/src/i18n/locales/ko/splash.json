@@ -25,7 +25,6 @@
       "label": "전체",
       "description": "모든 Claude Code, Cursor, Codex 및 Antigravity 세션, 사용량 및 비용을 표시합니다."
     },
-    "beta": "베타",
     "continue": "대시보드로 계속"
   },
   "hookGate": {
