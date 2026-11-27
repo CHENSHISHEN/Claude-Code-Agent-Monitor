@@ -1,14 +1,15 @@
 /**
- * @file Sidebar-mounted global data-scope selector: picks which machines'
- * data (this Mac, one remote SSH source, or everything) every scoped page
- * shows. Writes the shared `dataScope` store, so all pages that already
- * depend on it refetch immediately — the same pattern as the product
- * (provider) scope. Multi-source selections made in Settings are preserved
- * and shown as a "{{n}} selected" entry.
+ * @file Global data-scope bar rendered full-width at the top of every page:
+ * picks which machines' data (this Mac, one remote SSH source, or everything)
+ * all scoped views show. Writes the shared `dataScope` store, so every page
+ * that already depends on it refetches immediately — the same pattern as the
+ * product (provider) scope. Multi-source selections made in Settings are
+ * preserved and shown as a "{{n}} selected" entry.
  * @author Son Nguyen <hoangson091104@gmail.com>
  */
 import { useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Layers } from "lucide-react";
 import { api } from "../lib/api";
 import type { RemoteSource } from "../lib/api";
 import { eventBus } from "../lib/eventBus";
@@ -20,8 +21,9 @@ import { Select } from "./Select";
 type ScopeValue = string;
 
 /**
- * The machine selector card rendered in the expanded sidebar. Collapsed-mode
- * users switch scope via the command palette or Settings.
+ * The global machine filter bar. Sits above the routed page content so it
+ * reads as a live filter, not a settings entry; the command palette and the
+ * Settings card remain alternative entry points.
  */
 export function DataScopeSelect() {
   const { t } = useTranslation("nav");
@@ -88,11 +90,12 @@ export function DataScopeSelect() {
   };
 
   return (
-    <div className="rounded-lg border border-border bg-surface-2 p-2">
-      <p className="px-1 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
+    <div className="flex items-center gap-3 border-b border-border bg-surface-1/70 px-4 py-2 lg:px-6">
+      <span className="inline-flex shrink-0 items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-accent">
+        <Layers className="h-3.5 w-3.5" aria-hidden />
         {t("dataScope")}
-      </p>
-      <div className="mt-2">
+      </span>
+      <div className="min-w-40 max-w-xs flex-1">
         <Select<ScopeValue> value={value} onChange={onChange} options={options} />
       </div>
     </div>

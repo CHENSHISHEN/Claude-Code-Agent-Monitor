@@ -3720,6 +3720,7 @@ export interface RemoteSource {
   remote_codex_home: string | null;
   /** Optional remote Antigravity home (default `~/.gemini/antigravity-cli`). */
   remote_agy_home: string | null;
+  remote_agy_home_alt: string | null;
   /** Whether the background poller pulls this source. */
   enabled: boolean;
   /** Last known sync state. */
@@ -3771,6 +3772,7 @@ export interface RemoteSourceInput {
   remote_codex_home?: string | null;
   /** Remote Antigravity home override; null or omitted means `~/.gemini/antigravity-cli`. */
   remote_agy_home?: string | null;
+  remote_agy_home_alt?: string | null;
   /** Whether the background poller should sync this source. Defaults to enabled on create. */
   enabled?: boolean;
 }

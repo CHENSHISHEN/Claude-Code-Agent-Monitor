@@ -128,6 +128,20 @@ describe("remote-sync validateSourceInput", () => {
     assert.equal(cleared.remoteAgyHome, null);
   });
 
+  it("accepts a secondary Antigravity home and null clears it", () => {
+    const v = remoteSync.validateSourceInput({
+      label: "x",
+      host: "mybox",
+      remote_agy_home_alt: "/home/claude/.gemini/antigravity-cli",
+    });
+    assert.equal(v.remoteAgyHomeAlt, "/home/claude/.gemini/antigravity-cli");
+    const cleared = remoteSync.validateSourceInput(
+      { label: "x", host: "mybox", remote_agy_home_alt: null },
+      true
+    );
+    assert.equal(cleared.remoteAgyHomeAlt, null);
+  });
+
   const rejects = [
     [
       "leading-dash host (ssh option injection)",
@@ -152,6 +166,11 @@ describe("remote-sync validateSourceInput", () => {
     [
       "relative remote_codex_home",
       { label: "x", host: "a", remote_codex_home: "rel/path" },
+      "INVALID_REMOTE_HOME",
+    ],
+    [
+      "relative remote_agy_home_alt",
+      { label: "x", host: "a", remote_agy_home_alt: "rel/path" },
       "INVALID_REMOTE_HOME",
     ],
     [
@@ -478,6 +497,7 @@ describe("remote Codex staging import", () => {
         null,
         null,
         null,
+        null,
         1
       );
       fs.mkdirSync(path.dirname(rollout), { recursive: true });
@@ -760,6 +780,7 @@ describe("remote failure stale fallback", () => {
       null,
       null,
       null,
+      null,
       1
     );
     addRemoteSession(sourceId, "remote-stale-error");
@@ -779,6 +800,7 @@ describe("remote failure stale fallback", () => {
       sourceId,
       "Stranded",
       "stranded@example",
+      null,
       null,
       null,
       null,
@@ -804,6 +826,7 @@ describe("remote failure stale fallback", () => {
       sourceId,
       "Healthy",
       "healthy@example",
+      null,
       null,
       null,
       null,
@@ -837,6 +860,7 @@ describe("remote failure stale fallback", () => {
       sourceId,
       "Mixed",
       "mixed@example",
+      null,
       null,
       null,
       null,

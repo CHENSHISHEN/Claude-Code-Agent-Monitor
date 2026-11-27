@@ -243,6 +243,7 @@ const EMPTY_FORM: RemoteSourceInput = {
   remote_home: "",
   remote_codex_home: "",
   remote_agy_home: "",
+  remote_agy_home_alt: "",
   enabled: true,
 };
 
@@ -375,6 +376,7 @@ export function RemoteSources() {
       remote_home: s.remote_home || "",
       remote_codex_home: s.remote_codex_home || "",
       remote_agy_home: s.remote_agy_home || "",
+      remote_agy_home_alt: s.remote_agy_home_alt || "",
       enabled: s.enabled,
     });
     setEditingId(s.id);
@@ -400,6 +402,9 @@ export function RemoteSources() {
       remote_home: form.remote_home?.trim() ? form.remote_home.trim() : null,
       remote_codex_home: form.remote_codex_home?.trim() ? form.remote_codex_home.trim() : null,
       remote_agy_home: form.remote_agy_home?.trim() ? form.remote_agy_home.trim() : null,
+      remote_agy_home_alt: form.remote_agy_home_alt?.trim()
+        ? form.remote_agy_home_alt.trim()
+        : null,
       enabled: form.enabled,
     };
     try {
@@ -768,6 +773,31 @@ export function RemoteSources() {
                 {t(
                   "remoteSources.fieldRemoteAgyHomeHint",
                   "Defaults to ~/.gemini/antigravity-cli and mirrors only its summary database plus optional history.jsonl (Linux/macOS remotes)."
+                )}
+              </p>
+            </div>
+            <div className="sm:col-span-2">
+              <label
+                htmlFor="remote-source-agy-home-alt"
+                className="block text-xs text-gray-500 mb-1"
+              >
+                {t("remoteSources.fieldRemoteAgyHomeAlt", "Second Antigravity home (optional)")}
+              </label>
+              <input
+                id="remote-source-agy-home-alt"
+                className="input w-full font-mono"
+                aria-describedby="remote-source-agy-home-alt-hint"
+                placeholder="/home/other-user/.gemini/antigravity-cli"
+                value={form.remote_agy_home_alt ?? ""}
+                onChange={(e) => setForm((f) => ({ ...f, remote_agy_home_alt: e.target.value }))}
+              />
+              <p
+                id="remote-source-agy-home-alt-hint"
+                className="mt-1 text-[11px] text-gray-500 leading-snug"
+              >
+                {t(
+                  "remoteSources.fieldRemoteAgyHomeAltHint",
+                  "Another OS user's Antigravity home on the same machine; its summaries merge into this source. Leave blank when the machine has only one install."
                 )}
               </p>
             </div>

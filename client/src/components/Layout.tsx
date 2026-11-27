@@ -218,6 +218,7 @@ import { CommandPalette } from "./CommandPalette";
 import { Tabby } from "./Tabby/Tabby";
 import { ActionToast } from "./ActionToast";
 import { PaletteActionProvider, usePaletteAction } from "./PaletteActionProvider";
+import { DataScopeSelect } from "./DataScopeSelect";
 
 /** Props for {@link Layout}. */
 interface LayoutProps {
@@ -285,6 +286,7 @@ export function Layout({ wsConnected }: LayoutProps) {
           {/* overflow-x-clip (not -hidden) clips horizontal overflow without
             creating a scroll container, so descendant `position: sticky`
             elements (e.g. the Settings page TOC) still pin to the window. */}
+          <DataScopeSelect />
           <div className="p-5 lg:p-6 max-w-full overflow-x-clip">
             <Outlet />
           </div>

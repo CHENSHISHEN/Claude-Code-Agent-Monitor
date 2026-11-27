@@ -58,6 +58,7 @@ function serialize(row, sessionCount = 0) {
     remote_home: row.remote_home,
     remote_codex_home: row.remote_codex_home,
     remote_agy_home: row.remote_agy_home,
+    remote_agy_home_alt: row.remote_agy_home_alt,
     enabled: !!row.enabled,
     status: row.status,
     claude_status: row.claude_status,
@@ -115,6 +116,7 @@ router.post("/", (req, res) => {
     v.remoteHome ?? null,
     v.remoteCodexHome ?? null,
     v.remoteAgyHome ?? null,
+    v.remoteAgyHomeAlt ?? null,
     enabled
   );
   const row = stmts.getRemoteSource.get(id);
@@ -157,6 +159,7 @@ router.patch("/:id", (req, res) => {
     v.remoteHome !== undefined ? v.remoteHome : existing.remote_home,
     v.remoteCodexHome !== undefined ? v.remoteCodexHome : existing.remote_codex_home,
     v.remoteAgyHome !== undefined ? v.remoteAgyHome : existing.remote_agy_home,
+    v.remoteAgyHomeAlt !== undefined ? v.remoteAgyHomeAlt : existing.remote_agy_home_alt,
     v.enabled === undefined ? null : v.enabled,
     req.params.id
   );
@@ -168,6 +171,7 @@ router.patch("/:id", (req, res) => {
     "remote_home",
     "remote_codex_home",
     "remote_agy_home",
+    "remote_agy_home_alt",
     "enabled",
   ].some((key) => (existing[key] ?? null) !== (row[key] ?? null));
   if (connectionChanged && existing.status === "syncing") {

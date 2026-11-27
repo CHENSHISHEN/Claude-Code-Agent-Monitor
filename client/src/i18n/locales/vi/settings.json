@@ -659,7 +659,9 @@
     "deleteAndPurge": "Xóa + xóa dữ liệu",
     "removeKeep": "Xóa (giữ dữ liệu)",
     "remoteSourceBadgeTitle": "Được thu thập từ một máy từ xa",
-    "retryLastError": "Đang thử lại. Lỗi gần nhất:"
+    "retryLastError": "Đang thử lại. Lỗi gần nhất:",
+    "fieldRemoteAgyHomeAlt": "Thư mục gốc Antigravity thứ hai (tùy chọn)",
+    "fieldRemoteAgyHomeAltHint": "Thư mục gốc Antigravity của người dùng OS khác trên cùng máy; tóm tắt của nó được gộp vào nguồn này. Bỏ trống khi máy chỉ có một bản cài."
   },
   "cursorPathsNote": "Cursor được bao gồm trong phạm vi dashboard Claude Code. Lịch sử cục bộ được tự động phát hiện và lưu snapshot từ ~/.cursor; import SSH chỉ đồng bộ Claude không đồng bộ thư mục Cursor từ xa.",
   "agyHome": {

@@ -659,7 +659,9 @@
     "deleteAndPurge": "Remove + delete data",
     "removeKeep": "Remove (keep data)",
     "remoteSourceBadgeTitle": "Collected from a remote machine",
-    "retryLastError": "Retrying. Last error:"
+    "retryLastError": "Retrying. Last error:",
+    "fieldRemoteAgyHomeAlt": "Second Antigravity home (optional)",
+    "fieldRemoteAgyHomeAltHint": "Another OS user's Antigravity home on the same machine; its summaries merge into this source. Leave blank when the machine has only one install."
   },
   "cursorPathsNote": "Cursor is included with the Claude Code dashboard scope. Local history is discovered and snapshotted from ~/.cursor automatically; remote Cursor folders are not synced by Claude-only SSH imports.",
   "agyHome": {

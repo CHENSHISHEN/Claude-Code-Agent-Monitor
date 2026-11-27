@@ -246,6 +246,7 @@ const schemas = {
       "remote_home",
       "remote_codex_home",
       "remote_agy_home",
+      "remote_agy_home_alt",
       "enabled",
       "status",
       "claude_status",
@@ -306,6 +307,13 @@ const schemas = {
         description:
           "Optional remote Antigravity home; null defaults to the remote `~/.gemini/antigravity-cli`. Only its summary database and optional history.jsonl are mirrored.",
         example: "~/.gemini/antigravity-cli",
+      },
+      remote_agy_home_alt: {
+        type: "string",
+        nullable: true,
+        description:
+          "Optional second Antigravity home on the same machine (another OS user); null disables it. Its summary database and optional history.jsonl are folded into the same source.",
+        example: "/home/claude/.gemini/antigravity-cli",
       },
       enabled: {
         type: "boolean",
@@ -427,6 +435,12 @@ const schemas = {
           "Optional remote Antigravity home; defaults to the remote `~/.gemini/antigravity-cli`.",
         example: "~/.gemini/antigravity-cli",
       },
+      remote_agy_home_alt: {
+        type: "string",
+        description:
+          "Optional second Antigravity home on the same machine (another OS user); its summary database is folded into this source.",
+        example: "/home/claude/.gemini/antigravity-cli",
+      },
       enabled: {
         type: "boolean",
         description: "Whether the source is enabled for syncing (default true).",
@@ -447,6 +461,11 @@ const schemas = {
       remote_home: { type: "string", nullable: true, example: "~/.claude" },
       remote_codex_home: { type: "string", nullable: true, example: "~/.codex" },
       remote_agy_home: { type: "string", nullable: true, example: "~/.gemini/antigravity-cli" },
+      remote_agy_home_alt: {
+        type: "string",
+        nullable: true,
+        example: "/home/claude/.gemini/antigravity-cli",
+      },
       enabled: { type: "boolean", example: false },
     },
   },
@@ -1003,6 +1022,7 @@ const paths = {
                     remote_home: "~/.claude",
                     remote_codex_home: "~/.codex",
                     remote_agy_home: "~/.gemini/antigravity-cli",
+                    remote_agy_home_alt: null,
                     enabled: true,
                     status: "ok",
                     claude_status: "ok",
@@ -1036,7 +1056,7 @@ const paths = {
       tags: ["Remote Sources"],
       summary: "Register a remote data source",
       description:
-        "Registers a remote SSH source. `label` and `host` are required; `host` is an SSH destination (`user@host`) or a `~/.ssh/config` alias. Optional `ssh_port`, `identity_file`, `remote_home`, `remote_codex_home`, `remote_agy_home`, and `enabled` fine-tune the connection. No credentials are accepted or stored — auth defers to the host SSH stack. Returns the created source (201). Validation failures return 400 `{ error: { code, message } }` with one of the codes INVALID_LABEL, INVALID_HOST, INVALID_PORT, INVALID_IDENTITY_FILE, INVALID_REMOTE_HOME.",
+        "Registers a remote SSH source. `label` and `host` are required; `host` is an SSH destination (`user@host`) or a `~/.ssh/config` alias. Optional `ssh_port`, `identity_file`, `remote_home`, `remote_codex_home`, `remote_agy_home`, `remote_agy_home_alt`, and `enabled` fine-tune the connection. No credentials are accepted or stored — auth defers to the host SSH stack. Returns the created source (201). Validation failures return 400 `{ error: { code, message } }` with one of the codes INVALID_LABEL, INVALID_HOST, INVALID_PORT, INVALID_IDENTITY_FILE, INVALID_REMOTE_HOME.",
       operationId: "createRemoteSource",
       requestBody: {
         required: true,
@@ -1058,6 +1078,7 @@ const paths = {
                   remote_home: "~/.claude",
                   remote_codex_home: "~/.codex",
                   remote_agy_home: "~/.gemini/antigravity-cli",
+                  remote_agy_home_alt: null,
                   enabled: true,
                 },
               },
@@ -1081,6 +1102,7 @@ const paths = {
                   remote_home: "~/.claude",
                   remote_codex_home: "~/.codex",
                   remote_agy_home: "~/.gemini/antigravity-cli",
+                  remote_agy_home_alt: null,
                   enabled: true,
                   status: "idle",
                   claude_status: null,
@@ -1176,6 +1198,7 @@ const paths = {
                   remote_home: "~/.claude",
                   remote_codex_home: "~/.codex",
                   remote_agy_home: null,
+                  remote_agy_home_alt: null,
                   enabled: false,
                   status: "ok",
                   claude_status: "ok",

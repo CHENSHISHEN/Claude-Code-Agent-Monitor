@@ -659,7 +659,9 @@
     "deleteAndPurge": "Eliminar + borrar datos",
     "removeKeep": "Eliminar (conservar datos)",
     "remoteSourceBadgeTitle": "Recopilado desde una máquina remota",
-    "retryLastError": "Reintentando. Último error:"
+    "retryLastError": "Reintentando. Último error:",
+    "fieldRemoteAgyHomeAlt": "Segundo directorio de Antigravity (opcional)",
+    "fieldRemoteAgyHomeAltHint": "El directorio de Antigravity de otro usuario del SO en la misma máquina; sus resúmenes se fusionan en esta fuente. Déjalo vacío si solo hay una instalación."
   },
   "cursorPathsNote": "Cursor está incluido en el ámbito de Claude Code del panel. El historial local se detecta y conserva automáticamente desde ~/.cursor; las importaciones SSH solo de Claude no sincronizan carpetas remotas de Cursor.",
   "agyHome": {

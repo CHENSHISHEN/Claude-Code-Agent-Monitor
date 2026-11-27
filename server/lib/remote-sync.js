@@ -198,6 +198,9 @@ function validateSourceInput(input, partial = false) {
   validateRemoteHome("remote_home", "remoteHome", "~/.claude");
   validateRemoteHome("remote_codex_home", "remoteCodexHome", "~/.codex");
   validateRemoteHome("remote_agy_home", "remoteAgyHome", "~/.gemini/antigravity-cli");
+  // Optional second Antigravity home on the same machine (e.g. another OS
+  // user's CLI install) — merged into the same source. No default: unset = off.
+  validateRemoteHome("remote_agy_home_alt", "remoteAgyHomeAlt", "~/.gemini/antigravity-cli");
 
   if (has("enabled")) {
     out.enabled = input.enabled ? 1 : 0;
@@ -535,7 +538,12 @@ function connectionProbeCommands(source, provider = "claude") {
   // probe it directly and skip the PowerShell/WSL variants entirely.
   if (provider === "agy") {
     const summaryDb = `${home.replace(/\/+$/, "")}/conversation_summaries.db`;
-    probes.push(`sh -c 'test -f ${summaryDb} && echo CCAM_OK || echo CCAM_NO_DIR'`);
+    let probe = `sh -c 'test -f ${summaryDb}`;
+    const altHome = source.remote_agy_home_alt
+      ? String(source.remote_agy_home_alt).trim().replace(/\/+$/, "")
+      : null;
+    if (altHome) probe += ` && test -f ${altHome}/conversation_summaries.db`;
+    probes.push(`${probe} && echo CCAM_OK || echo CCAM_NO_DIR'`);
     return probes;
   }
 
@@ -891,13 +899,46 @@ async function mirrorViaScp(source, dest, timeoutMs, provider = "claude") {
       timeoutMs,
       { recursive: false }
     );
-    return {
-      titleIndexWarning:
-        history.code === 0
-          ? null
-          : stripAnsi((history.stderr || "").trim()).slice(0, 400) ||
-            "Antigravity history.jsonl was unavailable",
-    };
+    const titleIndexWarning =
+      history.code === 0
+        ? null
+        : stripAnsi((history.stderr || "").trim()).slice(0, 400) ||
+          "Antigravity history.jsonl was unavailable";
+
+    // Optional second Antigravity home on the same machine (another OS user).
+    // Its summary db is required once the home is configured; history.jsonl
+    // stays optional. Files land in an `alt/` subdir of the stage, and
+    // ingestStagedAgy folds them into the same source id.
+    const altHome = source.remote_agy_home_alt
+      ? String(source.remote_agy_home_alt).trim().replace(/\/+$/, "")
+      : null;
+    if (altHome) {
+      const altDest = path.join(dest, "alt");
+      fs.mkdirSync(altDest, { recursive: true });
+      const altDb = await copyViaScp(
+        source,
+        `${source.host}:${altHome}/conversation_summaries.db`,
+        path.join(altDest, "conversation_summaries.db"),
+        timeoutMs,
+        { recursive: false }
+      );
+      if (altDb.code !== 0) {
+        if (isMissingRemotePathResult(altDb)) {
+          throw new Error(
+            `Remote Antigravity secondary history directory missing (${altHome}). Clear remote_agy_home_alt or fix the path.`
+          );
+        }
+        throw formatTransferError("scp", altDb);
+      }
+      await copyViaScp(
+        source,
+        `${source.host}:${altHome}/history.jsonl`,
+        path.join(altDest, "history.jsonl"),
+        timeoutMs,
+        { recursive: false }
+      );
+    }
+    return { titleIndexWarning };
   }
 
   if (provider === "codex") {
@@ -1642,6 +1683,7 @@ function sourceOriginKey(source) {
     source.remote_home ?? null,
     source.remote_codex_home ?? null,
     source.remote_agy_home ?? null,
+    source.remote_agy_home_alt ?? null,
   ]);
   return `collector-v2:${createHash("sha256").update(collector).digest("hex")}`;
 }
@@ -1698,11 +1740,28 @@ async function ingestStagedAgy(dbModule, source, dest) {
   if (!fs.existsSync(dbPath)) {
     throw missingHistoryError(source, "agy");
   }
-  const historyPath = fs.existsSync(path.join(dest, "history.jsonl"))
-    ? path.join(dest, "history.jsonl")
-    : null;
-  const sessionsSeen = countAgySummaryRows(dbPath);
-  const changed = syncAgySessions(dbModule, { dbPath, historyPath, source: source.id });
+  // One summary-store pass: read counts, upsert, and collect changed rows.
+  const ingestStore = (storeDir) => {
+    const storeDb = path.join(storeDir, "conversation_summaries.db");
+    const storeHistory = fs.existsSync(path.join(storeDir, "history.jsonl"))
+      ? path.join(storeDir, "history.jsonl")
+      : null;
+    const sessionsSeen = countAgySummaryRows(storeDb);
+    const changed = syncAgySessions(dbModule, {
+      dbPath: storeDb,
+      historyPath: storeHistory,
+      source: source.id,
+    });
+    return { sessionsSeen, changed };
+  };
+  const passes = [ingestStore(dest)];
+  // Optional secondary Antigravity home (staged under alt/) shares the same
+  // source id, so both machines' summaries land under this one source.
+  if (fs.existsSync(path.join(dest, "alt", "conversation_summaries.db"))) {
+    passes.push(ingestStore(path.join(dest, "alt")));
+  }
+  const changed = passes.flatMap((p) => p.changed);
+  const sessionsSeen = passes.reduce((sum, p) => sum + p.sessionsSeen, 0);
   const created = changed.filter((row) => row.created);
   const counters = {
     imported: created.length,
@@ -1840,6 +1899,7 @@ function sourceConfigurationMatches(source, current) {
     "remote_home",
     "remote_codex_home",
     "remote_agy_home",
+    "remote_agy_home_alt",
     "enabled",
   ].every((key) => (source[key] ?? null) === (current[key] ?? null));
 }

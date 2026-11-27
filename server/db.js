@@ -1374,6 +1374,7 @@ db.exec(`
     remote_home TEXT,
     remote_codex_home TEXT,
     remote_agy_home TEXT,
+    remote_agy_home_alt TEXT,
     enabled INTEGER NOT NULL DEFAULT 1,
     status TEXT NOT NULL DEFAULT 'idle' CHECK(status IN ('idle','syncing','ok','error')),
     claude_status TEXT,
@@ -1410,6 +1411,11 @@ try {
   db.prepare("SELECT remote_agy_home FROM remote_sources LIMIT 1").get();
 } catch {
   db.prepare("ALTER TABLE remote_sources ADD COLUMN remote_agy_home TEXT").run();
+}
+try {
+  db.prepare("SELECT remote_agy_home_alt FROM remote_sources LIMIT 1").get();
+} catch {
+  db.prepare("ALTER TABLE remote_sources ADD COLUMN remote_agy_home_alt TEXT").run();
 }
 try {
   db.prepare("SELECT agy_status FROM remote_sources LIMIT 1").get();
@@ -1945,8 +1951,8 @@ const stmts = {
   getRemoteSource: db.prepare("SELECT * FROM remote_sources WHERE id = ?"),
   insertRemoteSource: db.prepare(
     `INSERT INTO remote_sources (
-       id, label, host, ssh_port, identity_file, remote_home, remote_codex_home, remote_agy_home, enabled
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       id, label, host, ssh_port, identity_file, remote_home, remote_codex_home, remote_agy_home, remote_agy_home_alt, enabled
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ),
   updateRemoteSource: db.prepare(
     `UPDATE remote_sources SET
@@ -1957,6 +1963,7 @@ const stmts = {
        remote_home = ?,
        remote_codex_home = ?,
        remote_agy_home = ?,
+       remote_agy_home_alt = ?,
        enabled = COALESCE(?, enabled),
        updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
      WHERE id = ?`

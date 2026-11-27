@@ -343,7 +343,7 @@ Dashboard 覆盖完整的本地 Agent 生命周期。详细运行契约仍见相
 | **子会话/恢复会话** | Cursor 通过 `generation_id` 将 `/resume` 启动的临时会话合并到规范会话，重定向旧链接，并对重复完成 Hook 去重。其他新事件仍会重新激活恢复或孤立会话，受限的过期扫描继续发现已废弃会话。 |
 | **既有会话检测** | 启动导入会将最近修改的 Transcript 标记为活跃；之后到达的 Stop 事件会先重新激活已导入的 completed 或 abandoned 会话，再更新状态。 |
 | **连续项目同步** | 立即启动扫描、防抖文件系统监听器与 `DASHBOARD_SESSION_SYNC_MS` 轮询共用 mtime 缓存和合并扫描，默认 30 秒。只重新解析新增或有进展的文件，监听范围适配 Linux，并实时广播会话。 |
-| **远程数据源** | SSH 数据源在两端都有 rsync 时通过增量 `rsync --link-dest` 镜像 Claude 和 Codex 主目录（否则退回 `scp` 或 WSL `tar`），并只拉取 Antigravity 的两个小型摘要文件（`conversation_summaries.db` 和可选的 `history.jsonl`，绝不拉取数 GB 的 conversations 目录），标记 `sessions.source`，协调生命周期，并在任一 Provider 正常时保持健康。侧边栏的“数据范围”下拉框可在全部机器、本机与单一来源之间切换所有受作用域约束的页面（仪表盘、会话、分析、成本、Agent、事件、工作流和告警动态）；会话列表为每行标注所属机器。默认每 15 秒轮询；陈旧回退仅影响失败的 Provider。凭据保留在宿主 SSH 中。每个数据源在本地午夜后的首次同步会执行一次矫正性全量镜像。 |
+| **远程数据源** | SSH 数据源在两端都有 rsync 时通过增量 `rsync --link-dest` 镜像 Claude 和 Codex 主目录（否则退回 `scp` 或 WSL `tar`），并只拉取 Antigravity 的两个小型摘要文件（`conversation_summaries.db` 和可选的 `history.jsonl`，绝不拉取数 GB 的 conversations 目录；同一台机器上的第二个 Antigravity 主目录 `remote_agy_home_alt` 可折入同一数据源），标记 `sessions.source`，协调生命周期，并在任一 Provider 正常时保持健康。页面内容上方的全局“数据范围”栏可在全部机器、本机与单一来源之间切换所有受作用域约束的页面（仪表盘、会话、分析、成本、Agent、事件、工作流和告警动态）；会话列表为每行标注所属机器。默认每 15 秒轮询；陈旧回退仅影响失败的 Provider。凭据保留在宿主 SSH 中。每个数据源在本地午夜后的首次同步会执行一次矫正性全量镜像。 |
 | **远程推送摄取** | `POST /api/hooks/ingest-batch` 从 NAT 后方机器发送会话总计和事件，`POST /api/hooks/ingest-transcript` 则补充经过偏移量校验的主 Agent 与 Subagent JSONL，用于标题、历史记录、Token 和 Subagent 导入。两者在配置 `REMOTE_PUSH_TOKEN` 或 `REMOTE_PUSH_TOKEN_FILE` 前均保持禁用，并拒绝查询字符串凭据和本机拥有的会话；`ingest-transcript` 会在其较大的解析器运行前完成认证。 |
 | **响应式设计** | 移动端布局会堆叠网格、滚动宽表格并收起导航。 |
 | **UI 本地化** | 英语、中文、越南语、韩语和西班牙语覆盖 UI 文案、无障碍标签、工作流说明与 Tooltip、模型定价指引、Provider 主目录和 Import History。 |
