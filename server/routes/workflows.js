@@ -53,11 +53,21 @@ function scopedSessionExists(session, scopeOrStatus) {
 }
 
 // ── Helper: compute session duration in seconds ──
+// Imports and remote syncs stamp sessions.ended_at with the copy/sync moment,
+// which inflated aggregate durations with multi-day values. Where events
+// exist, the last event's created_at is the true final activity time, so
+// callers pass an end_hint computed as COALESCE(last event, ended_at).
 function durationSec(s) {
   if (!s.started_at) return 0;
   const end = s.ended_at || new Date().toISOString();
   return Math.max(0, (new Date(end) - new Date(s.started_at)) / 1000);
 }
+
+/**
+ * Correlated last-activity subquery shared by the duration-based aggregates:
+ * prefers the session's newest event timestamp over the raw ended_at column.
+ */
+const LAST_ACTIVITY = `(SELECT MAX(e.created_at) FROM events e WHERE e.session_id = s.id)`;
 
 // ── GET / — Aggregate workflow intelligence ──
 router.get("/", (req, res) => {
@@ -263,12 +273,16 @@ function getWorkflowStats(statusFilter) {
     .all(...sf.params);
   const avgDepth =
     depthRows.length > 0
-      ? +(depthRows.reduce((s, r) => s + r.max_depth, 0) / depthRows.length).toFixed(1)
+      ? +(depthRows.reduce((s, r) => s + r.max_depth, 0) / depthRows.length).toFixed(2)
       : 0;
 
-  // Average session duration
+  // Average session duration — same ended-session population as before, but
+  // the end bound is the last event when one exists (see durationSec note).
   const sessions = db
-    .prepare(`SELECT started_at, ended_at FROM sessions s WHERE ended_at IS NOT NULL${ss.clause}`)
+    .prepare(
+      `SELECT started_at, COALESCE(${LAST_ACTIVITY}, ended_at) AS ended_at
+       FROM sessions s WHERE ended_at IS NOT NULL${ss.clause}`
+    )
     .all(...ss.params);
   const totalDuration = sessions.reduce((s, sess) => s + durationSec(sess), 0);
   const avgDurationSec = sessions.length > 0 ? Math.round(totalDuration / sessions.length) : 0;
@@ -277,7 +291,9 @@ function getWorkflowStats(statusFilter) {
     (total, row) => total + row.compactions,
     0
   );
-  const avgCompactions = totalSessions > 0 ? +(totalCompactions / totalSessions).toFixed(1) : 0;
+  // Two decimals: with few subagent-bearing sessions the one-decimal average
+  // rounded a real 0.01–0.05 down to a misleading flat 0.
+  const avgCompactions = totalSessions > 0 ? +(totalCompactions / totalSessions).toFixed(2) : 0;
 
   // Most common tool flow (top 2-tool sequence)
   const topFlow = db
@@ -700,7 +716,8 @@ function getConcurrencyData(statusFilter) {
       `SELECT
         a.id, a.name, a.type, a.subagent_type, a.status,
         a.started_at, a.ended_at, a.session_id,
-        s.started_at as session_start, s.ended_at as session_end
+        s.started_at as session_start,
+        COALESCE(${LAST_ACTIVITY}, s.ended_at) as session_end
        FROM agents a
        JOIN sessions s ON a.session_id = s.id
        WHERE s.ended_at IS NOT NULL${ss.clause}
@@ -761,7 +778,14 @@ function getSessionComplexity(statusFilter) {
     .all(...ss.params);
 
   const sessions = rows.map((r) => {
-    const dur = durationSec(r);
+    // Prefer the session's last event over the possibly sync-stamped ended_at.
+    const lastActivity = db
+      .prepare(`SELECT MAX(created_at) AS last FROM events WHERE session_id = ?`)
+      .get(r.id);
+    const dur = durationSec({
+      started_at: r.started_at,
+      ended_at: lastActivity?.last || r.ended_at,
+    });
     // Get token count for this session
     const tokens = db
       .prepare(
@@ -834,12 +858,14 @@ function getAgentCooccurrence(statusFilter) {
   const sf = sessionIdFilter(statusFilter);
   const firstAgentSessions = sessionIdFilter(statusFilter, "a1.session_id");
 
-  // Directed: which agent type runs AFTER which other type in the same session
-  // a1 started before a2 → edge a1 → a2 with count
+  // Directed: which agent type runs AFTER which other type in the same session.
+  // Weight is the number of SESSIONS exhibiting the ordered pair, not the raw
+  // pair count — the all-pairs join otherwise makes N same-type agents
+  // contribute N(N-1)/2 edges and explode the weight.
   const pairs = db
     .prepare(
       `SELECT a1.subagent_type as source, a2.subagent_type as target,
-              COUNT(*) as weight
+              COUNT(DISTINCT a1.session_id) as weight
        FROM agents a1
        JOIN agents a2 ON a1.session_id = a2.session_id
          AND a1.started_at < a2.started_at
@@ -909,11 +935,15 @@ function hydrateWorkflow(row) {
 }
 
 // GET /runs — list workflow runs (filter by status or session_id), paginated.
+// Scope-aware: joins sessions so ?providers=/?sources= constrain the runs the
+// same way the analytics above are constrained (the bare prepared statements
+// in db.js carry no source/provider filtering).
 router.get("/runs", (req, res) => {
   try {
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 1000);
     const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
-    if (!includesProvider(requestScope(req), "claude")) {
+    const scope = requestScope(req);
+    if (!includesProvider(scope, "claude")) {
       return res.json({ runs: [], total: 0, counts: {}, limit, offset });
     }
     const status = req.query.status && req.query.status !== "all" ? req.query.status : null;
@@ -921,20 +951,56 @@ router.get("/runs", (req, res) => {
       ? resolveCursorSessionId(db, req.query.session_id)
       : null;
 
-    let rows;
-    if (sessionId) {
-      rows = stmts.listWorkflowsBySessionFilter.all(sessionId, limit, offset);
-    } else if (status) {
-      rows = stmts.listWorkflowsByStatus.all(status, limit, offset);
-    } else {
-      rows = stmts.listWorkflows.all(limit, offset);
+    const prov = providerColumnClause(scope.providers, "s.provider");
+    const src = sourceColumnClause(scope.sources, "s.source");
+    const conds = [];
+    const params = [];
+    if (status) {
+      conds.push("w.status = ?");
+      params.push(status);
     }
+    if (sessionId) {
+      conds.push("w.session_id = ?");
+      params.push(sessionId);
+    }
+    if (prov.clause) {
+      conds.push(prov.clause);
+      params.push(...prov.params);
+    }
+    if (src.clause) {
+      conds.push(src.clause);
+      params.push(...src.params);
+    }
+    const where = conds.length ? ` WHERE ${conds.join(" AND ")}` : "";
+    const base = ` FROM workflows w JOIN sessions s ON w.session_id = s.id${where}`;
 
-    const total = status
-      ? stmts.countWorkflowsByStatus.get(status).n
-      : stmts.countWorkflows.get().n;
+    const rows = db
+      .prepare(
+        `SELECT w.*${base} ORDER BY COALESCE(w.started_at, w.created_at) DESC LIMIT ? OFFSET ?`
+      )
+      .all(...params, limit, offset);
+    const total = db.prepare(`SELECT COUNT(*) AS n${base}`).get(...params).n;
+
+    // Status histogram across the provider/source scope (no status filter).
     const counts = {};
-    for (const r of stmts.workflowStatusCounts.all()) counts[r.status] = r.n;
+    const cntConds = [];
+    const cntParams = [];
+    if (prov.clause) {
+      cntConds.push(prov.clause);
+      cntParams.push(...prov.params);
+    }
+    if (src.clause) {
+      cntConds.push(src.clause);
+      cntParams.push(...src.params);
+    }
+    const cntWhere = cntConds.length ? ` WHERE ${cntConds.join(" AND ")}` : "";
+    for (const r of db
+      .prepare(
+        `SELECT w.status, COUNT(*) AS n FROM workflows w JOIN sessions s ON w.session_id = s.id${cntWhere} GROUP BY w.status`
+      )
+      .all(...cntParams)) {
+      counts[r.status] = r.n;
+    }
 
     res.json({ runs: rows.map(hydrateWorkflow), total, counts, limit, offset });
   } catch (err) {
@@ -951,7 +1017,9 @@ router.get("/runs/:runId", (req, res) => {
         .json({ error: { code: "WORKFLOW_NOT_FOUND", message: "Workflow run not found" } });
     }
     const wf = stmts.getWorkflow.get(req.params.runId);
-    if (!wf) {
+    // Scope check: the run's parent session must belong to the requested
+    // provider/source scope, matching the scoped /runs list above.
+    if (!wf || !scopedSessionExists(stmts.getSession.get(wf.session_id), requestScope(req))) {
       return res
         .status(404)
         .json({ error: { code: "WORKFLOW_NOT_FOUND", message: "Workflow run not found" } });

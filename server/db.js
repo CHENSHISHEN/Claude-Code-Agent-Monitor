@@ -2668,18 +2668,6 @@ const stmts = {
   listWorkflowsBySession: db.prepare(
     "SELECT * FROM workflows WHERE session_id = ? ORDER BY started_at DESC, created_at DESC"
   ),
-  listWorkflows: db.prepare(
-    "SELECT * FROM workflows ORDER BY COALESCE(started_at, created_at) DESC LIMIT ? OFFSET ?"
-  ),
-  listWorkflowsByStatus: db.prepare(
-    "SELECT * FROM workflows WHERE status = ? ORDER BY COALESCE(started_at, created_at) DESC LIMIT ? OFFSET ?"
-  ),
-  listWorkflowsBySessionFilter: db.prepare(
-    "SELECT * FROM workflows WHERE session_id = ? ORDER BY COALESCE(started_at, created_at) DESC LIMIT ? OFFSET ?"
-  ),
-  countWorkflows: db.prepare("SELECT COUNT(*) AS n FROM workflows"),
-  countWorkflowsByStatus: db.prepare("SELECT COUNT(*) AS n FROM workflows WHERE status = ?"),
-  workflowStatusCounts: db.prepare("SELECT status, COUNT(*) AS n FROM workflows GROUP BY status"),
   setAgentWorkflow: db.prepare(
     "UPDATE agents SET workflow_run_id = ?, workflow_phase = ?, status = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?"
   ),

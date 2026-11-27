@@ -86,6 +86,16 @@ function mapState(state) {
     case "error":
     case "failed":
       return "error";
+    // Terminal-but-not-successful outcomes count as failures so the success
+    // rate cannot be inflated by states the dashboard doesn't recognize as
+    // completions.
+    case "cancelled":
+    case "canceled":
+    case "timeout":
+    case "timed_out":
+    case "aborted":
+    case "interrupted":
+      return "error";
     case "running":
     case "working":
     case "active":
@@ -97,7 +107,9 @@ function mapState(state) {
     case "success":
       return "completed";
     default:
-      return "completed";
+      // Unknown states must never default to "completed" — treat them as
+      // still pending so they stay out of the success-rate denominator.
+      return "working";
   }
 }
 

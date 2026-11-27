@@ -215,8 +215,11 @@ describe("mapState", () => {
     assert.equal(mapState("running"), "working");
     assert.equal(mapState("queued"), "working");
     assert.equal(mapState("in_progress"), "working");
-    assert.equal(mapState("anything-unknown"), "completed");
-    assert.equal(mapState(null), "completed");
+    assert.equal(mapState("cancelled"), "error");
+    assert.equal(mapState("timeout"), "error");
+    // Unknown/null states stay pending — they must not count as completed.
+    assert.equal(mapState("anything-unknown"), "working");
+    assert.equal(mapState(null), "working");
   });
 });
 
