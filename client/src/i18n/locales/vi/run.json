@@ -153,7 +153,9 @@
     "originalCwd": "cwd gốc",
     "preview": "Hoạt động gần nhất",
     "selectedBadge": "Đang tiếp tục",
-    "clear": "Xoá lựa chọn"
+    "clear": "Xoá lựa chọn",
+    "contextTitle": "Ngữ cảnh trước đó ({{count}} tin nhắn)",
+    "contextTruncated": "Các tin nhắn cũ hơn đã bị lược bỏ."
   },
   "limitations": {
     "title": "Chạy Claude trong trình duyệt",

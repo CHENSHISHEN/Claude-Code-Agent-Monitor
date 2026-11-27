@@ -296,8 +296,8 @@ const paths = {
         "Returns the full analytics rollup powering the Analytics screen: aggregate token " +
         "usage (`tokens`), total estimated spend across all sessions (`total_cost`, in USD, " +
         "computed from the configured pricing rules), per-tool invocation counts " +
-        "(`tool_usage`), per-day event and session time series (`daily_events`, " +
-        "`daily_sessions`), the distribution of subagent types (`agent_types`), per-type " +
+        "(`tool_usage`), per-day event, token, and session time series (`daily_events`, " +
+        "`daily_tokens`, `daily_sessions`), the distribution of subagent types (`agent_types`), per-type " +
         "event counts (`event_types`), the mean number of events per session " +
         "(`avg_events_per_session`), the total subagent count (`total_subagents`), and a " +
         "nested `overview` object mirroring the headline session/agent/event counters.\n\n" +
@@ -368,6 +368,11 @@ const paths = {
                   { date: "2026-06-23", count: 488 },
                   { date: "2026-06-24", count: 921 },
                   { date: "2026-06-25", count: 612 },
+                ],
+                daily_tokens: [
+                  { date: "2026-06-23", tokens: 21043881 },
+                  { date: "2026-06-24", tokens: 33518802 },
+                  { date: "2026-06-25", tokens: 27110094 },
                 ],
                 daily_sessions: [
                   { date: "2026-06-23", count: 4 },

@@ -2306,6 +2306,19 @@ export const api = {
      */
     kill: (id: string) =>
       request<{ ok: true }>(`/run/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    /**
+     * GET /api/run/context/:sessionId - the recent text turns of a stored
+     * session, read from its transcript. The Run chat renders them as the
+     * prior-context section when a run resumes that session (the CLI keeps
+     * the context internally; the UI would otherwise look empty).
+     *
+     * @param sessionId The Claude/Codex session id being resumed.
+     * @returns `{ items, truncated }` — up to 40 recent turns, oldest first.
+     */
+    context: (sessionId: string) =>
+      request<{ items: RunContextMessage[]; truncated: boolean }>(
+        `/run/context/${encodeURIComponent(sessionId)}`
+      ),
   },
 
   // ────────────────────────────────── Alerts API ──────────────────────────────
@@ -3496,6 +3509,16 @@ export type CodexApprovalPolicy = "untrusted" | "on-request" | "never";
 export type CodexSandbox = "read-only" | "workspace-write" | "danger-full-access";
 /** Maps 1:1 to the `claude --effort` CLI flag; "" omits the flag (model default). */
 export type EffortLevel = "" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra";
+
+/** One prior-conversation turn returned by GET /api/run/context/:id. */
+export interface RunContextMessage {
+  /** Who wrote the turn. */
+  role: "user" | "assistant";
+  /** Text content (tool activity is excluded; long messages are capped). */
+  text: string;
+  /** Transcript timestamp, when recorded; null otherwise. */
+  ts: string | null;
+}
 
 /** Body for POST /api/run - parameters for spawning a new `claude` process. */
 export interface RunStartArgs {

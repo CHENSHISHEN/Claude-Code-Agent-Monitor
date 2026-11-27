@@ -921,6 +921,7 @@ function createOpenApiSpec() {
             "tokens",
             "tool_usage",
             "daily_events",
+            "daily_tokens",
             "daily_sessions",
             "agent_types",
             "event_types",
@@ -955,6 +956,17 @@ function createOpenApiSpec() {
                 type: "object",
                 required: ["date", "count"],
                 properties: { date: { type: "string" }, count: { type: "integer" } },
+              },
+            },
+            daily_tokens: {
+              description:
+                "Daily token consumption (input+output+cache read+write), bucketed by the " +
+                "owning session's start day. token_usage rows carry no per-request timestamp.",
+              type: "array",
+              items: {
+                type: "object",
+                required: ["date", "tokens"],
+                properties: { date: { type: "string" }, tokens: { type: "integer" } },
               },
             },
             daily_sessions: {

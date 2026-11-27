@@ -369,6 +369,7 @@ vi.mock("../../lib/api", async (importOriginal) => {
     tokens: { total_input: 0, total_output: 0, total_cache_read: 0, total_cache_write: 0 },
     tool_usage: [],
     daily_events: [],
+    daily_tokens: [],
     daily_sessions: [],
     agent_types: [],
     event_types: [],

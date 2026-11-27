@@ -366,7 +366,14 @@ function cellColor(count: number, max: number) {
  * GitHub-style activity heatmap: one column per week and one row per weekday, with localized month
  * and weekday labels and a tooltip per day.
  */
-function Heatmap({ weeks }: { weeks: Array<Array<{ date: string; count: number }>> }) {
+function Heatmap({
+  weeks,
+  cellLabel,
+}: {
+  weeks: Array<Array<{ date: string; count: number }>>;
+  /** Tooltip value renderer; defaults to the localized event-count label. */
+  cellLabel?: (count: number) => React.ReactNode;
+}) {
   const { show, move, hide, node } = useTooltip();
   const { t, i18n } = useTranslation(["analytics", "common"]);
   const locale = i18n.resolvedLanguage ?? i18n.language;
@@ -473,7 +480,9 @@ function Heatmap({ weeks }: { weeks: Array<Array<{ date: string; count: number }
                         {dayNames[dow] ?? ""}, {cell.date}
                       </span>
                       <span className="ml-2 font-medium">
-                        {t("eventCountLabel", { count: cell.count })}
+                        {cellLabel
+                          ? cellLabel(cell.count)
+                          : t("eventCountLabel", { count: cell.count })}
                       </span>
                     </>
                   );
@@ -524,11 +533,14 @@ function Heatmap({ weeks }: { weeks: Array<Array<{ date: string; count: number }
 function Sparkline({
   data,
   color = "#6366f1",
+  labelFor,
 }: {
   /** Daily counts, oldest first. */
   data: Array<{ date: string; count: number }>;
   /** Line and fill color; defaults to the accent indigo. */
   color?: string;
+  /** Tooltip value renderer; defaults to the localized event-count label. */
+  labelFor?: (count: number) => React.ReactNode;
 }) {
   const { t } = useTranslation("analytics");
   const { show, move, hide, node } = useTooltip();
@@ -550,7 +562,9 @@ function Sparkline({
               e,
               <>
                 <span className="text-gray-400">{date}</span>
-                <span className="ml-2 font-medium">{t("eventCountLabel", { count })}</span>
+                <span className="ml-2 font-medium">
+                  {labelFor ? labelFor(count) : t("eventCountLabel", { count })}
+                </span>
               </>
             )
           }
@@ -967,6 +981,9 @@ export function Analytics() {
   const [loading, setLoading] = useState(true);
   // URL-backed so the palette can jump straight to a specific analytics view.
   const [activeTab, setActiveTab] = useUrlTab(ANALYTICS_TABS, "cost");
+  // Activity-chart dimension: event counts per day, or token consumption per
+  // day (the user's primary interest) — same heatmap geometry either way.
+  const [heatMode, setHeatMode] = useState<"events" | "tokens">("events");
   const wsConnected = useSyncExternalStore(eventBus.onConnection, () => eventBus.connected);
   // Global data scope; a change re-runs `load` (api injects the `sources` param).
   const [scope] = useDataScope();
@@ -1101,10 +1118,15 @@ export function Analytics() {
 
   // Server now returns dates grouped by the user's local timezone (via tz_offset),
   // so we can use them directly without conversion.
-  const dailyMap: Record<string, number> = {};
+  const eventMap: Record<string, number> = {};
   for (const d of data?.daily_events ?? []) {
-    dailyMap[d.date] = (dailyMap[d.date] ?? 0) + d.count;
+    eventMap[d.date] = (eventMap[d.date] ?? 0) + d.count;
   }
+  const tokenMap: Record<string, number> = {};
+  for (const d of data?.daily_tokens ?? []) {
+    tokenMap[d.date] = (tokenMap[d.date] ?? 0) + d.tokens;
+  }
+  const dailyMap: Record<string, number> = heatMode === "tokens" ? tokenMap : eventMap;
 
   // Build heatmap: 52 weeks × 7 days
   // Align start to Sunday (day 0) so row indices match day-of-week labels correctly.
@@ -1424,17 +1446,56 @@ export function Analytics() {
           {/* Activity heatmap + 30-day sparkline */}
           <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
             <div className="card p-5 lg:col-span-2">
-              <h3 className="text-sm font-medium text-gray-300 mb-4">{t("eventActivity")}</h3>
+              <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                <h3 className="text-sm font-medium text-gray-300">
+                  {heatMode === "tokens" ? t("tokenActivity") : t("eventActivity")}
+                </h3>
+                {/* Dimension toggle: event counts vs token consumption */}
+                <div
+                  className="flex gap-1 rounded-lg border border-border bg-surface-2 p-0.5"
+                  role="group"
+                  aria-label={t("heatModeAria")}
+                >
+                  {(["events", "tokens"] as const).map((mode) => (
+                    <button
+                      key={mode}
+                      type="button"
+                      onClick={() => setHeatMode(mode)}
+                      aria-pressed={heatMode === mode}
+                      className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                        heatMode === mode
+                          ? "bg-surface-4 text-gray-200"
+                          : "text-gray-500 hover:text-gray-300"
+                      }`}
+                    >
+                      {mode === "tokens" ? t("heatModeTokens") : t("heatModeEvents")}
+                    </button>
+                  ))}
+                </div>
+              </div>
               <div className="overflow-x-auto">
                 <div className="w-fit min-w-max mx-auto">
-                  <Heatmap weeks={weeks} />
+                  <Heatmap
+                    weeks={weeks}
+                    cellLabel={
+                      heatMode === "tokens" ? (count) => t("tokenCountLabel", { count }) : undefined
+                    }
+                  />
                 </div>
               </div>
             </div>
             <div className="card p-5">
               <h3 className="text-sm font-medium text-gray-300 mb-1">{t("last30Days")}</h3>
-              <p className="text-[11px] text-gray-600 mb-4">{t("dailyEventCount")}</p>
-              <Sparkline data={last30} />
+              <p className="text-[11px] text-gray-600 mb-4">
+                {heatMode === "tokens" ? t("dailyTokenCount") : t("dailyEventCount")}
+              </p>
+              <Sparkline
+                data={last30}
+                color={heatMode === "tokens" ? "#a78bfa" : "#6366f1"}
+                labelFor={
+                  heatMode === "tokens" ? (count) => t("tokenCountLabel", { count }) : undefined
+                }
+              />
               <div className="flex justify-between text-[11px] text-gray-600 mt-2">
                 <span>{last30[0]?.date?.slice(5)}</span>
                 <span>{last30[last30.length - 1]?.date?.slice(5)}</span>
@@ -1446,7 +1507,7 @@ export function Analytics() {
                     <Tip raw={Math.max(...last30.map((d) => d.count)).toLocaleString()}>
                       {fmt(Math.max(...last30.map((d) => d.count)))}
                     </Tip>{" "}
-                    {t("common:events")}
+                    {heatMode === "tokens" ? t("tokenUnit") : t("common:events")}
                   </span>
                 </div>
                 <div className="flex justify-between text-xs">
@@ -1455,7 +1516,7 @@ export function Analytics() {
                     <Tip raw={last30.reduce((s, d) => s + d.count, 0).toLocaleString()}>
                       {fmt(last30.reduce((s, d) => s + d.count, 0))}
                     </Tip>{" "}
-                    {t("common:events")}
+                    {heatMode === "tokens" ? t("tokenUnit") : t("common:events")}
                   </span>
                 </div>
               </div>

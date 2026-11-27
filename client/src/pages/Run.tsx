@@ -428,6 +428,7 @@ import type {
   RunMode,
   RunProvider,
   RunStatus,
+  RunContextMessage,
 } from "../lib/api";
 import type { Session, TranscriptMessage, TranscriptContent } from "../lib/types";
 import { eventBus } from "../lib/eventBus";
@@ -4471,6 +4472,34 @@ function RunSession(props: RunSessionProps) {
   );
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [pinnedToBottom, setPinnedToBottom] = useState(true);
+  const [priorContext, setPriorContext] = useState<{
+    items: RunContextMessage[];
+    truncated: boolean;
+  } | null>(null);
+  const [contextOpen, setContextOpen] = useState(true);
+
+  // Prior conversation turns when this run resumed a stored session — read
+  // from the session's transcript so the chat starts with visible context
+  // instead of an empty stream while the CLI keeps its own internal history.
+  useEffect(() => {
+    let cancelled = false;
+    const sid = props.handle.resumeSessionId;
+    if (!sid) {
+      setPriorContext(null);
+      return;
+    }
+    api.run
+      .context(sid)
+      .then((data) => {
+        if (!cancelled) setPriorContext(data.items.length > 0 ? data : null);
+      })
+      .catch(() => {
+        if (!cancelled) setPriorContext(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [props.handle.resumeSessionId]);
 
   // Track whether the user has scrolled away - if so, don't yank them back.
   useEffect(() => {
@@ -4559,6 +4588,49 @@ function RunSession(props: RunSessionProps) {
 
       {/* Stream area */}
       <div ref={scrollRef} className="flex-1 overflow-auto px-4 py-3 space-y-3 min-h-0">
+        {priorContext && (
+          <div className="rounded-lg border border-border bg-surface-2/50">
+            <button
+              onClick={() => setContextOpen((v) => !v)}
+              aria-expanded={contextOpen}
+              className="w-full flex items-center gap-1.5 px-3 py-2 text-[11px] font-medium text-gray-400 hover:text-gray-200 transition-colors"
+            >
+              <ChevronDown
+                className={`w-3.5 h-3.5 transition-transform ${contextOpen ? "" : "-rotate-90"}`}
+              />
+              {t("resume.contextTitle", { count: priorContext.items.length })}
+            </button>
+            {contextOpen && (
+              <div className="px-3 pb-3 space-y-2 border-t border-border/60">
+                {priorContext.items.map((msg, i) => (
+                  <div key={i} className="flex gap-2.5 pt-2">
+                    <Avatar
+                      tone={msg.role === "user" ? "indigo" : "accent"}
+                      letter={
+                        msg.role === "user" ? t("events.you").charAt(0) : providerLabel.charAt(0)
+                      }
+                    />
+                    <div className="flex-1 min-w-0 space-y-1">
+                      <div
+                        className={`text-[11px] font-semibold ${msg.role === "user" ? "text-indigo-300" : "text-accent"}`}
+                      >
+                        {msg.role === "user" ? t("events.you") : providerLabel}
+                      </div>
+                      <div className="text-sm text-gray-300 whitespace-pre-wrap break-words leading-relaxed">
+                        {msg.text}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+                {priorContext.truncated && (
+                  <div className="pt-1 text-[10px] italic text-gray-600">
+                    {t("resume.contextTruncated")}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
         {props.envelopes.length === 0 && <EmptyStream isLive={props.isLive} />}
         {props.envelopes.map((env, i) => (
           <EnvelopeRow key={i} envelope={env} />

@@ -163,6 +163,10 @@
     "agyDescription": "Chỉ hiển thị dữ liệu Antigravity (agy), sao chép chỉ-đọc từ kho tóm tắt.",
     "bothDescription": "Kết hợp dữ liệu Claude Code, Cursor, Codex và Antigravity."
   },
+  "language": {
+    "title": "Ngôn ngữ",
+    "description": "Chọn ngôn ngữ giao diện của bảng điều khiển. Thay đổi có hiệu lực ngay lập tức."
+  },
   "hooks": {
     "title": "Cấu hình hook",
     "description": "Hooks của Claude Code và Codex chuyển tiếp sự kiện về dashboard theo thời gian thực.",

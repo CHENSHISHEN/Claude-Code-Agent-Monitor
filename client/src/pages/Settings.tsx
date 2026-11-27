@@ -330,6 +330,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Cloud,
+  Languages,
   Volume2,
   VolumeX,
 } from "lucide-react";
@@ -357,14 +358,20 @@ import { Skeleton } from "../components/Skeleton";
 import { AlertsNotifications } from "../components/AlertsNotifications";
 import { SnapshotStorage, formatStorageBytes } from "../components/SnapshotStorage";
 import { EditorSettings } from "../components/EditorSettings";
+import { Select } from "../components/Select";
+import {
+  SUPPORTED_LANGUAGES,
+  normalizeLanguage,
+  type SupportedLanguage,
+} from "../components/Sidebar";
 import type { CursorModelPricing, GptModelPricing, ModelPricing, WSMessage } from "../lib/types";
 import { useDataScope, type ProviderScope } from "../lib/dataScope";
 
 /**
  * In-page navigation for the dense Settings screen. Each entry maps to a `<section id>` rendered
- * below, in page order (data display, the three pricing tables, hooks, session homes, import,
- * remote sources, Tabby, sound, notifications, alerts, data, and about); the table of contents
- * scroll-spies the active one.
+ * below, in page order (data display, language, the three pricing tables, hooks, session homes,
+ * import, remote sources, Tabby, sound, notifications, alerts, data, and about); the table of
+ * contents scroll-spies the active one.
  */
 const SETTINGS_SECTIONS: {
   id: string;
@@ -373,6 +380,7 @@ const SETTINGS_SECTIONS: {
   Icon: typeof DollarSign;
 }[] = [
   { id: "data-display", labelKey: "display.title", Icon: Layers },
+  { id: "language", labelKey: "language.title", Icon: Languages },
   { id: "editors", labelKey: "editors.title", Icon: FolderOpen },
   { id: "claude-pricing", labelKey: "pricing.navClaude", Icon: DollarSign },
   { id: "cursor-pricing", labelKey: "pricing.navCursor", Icon: DollarSign },
@@ -1695,7 +1703,23 @@ function HookInstallModal({
  * confirming click.
  */
 export function Settings() {
-  const { t } = useTranslation("settings");
+  const { t, i18n } = useTranslation("settings");
+  const currentLanguage = normalizeLanguage(i18n.resolvedLanguage ?? i18n.language);
+  const languageOptions = SUPPORTED_LANGUAGES.map((language) => ({
+    value: language,
+    label: t(`nav:languageNames.${language}`),
+    hint: t(`nav:languageShort.${language}`),
+  }));
+  /**
+   * Switch the UI language, skipping the change when it is already active.
+   *
+   * @param language - Language to switch to.
+   */
+  const changeLanguage = (language: SupportedLanguage) => {
+    if (language !== currentLanguage) {
+      i18n.changeLanguage(language);
+    }
+  };
   const [pricing, setPricing] = useState<ModelPricing[]>([]);
   const [loading, setLoading] = useState(true);
   const [editingPattern, setEditingPattern] = useState<string | null>(null);
@@ -2687,6 +2711,24 @@ export function Settings() {
               );
             })}
           </div>
+        </div>
+      </section>
+
+      {/* ─── LANGUAGE ─── */}
+      <section id="language" className="scroll-mt-24">
+        <div className="mb-4">
+          <h3 className="flex items-center gap-2 text-sm font-medium text-gray-300">
+            <Languages className="h-4 w-4 text-gray-500" />
+            {t("language.title")}
+          </h3>
+          <p className="mt-0.5 text-xs text-gray-500">{t("language.description")}</p>
+        </div>
+        <div className="card p-4 max-w-sm">
+          <Select<SupportedLanguage>
+            value={currentLanguage}
+            onChange={changeLanguage}
+            options={languageOptions}
+          />
         </div>
       </section>
 

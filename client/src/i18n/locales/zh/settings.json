@@ -163,6 +163,10 @@
     "agyDescription": "仅显示 Antigravity (agy) 数据，从摘要库只读镜像。",
     "bothDescription": "合并 Claude Code、Cursor、Codex 和 Antigravity 数据。"
   },
+  "language": {
+    "title": "语言",
+    "description": "选择仪表盘的界面语言，更改立即生效。"
+  },
   "hooks": {
     "title": "钩子配置",
     "description": "Claude Code 和 Codex 钩子将事件实时转发到仪表盘。",

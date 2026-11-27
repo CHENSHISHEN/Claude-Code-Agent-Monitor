@@ -1,6 +1,6 @@
 /**
  * @file Sidebar.tsx
- * @description Defines the Sidebar component that provides navigation links to different sections of the application, displays the connection status, and includes a toggle button for collapsing or expanding the sidebar. The component uses React Router's NavLink for navigation and Lucide icons for visual representation, including a portal-backed language picker that stays usable when the sidebar is collapsed. The collapsed state of the sidebar is stored in localStorage to persist user preferences across sessions.
+ * @description Defines the Sidebar component that provides navigation links to different sections of the application and displays the connection status. The component uses React Router's NavLink for navigation and Lucide icons for visual representation. Language selection lives on the Settings page; the sidebar collapse handle sits on the parent layout's border. The collapsed state of the sidebar is stored in localStorage to persist user preferences across sessions.
  * @author Son Nguyen <hoangson091104@gmail.com>
  */
 /*
@@ -244,7 +244,7 @@
  *
  * ----------------------------------------------------------------------------- */
 
-import { useCallback, useEffect, useId, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { NavLink } from "react-router";
 import { useTranslation } from "react-i18next";
@@ -262,14 +262,11 @@ import {
   WifiOff,
   Github,
   Globe,
-  PanelLeftClose,
-  PanelLeftOpen,
   RefreshCw,
   X,
   Plug,
   Clock,
   Gauge,
-  Check,
   ChevronUp,
   ChevronDown,
 } from "lucide-react";
@@ -277,7 +274,6 @@ import type { LucideIcon } from "lucide-react";
 import { api } from "../lib/api";
 import { eventBus } from "../lib/eventBus";
 import type { UpdateStatusPayload, WSMessage } from "../lib/types";
-import { Select } from "./Select";
 import { UPDATE_CHECK_EVENT } from "../lib/appEvents";
 
 /**
@@ -312,17 +308,10 @@ const STORAGE_KEY = "sidebar-collapsed";
 const STATS_STORAGE_KEY = "sidebar-connection-stats";
 /** How many recent events the connection status modal keeps and persists. */
 const RECENT_EVENTS_CAP = 8;
-/** UI languages offered by the language switcher. Must match `supportedLngs` in the i18n setup. */
-const SUPPORTED_LANGUAGES = ["en", "zh", "vi", "ko", "es"] as const;
+/** UI languages offered by the Settings page language switcher. Must match `supportedLngs` in the i18n setup. */
+export const SUPPORTED_LANGUAGES = ["en", "zh", "vi", "ko", "es"] as const;
 /** One supported UI language code. */
-type SupportedLanguage = (typeof SUPPORTED_LANGUAGES)[number];
-
-/** Width of the language menu opened from the collapsed rail, in pixels. */
-const COLLAPSED_LANGUAGE_MENU_WIDTH = 240;
-/** Minimum distance kept between the language menu and the viewport edge, in pixels. */
-const VIEWPORT_GUTTER = 12;
-/** Maximum height of the language menu before it scrolls, in pixels. */
-const LANGUAGE_MENU_MAX_HEIGHT = 288;
+export type SupportedLanguage = (typeof SUPPORTED_LANGUAGES)[number];
 
 /**
  * Connection statistics persisted to localStorage. The rolling one-minute event buffer behind the
@@ -413,7 +402,7 @@ function loadStats(): PersistedStats {
  * @param language - Detected or stored language code.
  * @returns The matching supported language, or `en` as the fallback.
  */
-function normalizeLanguage(language: string): SupportedLanguage {
+export function normalizeLanguage(language: string): SupportedLanguage {
   const base = language.toLowerCase().split("-")[0];
   if (base === "zh" || base === "vi" || base === "en" || base === "ko" || base === "es") {
     return base;
@@ -427,176 +416,12 @@ interface SidebarProps {
   wsConnected: boolean;
   /** Whether the sidebar is shown as a narrow icon rail. */
   collapsed: boolean;
-  /** Toggles the collapsed state. */
-  onToggle: () => void;
-}
-
-/** Props for {@link CollapsedLanguagePicker}. */
-interface CollapsedLanguagePickerProps {
-  /** Current language. */
-  value: SupportedLanguage;
-  /** Languages to offer, each with its native label and a hint. */
-  options: Array<{ value: SupportedLanguage; label: string; hint: string }>;
-  /** Accessible label for the trigger button. */
-  label: string;
-  /** Called with the chosen language. */
-  onChange: (language: SupportedLanguage) => void;
 }
 
 /**
- * Keeps the collapsed-sidebar language control compact without forcing the
- * full option list into the narrow rail. The list is portalled to the body so
- * the sidebar's intentional overflow clipping cannot constrain it.
- */
-function CollapsedLanguagePicker({
-  value,
-  options,
-  label,
-  onChange,
-}: CollapsedLanguagePickerProps) {
-  const [open, setOpen] = useState(false);
-  const [menuPosition, setMenuPosition] = useState<{ left: number; top?: number; bottom?: number }>(
-    {
-      left: VIEWPORT_GUTTER,
-      top: VIEWPORT_GUTTER,
-    }
-  );
-  const triggerRef = useRef<HTMLButtonElement | null>(null);
-  const menuRef = useRef<HTMLDivElement | null>(null);
-  const menuId = useId();
-
-  /**
-   * Place the language menu next to the collapsed rail's trigger, at most 240px wide, opening
-   * upward or downward to fit and clamped inside the viewport.
-   */
-  const positionMenu = useCallback(() => {
-    const trigger = triggerRef.current;
-    if (!trigger) return;
-
-    const rect = trigger.getBoundingClientRect();
-    const width = Math.min(COLLAPSED_LANGUAGE_MENU_WIDTH, window.innerWidth - VIEWPORT_GUTTER * 2);
-    const left = Math.min(
-      Math.max(VIEWPORT_GUTTER, rect.left),
-      Math.max(VIEWPORT_GUTTER, window.innerWidth - width - VIEWPORT_GUTTER)
-    );
-    const opensAbove =
-      window.innerHeight - rect.bottom < LANGUAGE_MENU_MAX_HEIGHT &&
-      rect.top > window.innerHeight - rect.bottom;
-
-    setMenuPosition(
-      opensAbove
-        ? { left, bottom: Math.max(VIEWPORT_GUTTER, window.innerHeight - rect.top + 8) }
-        : { left, top: Math.min(window.innerHeight - VIEWPORT_GUTTER, rect.bottom + 8) }
-    );
-  }, []);
-
-  useEffect(() => {
-    if (!open) return;
-
-    positionMenu();
-    /** Close the menu on a press outside both the trigger and the menu. */
-    const closeOnOutsidePress = (event: MouseEvent) => {
-      const target = event.target as Node;
-      if (triggerRef.current?.contains(target) || menuRef.current?.contains(target)) return;
-      setOpen(false);
-    };
-    /** Close the menu on Escape and return focus to the trigger. */
-    const closeOnEscape = (event: KeyboardEvent) => {
-      if (event.key === "Escape") {
-        setOpen(false);
-        triggerRef.current?.focus();
-      }
-    };
-
-    document.addEventListener("mousedown", closeOnOutsidePress);
-    document.addEventListener("keydown", closeOnEscape);
-    window.addEventListener("resize", positionMenu);
-    window.addEventListener("scroll", positionMenu, true);
-    return () => {
-      document.removeEventListener("mousedown", closeOnOutsidePress);
-      document.removeEventListener("keydown", closeOnEscape);
-      window.removeEventListener("resize", positionMenu);
-      window.removeEventListener("scroll", positionMenu, true);
-    };
-  }, [open, positionMenu]);
-
-  /**
-   * Pick a language, close the menu, and return focus to the trigger.
-   *
-   * @param language - Chosen language.
-   */
-  const chooseLanguage = (language: SupportedLanguage) => {
-    onChange(language);
-    setOpen(false);
-    triggerRef.current?.focus();
-  };
-
-  const menu = open && typeof document !== "undefined" && (
-    <div
-      ref={menuRef}
-      id={menuId}
-      role="listbox"
-      aria-label={label}
-      className="fixed z-[80] max-h-72 overflow-auto rounded-lg border border-border bg-surface-1 py-1 shadow-xl shadow-black/40 animate-fade-in"
-      style={{
-        ...menuPosition,
-        width: `min(${COLLAPSED_LANGUAGE_MENU_WIDTH}px, calc(100vw - ${VIEWPORT_GUTTER * 2}px))`,
-      }}
-    >
-      {options.map((option) => {
-        const selected = option.value === value;
-        return (
-          <button
-            key={option.value}
-            type="button"
-            role="option"
-            aria-selected={selected}
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => chooseLanguage(option.value)}
-            className={`w-full px-3 py-2 text-left transition-colors hover:bg-surface-3 ${
-              selected ? "bg-accent/10" : ""
-            }`}
-          >
-            <span className="flex items-center gap-2">
-              <span
-                className={`min-w-0 flex-1 truncate text-xs ${
-                  selected ? "font-medium text-accent" : "text-gray-200"
-                }`}
-              >
-                {option.label}
-              </span>
-              {selected && <Check className="h-3.5 w-3.5 flex-shrink-0 text-accent" aria-hidden />}
-            </span>
-            <div className="mt-0.5 truncate text-[10px] text-gray-500">{option.hint}</div>
-          </button>
-        );
-      })}
-    </div>
-  );
-
-  return (
-    <>
-      <button
-        ref={triggerRef}
-        type="button"
-        aria-label={label}
-        title={label}
-        aria-haspopup="listbox"
-        aria-expanded={open}
-        aria-controls={menuId}
-        onClick={() => setOpen((wasOpen) => !wasOpen)}
-        className="flex h-10 w-full items-center justify-center rounded-lg border border-border bg-surface-2 text-gray-400 transition-colors hover:bg-surface-3 hover:text-gray-100 focus:outline-none focus:ring-2 focus:ring-accent/30"
-      >
-        <Globe className="h-4 w-4" aria-hidden />
-      </button>
-      {menu && createPortal(menu, document.body)}
-    </>
-  );
-}
-
-/**
- * App sidebar: primary navigation (with overflow chevrons when items are clipped), the language
- * switcher, the connection indicator, and the update notifier.
+ * App sidebar: primary navigation (with overflow chevrons when items are clipped) and the
+ * connection indicator with the update notifier. The collapse handle and the language
+ * switcher live elsewhere — on the layout border and the Settings page respectively.
  *
  * It counts every WebSocket message into ref-based buffers, so live traffic never re-renders the
  * sidebar. The cumulative counters are written to localStorage at most every 2 seconds and flushed
@@ -604,8 +429,8 @@ function CollapsedLanguagePicker({
  * The update check can be triggered from here or from the command palette; a manual check clears
  * any earlier dismissal of the update notice.
  */
-export function Sidebar({ wsConnected, collapsed, onToggle }: SidebarProps) {
-  const { t, i18n } = useTranslation();
+export function Sidebar({ wsConnected, collapsed }: SidebarProps) {
+  const { t } = useTranslation();
   const websiteLabel = "sonnguyenhoang.com";
   // Track whether nav items are clipped by overflow so we can render
   // chevron affordances pointing toward the hidden items. Recomputed on
@@ -824,23 +649,6 @@ export function Sidebar({ wsConnected, collapsed, onToggle }: SidebarProps) {
         : updateStatus
           ? t("nav:upToDate")
           : t("nav:checkForUpdates");
-  const currentLanguage = normalizeLanguage(i18n.resolvedLanguage ?? i18n.language);
-  const languageOptions = SUPPORTED_LANGUAGES.map((language) => ({
-    value: language,
-    label: t(`nav:languageNames.${language}`),
-    hint: t(`nav:languageShort.${language}`),
-  }));
-
-  /**
-   * Switch the UI language, skipping the change when it is already active.
-   *
-   * @param language - Language to switch to.
-   */
-  const changeLanguage = (language: SupportedLanguage) => {
-    if (language !== currentLanguage) {
-      i18n.changeLanguage(language);
-    }
-  };
 
   return (
     <aside
@@ -916,59 +724,9 @@ export function Sidebar({ wsConnected, collapsed, onToggle }: SidebarProps) {
         )}
       </div>
 
-      {/* Language controls */}
-      <div className="px-2 pb-2 flex-shrink-0">
-        {collapsed ? (
-          <CollapsedLanguagePicker
-            value={currentLanguage}
-            options={languageOptions}
-            label={t("nav:language")}
-            onChange={changeLanguage}
-          />
-        ) : (
-          <div className="rounded-lg border border-border bg-surface-2 p-2">
-            <p className="px-1 text-[10px] font-semibold uppercase tracking-wider text-gray-500">
-              {t("nav:language")}
-            </p>
-            <div className="mt-2">
-              <Select<SupportedLanguage>
-                value={currentLanguage}
-                onChange={changeLanguage}
-                options={languageOptions}
-              />
-            </div>
-          </div>
-        )}
-      </div>
-
-      {/* Collapse toggle */}
-      <div className="px-2 py-2 flex-shrink-0">
-        <button
-          onClick={onToggle}
-          className={`w-full h-10 rounded-lg border border-border bg-surface-2 transition-colors ${
-            collapsed
-              ? "flex items-center justify-center text-gray-400 hover:text-gray-200 hover:bg-surface-3"
-              : "flex items-center gap-2.5 px-3 text-gray-300 hover:text-gray-100 hover:bg-surface-3"
-          }`}
-          title={collapsed ? t("nav:expand") : t("nav:collapse")}
-          aria-label={collapsed ? t("nav:expand") : t("nav:collapse")}
-        >
-          {collapsed ? (
-            <PanelLeftOpen className="w-4 h-4 flex-shrink-0" />
-          ) : (
-            <>
-              <PanelLeftClose className="w-4 h-4 flex-shrink-0" />
-              <span className="text-[11px] font-semibold uppercase tracking-wide">
-                {t("nav:collapseShort")}
-              </span>
-            </>
-          )}
-        </button>
-      </div>
-
-      {/* Footer */}
+      {/* Footer — kept compact: one status row, one update row, one link row. */}
       <div
-        className={`px-3 pt-3 pb-4 border-t border-border space-y-2.5 flex-shrink-0 ${collapsed ? "px-2" : ""}`}
+        className={`border-t border-border space-y-1.5 flex-shrink-0 ${collapsed ? "px-2 pt-2 pb-3" : "px-3 pt-2 pb-3"}`}
       >
         <button
           type="button"
@@ -978,7 +736,7 @@ export function Sidebar({ wsConnected, collapsed, onToggle }: SidebarProps) {
           className={`rounded-lg border border-border bg-surface-2 hover:bg-surface-3 transition-colors text-left cursor-pointer ${
             collapsed
               ? "w-8 h-8 mx-auto flex items-center justify-center p-0"
-              : "block w-full px-2.5 py-2"
+              : "block w-full px-2.5 py-1.5"
           }`}
         >
           <div
@@ -1031,7 +789,7 @@ export function Sidebar({ wsConnected, collapsed, onToggle }: SidebarProps) {
             onClick={onCheckUpdates}
             disabled={checking}
             title={checkTitle}
-            className={`w-full rounded-lg border bg-surface-2 px-2.5 py-2 text-xs transition-colors disabled:opacity-60 flex items-center justify-between gap-2 ${
+            className={`w-full rounded-lg border bg-surface-2 px-2.5 py-1.5 text-xs transition-colors disabled:opacity-60 flex items-center justify-between gap-2 ${
               updateAvailable
                 ? "border-emerald-500/40 text-emerald-300 hover:bg-emerald-500/10"
                 : checkError
@@ -1052,35 +810,31 @@ export function Sidebar({ wsConnected, collapsed, onToggle }: SidebarProps) {
           </button>
         )}
         {!collapsed && (
-          <div className="space-y-1.5">
+          <div className="flex items-center gap-1.5">
             <a
               href="https://github.com/hoangsonww"
               target="_blank"
               rel="noopener noreferrer"
-              className="group flex items-center gap-2.5 rounded-lg border border-transparent px-2.5 py-2 text-xs text-gray-300 hover:text-gray-200 hover:bg-surface-3 hover:border-border transition-colors"
+              className="group flex flex-1 min-w-0 items-center gap-2 rounded-lg border border-transparent px-2 py-1.5 text-xs text-gray-300 hover:text-gray-200 hover:bg-surface-3 hover:border-border transition-colors"
               title={t("nav:github")}
             >
-              <span className="w-6 h-6 rounded-md bg-surface-3 flex items-center justify-center">
-                <Github className="w-3.5 h-3.5 flex-shrink-0" />
-              </span>
-              <span className="font-medium">{t("nav:github")}</span>
+              <Github className="w-3.5 h-3.5 flex-shrink-0" />
+              <span className="font-medium truncate">{t("nav:github")}</span>
             </a>
             <a
               href="https://sonnguyenhoang.com"
               target="_blank"
               rel="noopener noreferrer"
-              className="group flex items-center gap-2.5 rounded-lg border border-transparent px-2.5 py-2 text-xs text-gray-300 hover:text-gray-200 hover:bg-surface-3 hover:border-border transition-colors"
+              className="group flex flex-1 min-w-0 items-center gap-2 rounded-lg border border-transparent px-2 py-1.5 text-xs text-gray-300 hover:text-gray-200 hover:bg-surface-3 hover:border-border transition-colors"
               title={websiteLabel}
             >
-              <span className="w-6 h-6 rounded-md bg-surface-3 flex items-center justify-center">
-                <Globe className="w-3.5 h-3.5 flex-shrink-0" />
-              </span>
+              <Globe className="w-3.5 h-3.5 flex-shrink-0" />
               <span className="font-medium text-gray-300 truncate">{websiteLabel}</span>
             </a>
           </div>
         )}
         {collapsed && (
-          <div className="flex flex-col items-center gap-2 pt-0.5">
+          <div className="flex flex-col items-center gap-1.5">
             <a
               href="https://github.com/hoangsonww"
               target="_blank"

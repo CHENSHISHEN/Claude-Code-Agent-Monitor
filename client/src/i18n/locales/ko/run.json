@@ -153,7 +153,9 @@
     "originalCwd": "원본 작업 디렉터리",
     "preview": "마지막 활동",
     "selectedBadge": "재개 중",
-    "clear": "선택 해제"
+    "clear": "선택 해제",
+    "contextTitle": "이전 컨텍스트 (메시지 {{count}}개)",
+    "contextTruncated": "더 이전 메시지는 생략되었습니다."
   },
   "limitations": {
     "title": "브라우저에서 Claude 실행하기",

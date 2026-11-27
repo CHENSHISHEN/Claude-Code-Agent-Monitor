@@ -26,6 +26,7 @@ const claudeRuns = require("../lib/run-spawner");
 const codexRuns = require("../lib/codex-run-spawner");
 const agyRuns = require("../lib/agy-run-spawner");
 const { startCodexAppServer } = require("../lib/codex-app-server");
+const { readRunContext } = require("../lib/run-context");
 
 const router = Router();
 
@@ -506,6 +507,27 @@ router.post("/:id/message", async (req, res) => {
     const status = err.code === "ENOTFOUND" ? 404 : 400;
     return res.status(status).json({ error: { code: err.code, message: err.message } });
   }
+});
+
+/**
+ * GET /context/:sessionId — the recent conversation turns of a stored
+ * session, read from its transcript (Claude/Cursor stream JSONL or Codex
+ * rollout). The Run chat renders them as the prior-context section when a
+ * run resumes that session, because the CLIs keep the context internally
+ * while the dashboard UI would otherwise show an empty transcript. agy
+ * conversations return an empty list (see lib/run-context.js).
+ */
+router.get("/context/:sessionId", (req, res) => {
+  let session = null;
+  try {
+    session = require("../db").stmts.getSession.get(req.params.sessionId);
+  } catch {
+    session = null;
+  }
+  if (!session) {
+    return res.status(404).json({ error: { code: "ENOTFOUND", message: "session not found" } });
+  }
+  res.json(readRunContext(session));
 });
 
 router.get("/:id", (req, res) => {

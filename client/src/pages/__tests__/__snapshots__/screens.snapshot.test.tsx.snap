@@ -1216,11 +1216,35 @@ exports[`screen snapshots > Analytics 1`] = `
       <div
         class="card p-5 lg:col-span-2"
       >
-        <h3
-          class="text-sm font-medium text-gray-300 mb-4"
+        <div
+          class="flex flex-wrap items-center justify-between gap-2 mb-4"
         >
-          Event Activity - Last 52 Weeks
-        </h3>
+          <h3
+            class="text-sm font-medium text-gray-300"
+          >
+            Event Activity - Last 52 Weeks
+          </h3>
+          <div
+            aria-label="Activity chart dimension"
+            class="flex gap-1 rounded-lg border border-border bg-surface-2 p-0.5"
+            role="group"
+          >
+            <button
+              aria-pressed="true"
+              class="rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors bg-surface-4 text-gray-200"
+              type="button"
+            >
+              Events
+            </button>
+            <button
+              aria-pressed="false"
+              class="rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors text-gray-500 hover:text-gray-300"
+              type="button"
+            >
+              Tokens
+            </button>
+          </div>
+        </div>
         <div
           class="overflow-x-auto"
         >
@@ -7549,6 +7573,44 @@ exports[`screen snapshots > Settings 1`] = `
         </button>
         <button
           class="inline-flex items-center gap-1.5 text-xs whitespace-nowrap px-2.5 py-1.5 rounded-lg border transition-colors flex-shrink-0 border-border text-gray-400 hover:text-gray-200 hover:bg-surface-3"
+          data-settings-section="language"
+          type="button"
+        >
+          <svg
+            class="lucide lucide-languages w-3.5 h-3.5"
+            fill="none"
+            height="24"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2"
+            viewBox="0 0 24 24"
+            width="24"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path
+              d="m5 8 6 6"
+            />
+            <path
+              d="m4 14 6-6 2-3"
+            />
+            <path
+              d="M2 5h12"
+            />
+            <path
+              d="M7 2h1"
+            />
+            <path
+              d="m22 22-5-10-5 10"
+            />
+            <path
+              d="M14 18h6"
+            />
+          </svg>
+          Language
+        </button>
+        <button
+          class="inline-flex items-center gap-1.5 text-xs whitespace-nowrap px-2.5 py-1.5 rounded-lg border transition-colors flex-shrink-0 border-border text-gray-400 hover:text-gray-200 hover:bg-surface-3"
           data-settings-section="editors"
           type="button"
         >
@@ -8209,6 +8271,93 @@ exports[`screen snapshots > Settings 1`] = `
             >
               Combine Claude Code, Cursor, Codex, and Antigravity data.
             </span>
+          </button>
+        </div>
+      </div>
+    </section>
+    <section
+      class="scroll-mt-24"
+      id="language"
+    >
+      <div
+        class="mb-4"
+      >
+        <h3
+          class="flex items-center gap-2 text-sm font-medium text-gray-300"
+        >
+          <svg
+            class="lucide lucide-languages h-4 w-4 text-gray-500"
+            fill="none"
+            height="24"
+            stroke="currentColor"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            stroke-width="2"
+            viewBox="0 0 24 24"
+            width="24"
+            xmlns="http://www.w3.org/2000/svg"
+          >
+            <path
+              d="m5 8 6 6"
+            />
+            <path
+              d="m4 14 6-6 2-3"
+            />
+            <path
+              d="M2 5h12"
+            />
+            <path
+              d="M7 2h1"
+            />
+            <path
+              d="m22 22-5-10-5 10"
+            />
+            <path
+              d="M14 18h6"
+            />
+          </svg>
+          Language
+        </h3>
+        <p
+          class="mt-0.5 text-xs text-gray-500"
+        >
+          Choose the interface language for the dashboard. The change takes effect immediately.
+        </p>
+      </div>
+      <div
+        class="card p-4 max-w-sm"
+      >
+        <div
+          class="relative"
+        >
+          <button
+            aria-controls="_r_1j_"
+            aria-expanded="false"
+            aria-haspopup="listbox"
+            class="flex w-full min-w-0 items-center justify-between gap-2 rounded-md border border-border bg-surface-2 px-3 py-1.5 text-[11px] text-gray-100 transition-colors hover:bg-surface-3 focus:outline-none focus:border-accent/50 disabled:cursor-not-allowed disabled:opacity-60"
+            type="button"
+          >
+            <span
+              class="min-w-0 truncate"
+            >
+              English
+            </span>
+            <svg
+              class="lucide lucide-chevron-down w-3.5 h-3.5 text-gray-500 flex-shrink-0"
+              fill="none"
+              height="24"
+              stroke="currentColor"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+              stroke-width="2"
+              viewBox="0 0 24 24"
+              width="24"
+              xmlns="http://www.w3.org/2000/svg"
+            >
+              <path
+                d="m6 9 6 6 6-6"
+              />
+            </svg>
           </button>
         </div>
       </div>

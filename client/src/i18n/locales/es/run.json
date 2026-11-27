@@ -153,7 +153,9 @@
     "originalCwd": "Cwd original",
     "preview": "Última actividad",
     "selectedBadge": "Reanudando",
-    "clear": "Limpiar selección"
+    "clear": "Limpiar selección",
+    "contextTitle": "Contexto previo ({{count}} mensajes)",
+    "contextTruncated": "Se omitieron los mensajes más antiguos."
   },
   "limitations": {
     "title": "Ejecutar Claude en tu navegador",

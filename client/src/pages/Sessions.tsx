@@ -424,7 +424,8 @@ export function Sessions() {
       if (!ids?.length) continue;
       hints.set(
         dir,
-        ids
+        // Distinct, null-normalized sources — one badge per machine.
+        [...new Set(ids.map((id) => id || "local"))]
           .map((id) => (id === "local" ? tNav("scopeLocal") : sourceLabels.get(id) || id))
           .join(" · ")
       );

@@ -163,6 +163,10 @@
     "agyDescription": "Show only Antigravity (agy) data, mirrored read-only from the summary store.",
     "bothDescription": "Combine Claude Code, Cursor, Codex, and Antigravity data."
   },
+  "language": {
+    "title": "Language",
+    "description": "Choose the interface language for the dashboard. The change takes effect immediately."
+  },
   "hooks": {
     "title": "Hook Configuration",
     "description": "Claude Code and Codex hooks forward events to the dashboard in real time.",

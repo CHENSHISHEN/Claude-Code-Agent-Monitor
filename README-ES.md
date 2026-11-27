@@ -134,7 +134,7 @@ Además del panel de control de monitoreo en tiempo real, también incluye una i
 
 ### Internacionalización (i18n)
 
-La interfaz de usuario incluye selección de idioma para inglés (`en`), chino (`zh`), vietnamita (`vi`), coreano (`ko`) y español (`es`). El selector personalizado en forma de menú desplegable evita que la barra lateral se sature a medida que se agregan idiomas. Los recursos se cargan por espacio de nombres y la preferencia se conserva en el almacenamiento del navegador entre actualizaciones.
+La interfaz de usuario incluye selección de idioma para inglés (`en`), chino (`zh`), vietnamita (`vi`), coreano (`ko`) y español (`es`). El menú desplegable de idioma vive en la página de Configuración, manteniendo la barra lateral libre de controles de idioma a medida que se agregan más. Los recursos se cargan por espacio de nombres y la preferencia se conserva en el almacenamiento del navegador entre actualizaciones.
 
 ```mermaid
 flowchart LR

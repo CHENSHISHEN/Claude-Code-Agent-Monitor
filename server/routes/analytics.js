@@ -94,6 +94,26 @@ router.get("/", (req, res) => {
     cursorPricingRules
   ).total_cost;
 
+  // Daily token-consumption series for the activity heatmap's token mode.
+  // Aggregated from the already-fetched token rows (their `date` is the owning
+  // session's start date — token_usage rows carry no per-request timestamp),
+  // so scope, provider, and time-range filters apply identically.
+  const dailyTokensMap = new Map();
+  for (const row of allTokenUsage) {
+    if (!row.date) continue;
+    dailyTokensMap.set(
+      row.date,
+      (dailyTokensMap.get(row.date) || 0) +
+        row.input_tokens +
+        row.output_tokens +
+        row.cache_read_tokens +
+        row.cache_write_tokens
+    );
+  }
+  const dailyTokens = [...dailyTokensMap.entries()]
+    .map(([date, tokens]) => ({ date, tokens }))
+    .sort((a, b) => (a.date < b.date ? -1 : 1));
+
   res.json({
     tokens: {
       total_input: tokenTotals?.total_input ?? 0,
@@ -104,6 +124,7 @@ router.get("/", (req, res) => {
     total_cost: totalCost,
     tool_usage: toolUsage,
     daily_events: dailyEvents,
+    daily_tokens: dailyTokens,
     daily_sessions: dailySessions,
     agent_types: agentTypes,
     event_types: eventTypes,

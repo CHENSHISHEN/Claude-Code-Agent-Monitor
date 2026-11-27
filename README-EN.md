@@ -134,7 +134,7 @@ In addition to the real-time monitoring dashboard, it also includes a local MCP 
 
 ### Internationalization (i18n)
 
-The UI ships with built-in locale switching for English (`en`), Chinese (`zh`), Vietnamese (`vi`), Korean (`ko`), and Spanish (`es`). A custom language dropdown prevents the selector from crowding the sidebar as more locales are added. Language resources are loaded by namespace and persisted through browser storage for stable user preference across refreshes.
+The UI ships with built-in locale switching for English (`en`), Chinese (`zh`), Vietnamese (`vi`), Korean (`ko`), and Spanish (`es`). The language dropdown lives on the Settings page, keeping the sidebar chrome free of locale controls as more languages are added. Language resources are loaded by namespace and persisted through browser storage for stable user preference across refreshes.
 
 ```mermaid
 flowchart LR

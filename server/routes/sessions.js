@@ -511,7 +511,12 @@ router.get("/facets", (req, res) => {
     .all(...sourceFilter.params, ...providerFilter.params);
   const cwdSources = {};
   for (const row of rows) {
-    (cwdSources[row.cwd] ??= []).push(row.source);
+    // Distinct, null-normalized sources per cwd — the raw row set has one
+    // entry per session, which would otherwise repeat the same machine badge
+    // and leak a null/"--" chip for pre-source-column rows.
+    const src = row.source || "local";
+    const list = (cwdSources[row.cwd] ??= []);
+    if (!list.includes(src)) list.push(src);
   }
   const cwds = Object.keys(cwdSources).sort();
   // Distinct origins present in the data, so the UI can offer a source facet /

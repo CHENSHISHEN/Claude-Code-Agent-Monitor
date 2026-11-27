@@ -163,6 +163,10 @@
     "agyDescription": "Mostrar solo datos de Antigravity (agy), reflejados de solo lectura desde el almacén de resúmenes.",
     "bothDescription": "Combinar datos de Claude Code, Cursor, Codex y Antigravity."
   },
+  "language": {
+    "title": "Idioma",
+    "description": "Elige el idioma de la interfaz del panel. El cambio surte efecto de inmediato."
+  },
   "hooks": {
     "title": "Configuración de ganchos",
     "description": "Los ganchos de Claude Code y Codex reenvían eventos al panel en tiempo real.",

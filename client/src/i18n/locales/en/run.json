@@ -153,7 +153,9 @@
     "originalCwd": "Original cwd",
     "preview": "Last activity",
     "selectedBadge": "Resuming",
-    "clear": "Clear selection"
+    "clear": "Clear selection",
+    "contextTitle": "Prior context ({{count}} messages)",
+    "contextTruncated": "Older messages were omitted."
   },
   "limitations": {
     "title": "Running Claude in your browser",

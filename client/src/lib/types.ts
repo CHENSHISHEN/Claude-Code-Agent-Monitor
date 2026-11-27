@@ -1537,6 +1537,10 @@ export interface Analytics {
   /** Event counts bucketed by local calendar day, for the activity chart. Each
    *  `date` is a `YYYY-MM-DD` day in the viewer's timezone; oldest first. */
   daily_events: Array<{ date: string; count: number }>;
+  /** Token consumption (input+output+cache read+write) bucketed by the owning
+   *  session's start day, for the activity chart's token mode. Dates use the
+   *  same `YYYY-MM-DD` shape as `daily_events`. */
+  daily_tokens: Array<{ date: string; tokens: number }>;
   /** New-session counts bucketed by local calendar day (same `YYYY-MM-DD`
    *  bucketing as `daily_events`). */
   daily_sessions: Array<{ date: string; count: number }>;

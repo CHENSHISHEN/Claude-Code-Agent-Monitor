@@ -134,7 +134,7 @@ Ngoài bảng thông tin giám sát thời gian thực, nó còn bao gồm tri�
 
 ### Quốc tế hóa (i18n)
 
-Giao diện người dùng đi kèm với tính năng chuyển đổi ngôn ngữ tích hợp cho tiếng Anh (`en`), tiếng Trung (`zh`), tiếng Việt (`vi`), tiếng Hàn (`ko`) và tiếng Tây Ban Nha (`es`). Bộ chọn ngôn ngữ là một menu thả xuống tùy chỉnh để không chiếm chỗ khi thêm ngôn ngữ mới. Tài nguyên ngôn ngữ được tải theo không gian tên và được lưu giữ trong bộ nhớ của trình duyệt để mang lại ưu tiên người dùng ổn định trong các lần làm mới.
+Giao diện người dùng đi kèm với tính năng chuyển đổi ngôn ngữ tích hợp cho tiếng Anh (`en`), tiếng Trung (`zh`), tiếng Việt (`vi`), tiếng Hàn (`ko`) và tiếng Tây Ban Nha (`es`). Bộ chọn ngôn ngữ nằm trên trang Cài đặt, giúp thanh bên không phải chứa điều khiển ngôn ngữ khi thêm ngôn ngữ mới. Tài nguyên ngôn ngữ được tải theo không gian tên và được lưu giữ trong bộ nhớ của trình duyệt để mang lại ưu tiên người dùng ổn định trong các lần làm mới.
 
 ```mermaid
 flowchart LR
