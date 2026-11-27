@@ -223,8 +223,14 @@ function getWorkflowStats(statusFilter) {
   const totalAgents = db
     .prepare(`SELECT COUNT(*) as c FROM agents WHERE 1=1${sf.clause}`)
     .get(...sf.params).c;
+  // Compaction rows are short-lived pseudo-agents (subagent_type
+  // 'compaction'), not real delegated work — exclude them from every
+  // subagent metric, mirroring getAgentCooccurrence.
   const totalSubagents = db
-    .prepare(`SELECT COUNT(*) as c FROM agents WHERE type = 'subagent'${sf.clause}`)
+    .prepare(
+      `SELECT COUNT(*) as c FROM agents
+       WHERE type = 'subagent' AND (subagent_type IS NULL OR subagent_type != 'compaction')${sf.clause}`
+    )
     .get(...sf.params).c;
 
   // Average subagents per session
@@ -323,7 +329,9 @@ function getOrchestrationData(statusFilter) {
       `SELECT subagent_type, COUNT(*) as count,
         SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed,
         SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END) as errors
-       FROM agents WHERE type = 'subagent' AND subagent_type IS NOT NULL${sf.clause}
+       FROM agents
+       WHERE type = 'subagent' AND subagent_type IS NOT NULL
+         AND subagent_type != 'compaction'${sf.clause}
        GROUP BY subagent_type ORDER BY count DESC`
     )
     .all(...sf.params);
@@ -337,7 +345,8 @@ function getOrchestrationData(statusFilter) {
         COUNT(*) as weight
        FROM agents a
        LEFT JOIN agents p ON a.parent_agent_id = p.id
-       WHERE a.type = 'subagent' AND a.subagent_type IS NOT NULL${agentSessions.clause}
+       WHERE a.type = 'subagent' AND a.subagent_type IS NOT NULL
+         AND a.subagent_type != 'compaction'${agentSessions.clause}
        GROUP BY source, target
        ORDER BY weight DESC`
     )
@@ -411,7 +420,8 @@ function getSubagentEffectiveness(statusFilter) {
         SUM(CASE WHEN a.status = 'error' THEN 1 ELSE 0 END) as errors,
         COUNT(DISTINCT a.session_id) as sessions
        FROM agents a
-       WHERE a.type = 'subagent' AND a.subagent_type IS NOT NULL${agentSessions.clause}
+       WHERE a.type = 'subagent' AND a.subagent_type IS NOT NULL
+         AND a.subagent_type != 'compaction'${agentSessions.clause}
        GROUP BY a.subagent_type
        ORDER BY total DESC
        LIMIT 12`
@@ -481,7 +491,8 @@ function getWorkflowPatterns(statusFilter) {
        FROM (
          SELECT session_id, subagent_type
          FROM agents
-         WHERE type = 'subagent' AND subagent_type IS NOT NULL${sf.clause}
+         WHERE type = 'subagent' AND subagent_type IS NOT NULL
+           AND subagent_type != 'compaction'${sf.clause}
          ORDER BY session_id, started_at ASC
        )
        GROUP BY session_id
@@ -489,32 +500,34 @@ function getWorkflowPatterns(statusFilter) {
     )
     .all(...sf.params);
 
-  // Count pattern frequencies
+  // Count pattern frequencies. Deduplicate per session: a pattern is counted
+  // once per session that contains it (full sequence or as a 2/3-step
+  // window), so `count` is "sessions exhibiting this pattern" and
+  // percentage = count / totalSessions stays honest (never > 100%).
   const patternCounts = {};
   const totalSessions = db
     .prepare(`SELECT COUNT(*) as c FROM sessions s WHERE 1=1${ss.clause}`)
     .get(...ss.params).c;
   for (const row of sessions) {
     const seq = row.sequence;
-    patternCounts[seq] = (patternCounts[seq] || 0) + 1;
-  }
-
-  // Also count 2-step and 3-step sub-patterns
-  for (const row of sessions) {
-    const steps = row.sequence.split("→");
+    const steps = seq.split("→");
+    const seen = new Set();
+    const add = (pattern) => {
+      if (seen.has(pattern)) return;
+      seen.add(pattern);
+      patternCounts[pattern] = (patternCounts[pattern] || 0) + 1;
+    };
+    add(seq);
     // 2-step windows
     for (let i = 0; i < steps.length - 1; i++) {
-      const sub = steps.slice(i, i + 2).join("→");
-      patternCounts[sub] = (patternCounts[sub] || 0) + 1;
+      add(steps.slice(i, i + 2).join("→"));
     }
     // 3-step windows
     for (let i = 0; i < steps.length - 2; i++) {
-      const sub = steps.slice(i, i + 3).join("→");
-      patternCounts[sub] = (patternCounts[sub] || 0) + 1;
+      add(steps.slice(i, i + 3).join("→"));
     }
   }
 
-  // Deduplicate: keep only patterns where the full sequence count >= 2-step count
   // Sort by frequency, take top 10
   const sorted = Object.entries(patternCounts)
     .filter(([, count]) => count >= 2)
@@ -526,11 +539,15 @@ function getWorkflowPatterns(statusFilter) {
       percentage: totalSessions > 0 ? +((count / totalSessions) * 100).toFixed(1) : 0,
     }));
 
-  // Also track solo sessions (no subagents)
+  // Also track solo sessions (no real subagents — compaction pseudo-agents
+  // don't count as delegation)
   const soloCount = db
     .prepare(
       `SELECT COUNT(*) as c FROM sessions s
-       WHERE NOT EXISTS (SELECT 1 FROM agents a WHERE a.session_id = s.id AND a.type = 'subagent')${ss.clause}`
+       WHERE NOT EXISTS (
+         SELECT 1 FROM agents a WHERE a.session_id = s.id AND a.type = 'subagent'
+           AND (a.subagent_type IS NULL OR a.subagent_type != 'compaction')
+       )${ss.clause}`
     )
     .get(...ss.params).c;
 
@@ -559,7 +576,8 @@ function getModelDelegation(statusFilter) {
     .prepare(
       `SELECT s.model, COUNT(a.id) as agent_count
        FROM agents a JOIN sessions s ON a.session_id = s.id
-       WHERE a.type = 'subagent' AND s.model IS NOT NULL${ss.clause}
+       WHERE a.type = 'subagent' AND s.model IS NOT NULL
+         AND (a.subagent_type IS NULL OR a.subagent_type != 'compaction')${ss.clause}
        GROUP BY s.model ORDER BY agent_count DESC`
     )
     .all(...ss.params);
@@ -776,14 +794,26 @@ function getCompactionImpact(statusFilter) {
   const perSession = allCompactions.slice(0, 50);
   const totalCompactions = allCompactions.reduce((total, row) => total + row.compactions, 0);
 
-  // Total baseline tokens (tokens "recovered" through compaction)
-  const recovered = db
-    .prepare(
-      `SELECT
-        SUM(baseline_input + baseline_output + baseline_cache_read + baseline_cache_write) as total
-       FROM token_usage WHERE 1=1${sf.clause}`
-    )
-    .get(...sf.params);
+  // Baseline tokens "recovered" through compaction, scoped to sessions that
+  // actually compacted — summing the whole scope's baseline would claim every
+  // untouched session's context was freed by compaction.
+  let tokensRecovered = 0;
+  if (allCompactions.length > 0) {
+    const ids = allCompactions.map((row) => row.session_id);
+    // Chunk to stay well under SQLite's host-parameter limit.
+    for (let i = 0; i < ids.length; i += 500) {
+      const chunk = ids.slice(i, i + 500);
+      const placeholders = chunk.map(() => "?").join(",");
+      const row = db
+        .prepare(
+          `SELECT
+            SUM(baseline_input + baseline_output + baseline_cache_read + baseline_cache_write) as total
+           FROM token_usage WHERE session_id IN (${placeholders})${sf.clause}`
+        )
+        .get(...chunk, ...sf.params);
+      tokensRecovered += row?.total || 0;
+    }
+  }
 
   // Sessions with compactions vs without
   const sessionsWithCompactions = allCompactions.length;
@@ -793,7 +823,7 @@ function getCompactionImpact(statusFilter) {
 
   return {
     totalCompactions,
-    tokensRecovered: recovered?.total || 0,
+    tokensRecovered,
     perSession,
     sessionsWithCompactions,
     totalSessions,
