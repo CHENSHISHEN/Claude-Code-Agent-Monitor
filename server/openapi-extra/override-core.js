@@ -304,10 +304,27 @@ const paths = {
         "As with `/api/stats`, the top-level `agents_by_status` and `sessions_by_status` " +
         "maps **omit statuses whose count is zero**. The `agent_types[].subagent_type` field " +
         "may be `null` for the main agent / untyped subagents.\n\n" +
-        "The daily time series are bucketed by the caller's local day. Pass `tz_offset` as " +
+        "Tokens and costs use recorded call times when available. `estimated_tokens` identifies " +
+        "usage assigned to session start, and `tokens_by_model` groups usage by provider and model. " +
+        "The local Codex scope includes compressed rollouts before their sessions are imported. " +
+        "Pass `time_zone` for token day boundaries. Pass `tz_offset` as " +
         "the minutes value from JS `Date.prototype.getTimezoneOffset()` (e.g. `420` for " +
         "PDT). When omitted or non-numeric, the server buckets in UTC.",
       parameters: [
+        {
+          in: "query",
+          name: "granularity",
+          description:
+            "Bucket size for series.tokens and series.events. Daily calendar fields keep their day buckets.",
+          schema: { type: "string", enum: ["hour", "day", "week", "month"], default: "day" },
+        },
+        {
+          in: "query",
+          name: "time_zone",
+          description: "IANA time zone for daily token buckets. Falls back to tz_offset.",
+          schema: { type: "string" },
+          example: "Europe/Paris",
+        },
         {
           in: "query",
           name: "tz_offset",
@@ -330,7 +347,8 @@ const paths = {
             "Optional window start for the Analytics time-range selector. Either a full UTC " +
             "ISO instant (the dashboard client resolves local day boundaries itself) or a bare " +
             "YYYY-MM-DD date interpreted as a server-local midnight. Narrows every metric in " +
-            "the rollup: sessions window on `started_at`, event-driven metrics on `created_at`.",
+            "the rollup: sessions window on `started_at`, event-driven metrics on `created_at`, " +
+            "and usage on recorded call times when available.",
           schema: { type: "string" },
           example: "2026-11-27T00:00:00.000Z",
         },

@@ -586,11 +586,35 @@ function readInstructions(home) {
     .filter(Boolean);
 }
 
+function readAgentDefinitions(home) {
+  const base = path.join(home, "agents");
+  return list(base)
+    .filter(
+      (entry) =>
+        !entry.name.startsWith(".") && entry.name.endsWith(".toml") && isFileEntry(base, entry)
+    )
+    .flatMap((entry) => {
+      const file = path.join(base, entry.name);
+      const preview = safeRead(file);
+      if (!preview) return [];
+      return [
+        {
+          name: tomlScalar(preview.text, "name") || entry.name.slice(0, -5),
+          file,
+          description: tomlScalar(preview.text, "description"),
+          model: tomlScalar(preview.text, "model"),
+        },
+      ];
+    })
+    .sort((a, b) => a.name.localeCompare(b.name));
+}
+
 function readOverview() {
   const home = getCodexHome();
   const { file: configPath, read } = configLines();
   const config = read?.text || "";
   const skills = readSkills(home);
+  const agents = readAgentDefinitions(home);
   const rules = readRules(home);
   const hooks = readHooks(home);
   const profiles = readProfiles(home);
@@ -617,6 +641,7 @@ function readOverview() {
       mcp: mcp.length,
       projects: projects.length,
       skills: skills.length,
+      agents: agents.length,
       hooks: hooks.items.length,
       rules: rules.length,
       plugins: plugins.length,
@@ -627,6 +652,7 @@ function readOverview() {
     mcp,
     projects,
     skills,
+    agents,
     hooks,
     rules,
     plugins,

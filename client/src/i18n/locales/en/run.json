@@ -34,6 +34,7 @@
     "headlessHint": "Single prompt, single response. Stdin closes after spawn."
   },
   "fields": {
+    "resumePromptPlaceholder": "Optional when resuming. Leave blank to open the conversation and send a message later.",
     "prompt": "Prompt",
     "promptPlaceholder": "Ask Claude anything…",
     "cwd": "Working directory",

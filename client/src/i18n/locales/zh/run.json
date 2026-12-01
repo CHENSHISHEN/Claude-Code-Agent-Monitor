@@ -34,6 +34,7 @@
     "headlessHint": "一个 prompt,一个响应。spawn 后立即关闭 stdin。"
   },
   "fields": {
+    "resumePromptPlaceholder": "恢复会话时可留空，打开对话后再发送消息。",
     "prompt": "提示词",
     "promptPlaceholder": "向 Claude 问任何问题…",
     "cwd": "工作目录",

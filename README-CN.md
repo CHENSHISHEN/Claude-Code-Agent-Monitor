@@ -316,9 +316,9 @@ Dashboard 覆盖完整的本地 Agent 生命周期。详细运行契约仍见相
 | **Dashboard** | 持久化的 **Monitor** 和 **Health** 标签页汇总 Agent 总量、活跃层级、最近活动、加权的成功率/缓存/错误/堆内存健康度，以及存储、工具、模型、Subagent 效能和压缩指标。Health 每 5 秒从 `/api/settings/info` 和 `/api/workflows` 刷新。 |
 | **Kanban 看板** | Agent 列覆盖 Working、Waiting、Completed 和 Error，会话列另含 Active 和 Abandoned。卡片每次显示 10 张，仅订阅当前 WebSocket 视图，保留完整标题，并说明权限输入、回合完成、提示符空闲或中断等等待原因。 |
 | **会话** | 可搜索、可筛选、服务端分页的历史记录，费用仅按可见页计算，并包含临时的内存 Codex 启动行。提供方选择器可进一步筛选 Claude Code、Cursor 或 Codex，同时遵循引导页或 Settings 中选择的产品范围。搜索以 300 ms 防抖匹配 `id`、`name` 和 `cwd`。名称依次取显式标题、AI 标题和首条有意义的用户提示。只有导入元数据能够证明当前名称由 CCAM 管理时，Cursor 原生生成标题才会替换临时的首条提示回退名；手动名称和归属不明确的旧名称保持不变。 |
-| **会话详情** | 实时统计、当前工作、工具用量、Subagent、Token、层级、筛选后的事件时间线、`tool_use_id` 分组和工具专用渲染器。对话视图渲染排队回合、系统通知、Markdown、高亮代码和样式化工具；等待横幅显示原因和已等待时长。 |
+| **会话详情** | 实时统计、当前工作、工具用量、Subagent、Token、层级、筛选后的事件时间线、`tool_use_id` 分组和工具专用渲染器。对话视图渲染排队回合、系统通知、Markdown、高亮代码和样式化工具；等待横幅显示原因和已等待时长。 「执行流程」实时绘制 DAG，展示彩色工具分支、返回结果汇合、展开的 ReAct 迭代和具有父子关系的子 Agent。支持动作图标、分类筛选、视图选项卡、缩放和节点详情。 执行图补充 Skill 请求、MCP 服务与方法、关联的 Hook 事件、审批及已记录的沙箱策略，并分别标明记录的上下文、请求权限与执行证据。 执行流程把已加载的回复轮次串成一张纵向 DAG，默认定位到最新轮。点击或拖动左侧彩条可跳转，画布滚动时明细会跟随当前轮次。模型响应卡片中，其他工具与命令按批次分列滚动。概览与 ReAct 使用相同的批次总数。主 Agent 节点预览本轮输入和回复。Codex 只将用户提交计入轮次，并展示结构化记录里的 MCP 调用和已读取的技能说明。切换选项卡会立即更新所有已加载轮次的高亮，匹配项统计仍跟随当前轮次。使用「定位匹配」可跳到高亮位置。 |
 | **活动流** | 可暂停的实时事件流，带共享筛选器、服务端分页、分组、项目/会话/Subagent 来源、会话链接，以及一致的 Claude/Codex 状态徽标。 |
-| **分析** | 模型 Token、工具频率、从周日开始的活动热力图、会话趋势、连接状态、与布局匹配的加载骨架和分页长图例。时间范围选择器可将所有指标和成本估算限定为当天（默认）、近 24 小时 / 7 天 / 30 天、全部或自定义日期区间。 |
+| **分析** | 模型 Token、工具频率、从周日开始的活动热力图、会话趋势、连接状态、与布局匹配的加载骨架和分页长图例。时间范围选择器可将所有指标和成本估算限定为当天（默认）、近 24 小时 / 7 天 / 30 天、全部或自定义日期区间。 Token 标签页显示每日用量和按模型汇总。本机 Codex 压缩历史也计入用量，尚未导入会话时同样可见。用量和费用优先按记录中的调用时间归属，其余用量按会话开始时间估算并标注。 日期旁的产品选择器可切换全部产品、Claude 兼容会话、Codex 和 Antigravity。 分析默认显示 Token，「所有 Agents」包含全部产品。自动粒度为今天和 24 小时按小时、7 天和 30 天按天、全部按月。自定义范围不超过两天按小时、不超过 31 天按天、不超过 90 天按周，其余按月，也可手动选择。 Token 分析支持堆叠柱状图与折线图切换、模型／Agent／Token 构成拆分、联动模型树图、排名搜索和 53 周热力图。空小时保留在时间轴，热力图独立加载历史，并支持点击日期查看模型明细。 分析选项卡固定在各视图内容上方。不同时间粒度的趋势柱宽统一为 28px，热力图适度放大并居左，右侧显示历史用量与活跃、峰值统计。 |
 | **命令面板** | `Cmd/Ctrl+K` 搜索最近命令、所有路由、实时服务端会话、页面操作、项目目录、子视图、筛选器、Settings、Agent Config、偏好、范围和语言。支持子序列排序、`>`/`@`/`#` 范围、完整键盘控制、已翻译标签、静默处理搜索失败，并且对破坏性操作只导航不执行。 |
 | **唯一快捷键** | `Cmd/Ctrl+K` 是 Dashboard 唯一的全局组合键，在输入框中也有效。移除多键导航可避免隐藏模式；Tabby 保留 `Cmd/Ctrl+B`。 |
 | **实时更新** | WebSocket 推送直接更新界面，无需轮询。 |
@@ -352,7 +352,7 @@ Dashboard 覆盖完整的本地 Agent 生命周期。详细运行契约仍见相
 | **模型名称格式化** | Claude、GPT 和 Gemini 标识符会移除 Provider、日期和 `latest` 后缀，合并数字版本并格式化上下文标签，转换为可读名称；Settings 保留原始定价模式。 |
 | **Claude + Codex 插件市场** | 同一套 14 个共享插件目录树提供两种 Manifest 和 Catalog、66 个插件技能、18 个 Claude Subagent、34 个 Claude 命令、3 个 CLI 辅助工具和 OpenAI 元数据。`npx skills add hoangsonww/Claude-Code-Agent-Monitor --list` 可发现 77 个仓库技能。 |
 | **Run Claude** | 对话和单次模式支持恢复/查看历史、并行后台运行、Transcript 感知的重新连接、模型/effort/权限/cwd 控制、部分消息平滑、保留思考过程、斜杠命令、`@` 文件、上下文与成本计量，以及实时状态。同源保护阻止绕过页面的启动；并发默认安全上限为 10000，可用 `RUN_MAX_CONCURRENT` 降低。 |
-| **Claude Config Explorer** | 12 个标签页检查技能、Agent、命令、样式、插件、市场、MCP、Hook、设置、Memory、Keybinding 和状态栏。规范路径阻止符号链接逃逸；受支持的文本界面使用原子创建/编辑/删除并在根目录外生成带时间戳备份，敏感配置保持只读并提供准确 CLI 指引。`cc-watcher` 以 500 ms 防抖广播外部变化。 |
+| **Claude Config Explorer** | Claude Code、Codex 和 Antigravity 共用配置工具栏和面板间距，列表行占满内容区。源码查看和编辑窗口随视口调整。缺少配置入口的栏目用横线标识。Codex 独有栏目排在末尾，配置概览可复用内存缓存。Codex 和 Antigravity 均显示本地自定义子代理定义。 12 个标签页检查技能、Agent、命令、样式、插件、市场、MCP、Hook、设置、Memory、Keybinding 和状态栏。源码预览校验规范路径。直接以目录链接安装到 Claude 用户技能目录的技能，支持只读预览其常规 SKILL.md 文件。受支持的文本界面使用原子创建/编辑/删除并在根目录外生成带时间戳备份，敏感配置保持只读并提供准确 CLI 指引。`cc-watcher` 以 500 ms 防抖广播外部变化。 |
 | **Tabby** | 无依赖的 WebSocket 吉祥物，包含由活动派生的 8 种情绪、节流台词、快捷操作、本地状态回答，以及对更广泛问题的 Run Claude 移交。支持键盘、减少动态效果、断线安全、配置和本地化。 |
 | **声音提示** | 7 种无依赖 Web Audio 提示音覆盖会话、错误、Subagent、通知、连接和点击。冷却、全局突发预算、低通滤波、自动播放安全、持久化音量和逐项设置使其保持克制。 |
 | **Progressive Web App (PWA)** | Dashboard、Landing Page 和 Wiki 各有独立 Manifest 与 Service Worker。不可变 Vite 资源使用 cache-first，导航和可变 Shell 文件使用 network-first；Push 保持有效；Landing Page 与 Wiki 预缓存 Shell 并按需缓存截图；SVG 和 Apple 元数据支持安装。 |
@@ -1212,10 +1212,14 @@ API 文档现已**全面覆盖**：每个后端路由都有文档说明（共 82
 | `GET` | `/api/cc-config/statusline` | `settings.json.statusLine` 配置，以及存在时的实际 `statusline.py` / `statusline-command.sh` 内容 |
 | `GET` | `/api/cc-config/settings` | 用户、项目和项目本地 Settings JSON，其中匹配 `/token\|secret\|password\|api[_-]?key\|auth/i` 的类 Secret 键会替换为 `"<redacted>"` |
 | `GET` | `/api/cc-config/memory` | 用户与项目范围的 `CLAUDE.md`，以及 `~/.claude/projects/<slug>/memory/` 下每个 `*.md` 的项目文件型 Memory；通过 `PUT`/`DELETE /api/cc-config/file` 修改 `scope: "auto-memory"` 项 |
-| `GET` | `/api/cc-config/file?path=…` | 单个文件的正文，路径限制在 `CLAUDE_HOME`、项目 `.claude` 或项目 `CLAUDE.md` 内 |
+| `GET` | `/api/cc-config/file?path=…` | 单个文件的正文。可读取 Claude 用户配置、项目配置、项目 CLAUDE.md，以及直接链接安装的用户技能的常规 SKILL.md。 |
 | `GET` | `/api/cc-config/backups` | 列出全部带时间戳的备份，可用 `?scope=&type=` 筛选 |
 | `PUT` | `/api/cc-config/file` | 创建或覆盖文本文件。Body：`{ scope, type, name?, content }`。文件存在时自动备份，采用原子临时文件 + 重命名，内容上限 256 KB，并严格校验 `name` |
 | `DELETE` | `/api/cc-config/file` | 备份后删除文本文件；删除 Skill 目录前会整体备份，保留捆绑资源 |
+
+Agent 配置显示本机历史中用过的斜杠命令。在工作流中选择会话可查看执行流程，点击模型可高亮记录中的委派连线。
+
+全局编排图显示当前范围内有记录的执行要素。悬停轮次条可预览对话，匹配箭头可前后跳转。斜杠命令历史显示可用的用途说明。恢复已有会话时可以留空提示词，打开历史对话后再发送消息。
 
 ### Prometheus 指标与 Grafana
 

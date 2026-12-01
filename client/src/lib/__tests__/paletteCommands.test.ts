@@ -80,12 +80,12 @@
  *   preserve the observable contract or update the test with rationale.
  * - `offers a page action only while that page has registered it` — executable behavior named by
  *   this suite; preserve the observable contract or update the test with rationale.
- * - `offers every Agent Config tab` — executable behavior named by this suite; preserve the
- *   observable contract or update the test with rationale.
  * - `offers every route the app registers` — executable behavior named by this suite; preserve the
  *   observable contract or update the test with rationale.
  * - `offers every Settings section, in the page's own order` — executable behavior named by this
  *   suite; preserve the observable contract or update the test with rationale.
+ * - `offers every URL-backed Agent Config tab` — executable behavior named by this suite; preserve
+ *   the observable contract or update the test with rationale.
  * - `palette catalog coverage` — executable behavior named by this suite; preserve the observable
  *   contract or update the test with rationale.
  * - `routes a page action to the registry rather than doing the work itself` — executable behavior
@@ -300,8 +300,10 @@ describe("palette catalog coverage", () => {
     expect(SETTINGS_SECTION_COMMANDS.map((entry) => entry.id)).toEqual(sections);
   });
 
-  it("offers every Agent Config tab", () => {
-    const tabs = captures(ccConfigSource, /\{\s*key:\s*"([^"]+)",\s*icon:/g);
+  it("offers every URL-backed Agent Config tab", () => {
+    const definitions = ccConfigSource.match(/const TABS: TabDef\[\] = \[([\s\S]*?)\];/)?.[1];
+    expect(definitions).toBeDefined();
+    const tabs = captures(definitions!, /\{\s*key:\s*"([^"]+)",\s*icon:/g);
     expect(CC_CONFIG_TAB_COMMANDS.map((entry) => entry.key).sort()).toEqual([...tabs].sort());
   });
 

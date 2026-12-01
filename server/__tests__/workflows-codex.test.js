@@ -73,6 +73,20 @@ before(async () => {
         call_id: "tool-2",
         input: "*** Begin Patch",
       }),
+      record("turn_context", { sandbox_policy: { type: "workspace-write" } }),
+      record("event_msg", {
+        type: "item_completed",
+        item: {
+          type: "CommandExecution",
+          status: "completed",
+          exit_code: 0,
+          parsed_cmd: [{ type: "read", path: "/tmp/skills/demo/SKILL.md" }],
+        },
+      }),
+      record("event_msg", {
+        type: "item_completed",
+        item: { type: "McpToolCall", status: "completed" },
+      }),
       record("event_msg", { type: "context_compacted" }),
       record("event_msg", {
         type: "token_count",
@@ -111,6 +125,10 @@ describe("Codex workflow intelligence", () => {
     assert.equal(result.body.stats.totalCompactions, 1);
     assert.equal(result.body.orchestration.sessionCount, 1);
     assert.equal(result.body.orchestration.mainCount, 1);
+    assert.equal(result.body.orchestration.execution.skills, 1);
+    assert.equal(result.body.orchestration.execution.mcp, 1);
+    assert.equal(result.body.orchestration.execution.sandbox, 1);
+    assert.equal(result.body.orchestration.execution.commands, 1);
     assert.deepEqual(result.body.toolFlow.toolCounts.map((row) => row.tool_name).sort(), [
       "Bash",
       "Edit",
@@ -126,6 +144,28 @@ describe("Codex workflow intelligence", () => {
     const claudeOnly = await requestJson("/api/workflows?providers=claude");
     assert.equal(claudeOnly.status, 200);
     assert.equal(claudeOnly.body.stats.totalSessions, 0);
+    assert.deepEqual(claudeOnly.body.orchestration.execution, {});
+  });
+
+  it("links only session model pairs supported by subagent records", async () => {
+    const insert = db.prepare(`INSERT INTO agents (id, session_id, name, type, metadata)
+      VALUES (?, ?, ?, 'subagent', ?)`);
+    const fixtureIds = ["known-model-child", "unreported-model-child"];
+    try {
+      insert.run(fixtureIds[0], SESSION_ID, "Known", JSON.stringify({ model: "fixture-child" }));
+      insert.run(fixtureIds[1], SESSION_ID, "Unreported", "{}");
+      const { body } = await requestJson("/api/workflows?providers=codex");
+      assert.deepEqual(body.modelDelegation.links, [
+        { source_model: "gpt-5.6-terra", target_model: "fixture-child", agent_count: 1 },
+        { source_model: "gpt-5.6-terra", target_model: "unknown", agent_count: 1 },
+      ]);
+      assert.deepEqual(body.modelDelegation.subagentModels, [
+        { model: "fixture-child", agent_count: 1 },
+        { model: "unknown", agent_count: 1 },
+      ]);
+    } finally {
+      db.prepare("DELETE FROM agents WHERE id IN (?, ?)").run(...fixtureIds);
+    }
   });
 
   it("allows Codex drill-ins and rejects a provider-mismatched request", async () => {

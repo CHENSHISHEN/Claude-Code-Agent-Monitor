@@ -18,6 +18,7 @@ const http = require("http");
 // Isolate the DB and disable background pollers/probes before loading server.
 const TEST_DB = path.join(os.tmpdir(), `dashboard-remote-test-${Date.now()}-${process.pid}.db`);
 process.env.DASHBOARD_DB_PATH = TEST_DB;
+process.env.DASHBOARD_CODEX_HOME = `${TEST_DB}-codex`;
 process.env.DASHBOARD_REMOTE_SYNC_MS = "0";
 process.env.DASHBOARD_LIVENESS_PROBE = "0";
 

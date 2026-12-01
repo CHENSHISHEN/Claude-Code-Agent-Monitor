@@ -16,12 +16,84 @@
  * @author Son Nguyen <hoangson091104@gmail.com>
  */
 
+const fs = require("node:fs");
+const path = require("node:path");
+const { createInterface } = require("node:readline");
 const { Router } = require("express");
 const cc = require("../lib/cc-discovery");
 const ccMutate = require("../lib/cc-mutate");
 const { broadcast } = require("../websocket");
 
+const { getClaudeHome } = require("../lib/claude-home");
+const { getCodexHome } = require("../lib/codex-home");
+const { getAgyHistoryPath } = require("../lib/agy-ingest");
+
 const router = Router();
+const commandHistoryCache = new Map();
+const commandHistoryPaths = new Map([
+  ["claude", () => path.join(getClaudeHome(), "history.jsonl")],
+  ["codex", () => path.join(getCodexHome(), "history.jsonl")],
+  ["agy", getAgyHistoryPath],
+]);
+
+/** Read invocation names only, leaving command arguments and prompt text on disk. */
+async function readCommandHistory(file, provider) {
+  const counts = new Map();
+  const input = fs.createReadStream(file);
+  const lines = createInterface({ input, crlfDelay: Infinity });
+  try {
+    for await (const line of lines) {
+      if (!/["\s]\//.test(line)) continue;
+      let entry;
+      try {
+        entry = JSON.parse(line);
+      } catch {
+        continue;
+      }
+      if (!entry || (provider === "agy" && entry.type !== "slash_command")) continue;
+      const text = provider === "codex" ? entry.text : entry.display;
+      const name =
+        typeof text === "string" ? /^\s*(\/[a-z][a-z\d_:-]*)(?=\s|$)/i.exec(text)?.[1] : null;
+      if (name) counts.set(name, (counts.get(name) || 0) + 1);
+    }
+  } finally {
+    lines.close();
+    input.destroy();
+  }
+  return [...counts.entries()]
+    .map(([name, count]) => ({ name, count }))
+    .sort((a, b) => b.count - a.count || a.name.localeCompare(b.name));
+}
+
+router.get("/command-history", async (req, res, next) => {
+  const provider = req.query.provider;
+  const resolveFile = commandHistoryPaths.get(provider);
+  if (!resolveFile)
+    return res
+      .status(400)
+      .json({ error: { code: "BAD_PROVIDER", message: "Unknown agent provider" } });
+
+  try {
+    const file = resolveFile();
+    const stat = await fs.promises.stat(file);
+    if (!stat.isFile()) return res.json({ items: [] });
+    const key = JSON.stringify([file, stat.ino, stat.size, stat.mtimeMs]);
+    let cached = commandHistoryCache.get(provider);
+    if (cached?.key !== key) {
+      cached = { key, items: readCommandHistory(file, provider) };
+      commandHistoryCache.set(provider, cached);
+    }
+    try {
+      return res.json({ items: await cached.items });
+    } catch (error) {
+      if (commandHistoryCache.get(provider) === cached) commandHistoryCache.delete(provider);
+      throw error;
+    }
+  } catch (error) {
+    if (error.code === "ENOENT") return res.json({ items: [] });
+    return next(error);
+  }
+});
 
 function emitChanged(payload) {
   try {
@@ -139,7 +211,7 @@ router.get("/hook-scripts", (_req, res) => {
 });
 
 // GET /api/cc-config/file?path=/abs/path  — return body of a single file.
-// Path must resolve under CLAUDE_HOME, project .claude/, or be project CLAUDE.md.
+// Supports Claude config paths, project CLAUDE.md, and linked user skill entries.
 router.get("/file", (req, res) => {
   const p = req.query.path;
   if (typeof p !== "string" || !p) {

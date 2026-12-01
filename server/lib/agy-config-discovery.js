@@ -120,6 +120,36 @@ function readBuiltinSkills(home) {
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 
+/** The native custom definitions live beside antigravity-cli under config/agents. */
+function readAgentDefinitions(home) {
+  const result = new Map();
+  for (const base of [
+    path.join(home, "agents"),
+    path.join(home, "config", "agents"),
+    ...(path.basename(home) === "antigravity-cli"
+      ? [path.join(path.dirname(home), "config", "agents")]
+      : []),
+    path.join(home, "builtin", "agents"),
+  ]) {
+    for (const entry of list(base)) {
+      if (entry.name.startsWith(".") || !entry.name.endsWith(".md")) continue;
+      const file = path.join(base, entry.name);
+      const preview = safeRead(file);
+      if (!preview) continue;
+      const frontmatter = /^---\s*\r?\n([\s\S]*?)\r?\n---(?:\s|$)/.exec(preview.text)?.[1] || "";
+      const value = (key) =>
+        frontmatter
+          .match(new RegExp(`^${key}:[ \t]*(.+)$`, "m"))?.[1]
+          ?.trim()
+          .replace(/^["']|["']$/g, "") || null;
+      const name = value("name") || entry.name.slice(0, -3);
+      if (!result.has(name))
+        result.set(name, { name, file, description: value("description"), model: value("model") });
+    }
+  }
+  return [...result.values()].sort((a, b) => a.name.localeCompare(b.name));
+}
+
 /** Full overview payload for GET /api/agy-config/overview. */
 function readOverview() {
   const home = getAgyHome();
@@ -127,13 +157,15 @@ function readOverview() {
   const settings = readSettings(home);
   const mcp = exists ? readMcpServers(home) : [];
   const builtinSkills = exists ? readBuiltinSkills(home) : [];
+  const agents = readAgentDefinitions(home);
   return {
     home,
     exists,
     settings,
     mcp,
     builtinSkills,
-    counts: { mcp: mcp.length, builtinSkills: builtinSkills.length },
+    agents,
+    counts: { mcp: mcp.length, builtinSkills: builtinSkills.length, agents: agents.length },
   };
 }
 

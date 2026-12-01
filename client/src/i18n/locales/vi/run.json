@@ -34,6 +34,7 @@
     "headlessHint": "Một prompt, một phản hồi. Stdin đóng ngay sau khi spawn."
   },
   "fields": {
+    "resumePromptPlaceholder": "Có thể để trống khi tiếp tục, rồi gửi tin sau khi mở cuộc trò chuyện.",
     "prompt": "Prompt",
     "promptPlaceholder": "Hỏi Claude bất cứ điều gì…",
     "cwd": "Thư mục làm việc",

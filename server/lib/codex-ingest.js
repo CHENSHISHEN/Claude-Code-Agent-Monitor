@@ -23,7 +23,11 @@ const { getDataDir } = require("./claude-home");
 const { updatePlanArgumentIndexes } = require("./codex-plan-call");
 
 const MAX_EVENT_SUMMARY = 500;
-const { codexTokenDelta, CONTEXT_SHORT_LIMIT } = require("./codex-token-accounting");
+const {
+  codexTokenDelta,
+  codexEventSpeed: eventSpeed,
+  CONTEXT_SHORT_LIMIT,
+} = require("./codex-token-accounting");
 const EVENT_TYPES = new Set([
   "user_message",
   "task_started",
@@ -446,15 +450,6 @@ function responseToolDetails(record) {
     callId: item.call_id || null,
     itemType: item.type,
   };
-}
-
-function eventSpeed(record) {
-  const tier =
-    record?.payload?.service_tier ||
-    record?.payload?.serviceTier ||
-    record?.payload?.thread_settings?.service_tier ||
-    record?.payload?.thread_settings?.serviceTier;
-  return tier === "fast" || tier === "priority" ? "fast" : "standard";
 }
 
 function persistEvent(sessionId, agentId, record) {

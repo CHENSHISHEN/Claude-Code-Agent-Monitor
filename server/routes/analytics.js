@@ -4,7 +4,7 @@
  */
 
 const { Router } = require("express");
-const { stmts, db } = require("../db");
+const { stmts, db, readCostQuery } = require("../db");
 const { parseSources } = require("../lib/source-filter");
 const { parseProviders } = require("../lib/provider-filter");
 const scoped = require("../lib/scoped-stats");
@@ -14,7 +14,7 @@ const { calculateProviderCost } = require("./pricing");
 
 const router = Router();
 
-router.get("/", (req, res) => {
+router.get("/", async (req, res, next) => {
   // Client sends tz_offset (minutes from getTimezoneOffset(), e.g. 420 for PDT)
   // Negate it to get the SQLite modifier: 420 → '-420 minutes'
   const rawOffset = parseInt(req.query.tz_offset, 10);
@@ -35,13 +35,16 @@ router.get("/", (req, res) => {
   // Data-scope: restrict every metric to a subset of source machines when the
   // user has chosen one; otherwise use the cached prepared statements. A time
   // range also forces the dynamic path — the cached stmts are all-time only.
+  const granularity = req.query.granularity || "day";
+  if (!["hour", "day", "week", "month"].includes(granularity)) {
+    return res
+      .status(400)
+      .json({ error: { code: "INVALID_GRANULARITY", message: "Use hour, day, week, or month." } });
+  }
   const sources = parseSources(req);
   const providers = parseProviders(req);
   const isScoped = !!sources || !!providers;
   const dynamic = isScoped || !!range;
-  const tokenTotals = dynamic
-    ? scoped.tokenTotals(db, sources, providers, range)
-    : stmts.getTokenTotals.get();
   const toolUsage = dynamic
     ? scoped.toolUsageCounts(db, sources, providers, range)
     : stmts.toolUsageCounts.all();
@@ -73,58 +76,121 @@ router.get("/", (req, res) => {
     ? scoped.avgEventsPerSession(db, sources, providers, range)
     : stmts.avgEventsPerSession.get();
 
-  // Calculate total cost across all sessions
-  const pricingRules = stmts.listPricing.all();
-  const gptPricingRules = stmts.listGptPricing.all();
-  const cursorPricingRules = stmts.listCursorPricing.all();
-  // Join the owning session's start date so each bucket is priced at the rate
-  // effective when it was used (date-effective promo rates, e.g. Sonnet 5 intro).
-  const allTokenUsage = dynamic
-    ? scoped.scopedTokenUsageWithDate(db, sources, providers, range)
-    : db
-        .prepare(
-          "SELECT tu.*, s.provider, DATE(s.started_at) as date FROM token_usage tu JOIN sessions s ON s.id = tu.session_id"
-        )
-        .all();
-
-  const totalCost = calculateProviderCost(
-    allTokenUsage,
-    pricingRules,
-    gptPricingRules,
-    cursorPricingRules
-  ).total_cost;
-
-  // Daily token-consumption series for the activity heatmap's token mode.
-  // Aggregated from the already-fetched token rows (their `date` is the owning
-  // session's start date — token_usage rows carry no per-request timestamp),
-  // so scope, provider, and time-range filters apply identically.
-  const dailyTokensMap = new Map();
-  for (const row of allTokenUsage) {
-    if (!row.date) continue;
-    dailyTokensMap.set(
-      row.date,
-      (dailyTokensMap.get(row.date) || 0) +
-        row.input_tokens +
-        row.output_tokens +
-        row.cache_read_tokens +
-        row.cache_write_tokens
+  let usage;
+  try {
+    usage = await readCostQuery(
+      scoped.usageProjectionQuery(
+        sources,
+        providers,
+        range,
+        rawOffset,
+        req.query.time_zone,
+        granularity
+      )
     );
+  } catch (error) {
+    return next(error);
   }
-  const dailyTokens = [...dailyTokensMap.entries()]
-    .map(([date, tokens]) => ({ date, tokens }))
-    .sort((a, b) => (a.date < b.date ? -1 : 1));
+  const { dailyTokens: rows, rules, gptRules, cursorRules } = usage;
+  const totalCost = calculateProviderCost(rows, rules, gptRules, cursorRules).total_cost;
+  const daily = new Map();
+  const periods = new Map();
+  const bucketDate = (value) => {
+    if (granularity === "hour") return value;
+    if (granularity === "month") return value.slice(0, 7);
+    if (granularity === "week") {
+      const date = new Date(`${value.slice(0, 10)}T12:00:00Z`);
+      date.setUTCDate(date.getUTCDate() - ((date.getUTCDay() + 6) % 7));
+      return date.toISOString().slice(0, 10);
+    }
+    return value.slice(0, 10);
+  };
+  const models = new Map();
+  const dailyModels = new Map();
+  const fields = ["input_tokens", "output_tokens", "cache_read_tokens", "cache_write_tokens"];
+  const addModel = (map, key, row, date) => {
+    const item = map.get(key) || {
+      ...(date ? { date } : {}),
+      provider: row.provider,
+      model: row.model,
+      tokens: 0,
+      estimated_tokens: 0,
+      input_tokens: 0,
+      output_tokens: 0,
+      cache_read_tokens: 0,
+      cache_write_tokens: 0,
+    };
+    item.tokens += scoped.usageTokenTotal(row);
+    item.estimated_tokens += row.estimated_tokens;
+    for (const field of fields) item[field] += row[field];
+    map.set(key, item);
+  };
+  const totals = { total_input: 0, total_output: 0, total_cache_read: 0, total_cache_write: 0 };
+  let estimatedTokens = 0;
+  for (const row of rows) {
+    const tokens = scoped.usageTokenTotal(row);
+    totals.total_input += row.input_tokens;
+    totals.total_output += row.output_tokens;
+    totals.total_cache_read += row.cache_read_tokens;
+    totals.total_cache_write += row.cache_write_tokens;
+    estimatedTokens += row.estimated_tokens;
+    if (tokens === 0) continue;
+    const period = bucketDate(row.date);
+    const point = periods.get(period) || {
+      date: period,
+      tokens: 0,
+      estimated_tokens: 0,
+      cost: 0,
+      breakdown: new Map(),
+    };
+    point.cost += calculateProviderCost([row], rules, gptRules, cursorRules).total_cost;
+    point.tokens += tokens;
+    point.estimated_tokens += row.estimated_tokens;
+    periods.set(period, point);
+    const date = row.date.slice(0, 10);
+    const day = daily.get(date) || { date, tokens: 0, estimated_tokens: 0 };
+    day.tokens += tokens;
+    day.estimated_tokens += row.estimated_tokens;
+    daily.set(date, day);
+    const key = JSON.stringify([row.provider, row.model]);
+    addModel(models, key, row);
+    addModel(point.breakdown, key, row);
+    addModel(dailyModels, JSON.stringify([date, row.provider, row.model]), row, date);
+  }
 
+  const eventPeriods = new Map();
+  for (const row of scoped.dailyEventCounts(
+    db,
+    sources,
+    providers,
+    tzModifier,
+    range,
+    granularity
+  )) {
+    const date = bucketDate(row.date);
+    eventPeriods.set(date, (eventPeriods.get(date) || 0) + row.count);
+  }
   res.json({
-    tokens: {
-      total_input: tokenTotals?.total_input ?? 0,
-      total_output: tokenTotals?.total_output ?? 0,
-      total_cache_read: tokenTotals?.total_cache_read ?? 0,
-      total_cache_write: tokenTotals?.total_cache_write ?? 0,
+    series: {
+      granularity,
+      tokens: [...periods.values()]
+        .sort((a, b) => a.date.localeCompare(b.date))
+        .map(({ breakdown, ...point }) => ({
+          ...point,
+          breakdown: [...breakdown.values()].sort((a, b) => b.tokens - a.tokens),
+        })),
+      events: [...eventPeriods]
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([date, count]) => ({ date, count })),
     },
+    tokens: totals,
+    estimated_tokens: estimatedTokens,
+    tokens_by_model: [...models.values()].sort((a, b) => b.tokens - a.tokens),
     total_cost: totalCost,
     tool_usage: toolUsage,
     daily_events: dailyEvents,
-    daily_tokens: dailyTokens,
+    daily_tokens: [...daily.values()].sort((a, b) => a.date.localeCompare(b.date)),
+    daily_token_breakdown: [...dailyModels.values()].sort((a, b) => a.date.localeCompare(b.date)),
     daily_sessions: dailySessions,
     agent_types: agentTypes,
     event_types: eventTypes,

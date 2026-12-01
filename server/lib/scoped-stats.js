@@ -11,6 +11,17 @@
  * @author Son Nguyen <hoangson091104@gmail.com>
  */
 
+const fs = require("node:fs");
+const path = require("node:path");
+const {
+  getProjectsDir,
+  getSnapshotTranscriptPath,
+  getTranscriptSnapshotDir,
+} = require("./claude-home");
+const { getCodexHome, findCompressedCodexRollouts } = require("./codex-home");
+const { pickMoreComplete } = require("./snapshot-store");
+const { readTimedTranscriptUsage } = require("./token-usage");
+
 function placeholders(values) {
   return values.map(() => "?").join(",");
 }
@@ -164,7 +175,7 @@ function toolUsageCounts(db, sources, providers, range = null) {
     .all(...window.params, ...scope.params);
 }
 
-function dailyEventCounts(db, sources, providers, tzModifier, range = null) {
+function dailyEventCounts(db, sources, providers, tzModifier, range = null, granularity = "day") {
   const scope = sessionSubquery(sources, providers);
   const window = eventRangeClause(range);
   const where = ["created_at >= DATE('now', '-365 days')", window.where]
@@ -172,11 +183,16 @@ function dailyEventCounts(db, sources, providers, tzModifier, range = null) {
     .join(" AND ");
   return db
     .prepare(
-      `SELECT DATE(created_at, ?) as date, COUNT(*) as count FROM events
+      `SELECT strftime(?, created_at, ?) as date, COUNT(*) as count FROM events
        WHERE ${where} AND session_id IN (${scope.sql})
        GROUP BY 1 ORDER BY date ASC`
     )
-    .all(tzModifier, ...window.params, ...scope.params);
+    .all(
+      granularity === "hour" ? "%Y-%m-%dT%H:00" : "%Y-%m-%d",
+      tzModifier,
+      ...window.params,
+      ...scope.params
+    );
 }
 
 function dailySessionCounts(db, sources, providers, tzModifier, range = null) {
@@ -239,14 +255,343 @@ function avgEventsPerSession(db, sources, providers, range = null) {
     .get(...sessions.params, ...scope.params, ...window.params);
 }
 
-function scopedTokenUsageWithDate(db, sources, providers, range = null) {
-  const scope = sessionScope(sources, providers, "s", range);
+const USAGE_FIELDS = {
+  input_tokens: ["input", "baseline_input"],
+  output_tokens: ["output", "baseline_output"],
+  cache_read_tokens: ["cacheRead", "baseline_cache_read"],
+  cache_write_tokens: ["cacheWrite", "baseline_cache_write"],
+  cache_write_1h_tokens: ["cacheWrite1h", "baseline_cache_write_1h"],
+  web_search_requests: ["webSearch", "baseline_web_search"],
+  web_fetch_requests: ["webFetch", "baseline_web_fetch"],
+  code_execution_requests: ["codeExec", "baseline_code_execution"],
+};
+const USAGE_COLUMNS = Object.keys(USAGE_FIELDS);
+const tokenDimensions = (model, speed, geo, tier, context = "short") =>
+  JSON.stringify([model, speed, geo, tier, context]);
+
+function usageProjectionQuery(sources, providers, range, tzOffset, timeZone, granularity = "day") {
+  const scope = sessionScope(sources, providers, "s", { to: range?.to });
+  const includeLocalCodex =
+    (!sources?.length || sources.includes("local")) &&
+    (!providers?.length || providers.includes("codex"));
+  return {
+    sql: `SELECT tu.*, s.provider, s.started_at, s.ended_at, s.updated_at, s.status,
+                 s.cwd, s.transcript_path, s.source, s.model AS session_model
+          FROM token_usage tu JOIN sessions s ON s.id = tu.session_id ${scope.where}
+          ORDER BY tu.session_id`,
+    params: scope.params,
+    usage: {
+      range,
+      tzOffset,
+      timeZone,
+      granularity,
+      codexHome: includeLocalCodex ? getCodexHome() : null,
+    },
+  };
+}
+
+function flatSubagentSources(main, snapshots, sessionId) {
+  const files = new Map();
+  const liveDirs = main
+    ? [
+        path.join(path.dirname(main), sessionId, "subagents"),
+        path.join(path.dirname(main), "subagents", sessionId),
+      ]
+    : [];
+  for (const dir of [snapshots, ...liveDirs]) {
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      if (!entry.isFile() || !entry.name.match(/\.jsonl(?:\.gz)?$/)) continue;
+      const key = entry.name.replace(/\.gz$/, "");
+      files.set(key, pickMoreComplete(path.join(dir, entry.name), files.get(key)));
+    }
+  }
+  return files.values();
+}
+
+function transcriptSources(session) {
+  const main = session.transcript_path;
+  if (session.provider === "codex") return main ? [main] : [];
+  if (session.provider !== "claude") return [];
+  const id = session.session_id;
+  if (!/^[\w.-]+$/.test(id) || id === "." || id === "..") return [];
+  const inferred =
+    session.source === "local" && session.cwd
+      ? path.join(getProjectsDir(), session.cwd.replace(/[^a-zA-Z0-9]/g, "-"), `${id}.jsonl`)
+      : null;
+  const live = main || inferred;
+  const liveFile = live && fs.existsSync(live) ? live : null;
+  const best = pickMoreComplete(liveFile, getSnapshotTranscriptPath(id));
+  const subagents = flatSubagentSources(
+    live,
+    path.join(getTranscriptSnapshotDir(), id, "subagents"),
+    id
+  );
+  return [best, ...subagents].filter(Boolean);
+}
+
+function cursorCalls(db, sessionId) {
   return db
     .prepare(
-      `SELECT tu.*, s.provider, DATE(s.started_at) as date
-       FROM token_usage tu JOIN sessions s ON s.id = tu.session_id ${scope.where}`
+      `SELECT tu.*, MIN(e.created_at) AS occurred_at FROM cursor_turn_usage tu
+    JOIN events e ON e.session_id = tu.session_id
+      AND e.event_type IN ('afterAgentResponse', 'Stop')
+      AND json_extract(CASE WHEN json_valid(e.data) THEN e.data END, '$.generation_id') = tu.generation_id
+    WHERE tu.session_id = ? GROUP BY tu.generation_id`
     )
-    .all(...scope.params);
+    .all(sessionId)
+    .map((row) => ({
+      ...row,
+      geo: "global",
+      tier: "standard",
+      at: Date.parse(row.occurred_at),
+      input: row.input_tokens,
+      output: row.output_tokens,
+      cacheRead: row.cache_read_tokens,
+      cacheWrite: row.cache_write_tokens,
+    }));
+}
+
+async function compressedCodexCalls(files, model, from) {
+  for (const file of files || []) {
+    try {
+      const stat = fs.statSync(file);
+      if (stat.mtimeMs < from) continue;
+      const calls = await readTimedTranscriptUsage(file, "codex", model);
+      if (calls.length) return calls;
+    } catch {
+      /* The same rollout may also be available in the other history folder. */
+    }
+  }
+  return [];
+}
+
+/** Allocate persisted totals to recorded calls, then attribute the remainder to session start. */
+async function projectTokenUsage(db, rows, { range, tzOffset, timeZone, granularity, codexHome }) {
+  const days = new Map();
+  const from = range?.from ? Date.parse(range.from) : -Infinity;
+  const to = range?.to ? Date.parse(range.to) : Infinity;
+  const archives = codexHome ? findCompressedCodexRollouts(codexHome, to) : new Map();
+  const coveredArchives = new Set();
+  const ancestorCheckpoints = new Map();
+
+  // A fork can rewrite the timestamp of an inherited checkpoint. Compare the
+  // counters only within its declared ancestry, keeping the fork's new calls.
+  async function replayedCodexCheckpoints(id, calls) {
+    const inherited = [];
+    const visited = new Set([id.toLowerCase()]);
+    let parent = calls[0]?.parentId;
+    while (archives.has(parent) && !visited.has(parent)) {
+      visited.add(parent);
+      if (!ancestorCheckpoints.has(parent)) {
+        if (ancestorCheckpoints.size === 64)
+          ancestorCheckpoints.delete(ancestorCheckpoints.keys().next().value);
+        ancestorCheckpoints.set(
+          parent,
+          compressedCodexCalls(archives.get(parent), null, -Infinity).then((rows) => ({
+            parentId: rows[0]?.parentId,
+            checkpoints: new Set(rows.map((row) => row.checkpoint)),
+          }))
+        );
+      }
+      const lineage = await ancestorCheckpoints.get(parent);
+      inherited.push(lineage.checkpoints);
+      parent = lineage.parentId;
+    }
+    return (call) => inherited.some((checkpoints) => checkpoints.has(call.checkpoint));
+  }
+  let formatter;
+  try {
+    if (typeof timeZone === "string")
+      formatter = new Intl.DateTimeFormat("sv-SE", {
+        timeZone,
+        year: "numeric",
+        month: "2-digit",
+        day: "2-digit",
+        ...(granularity === "hour" ? { hour: "2-digit", hourCycle: "h23" } : {}),
+      });
+  } catch {
+    /* Older clients use the fixed offset. */
+  }
+  const offsetMs =
+    (Number.isFinite(tzOffset) && Math.abs(tzOffset) <= 24 * 60 ? tzOffset : 0) * 60000;
+  const add = (at, bucket, counts, estimated) => {
+    if (
+      !Number.isFinite(at) ||
+      at < from ||
+      at >= to ||
+      !USAGE_COLUMNS.some((key) => counts[key] > 0)
+    )
+      return;
+    const local = formatter
+      ? formatter.format(at).replace(" ", "T")
+      : new Date(at - offsetMs).toISOString();
+    const date = granularity === "hour" ? `${local.slice(0, 13)}:00` : local.slice(0, 10);
+    const { provider, model, speed, inference_geo, service_tier, context_size } = bucket;
+    const key = JSON.stringify([
+      date,
+      provider,
+      model,
+      speed,
+      inference_geo,
+      service_tier,
+      context_size,
+    ]);
+    let daily = days.get(key);
+    if (!daily) {
+      daily = {
+        date,
+        provider,
+        model,
+        speed,
+        inference_geo,
+        service_tier,
+        context_size,
+        estimated_tokens: 0,
+      };
+      for (const field of USAGE_COLUMNS) daily[field] = 0;
+      days.set(key, daily);
+    }
+    for (const field of USAGE_COLUMNS) daily[field] += counts[field];
+    if (estimated) daily.estimated_tokens += usageTokenTotal(counts);
+  };
+
+  const allocateSession = async (sessionRows) => {
+    const session = sessionRows[0];
+    const compressed =
+      session.provider === "codex" && session.source === "local"
+        ? archives.get(session.session_id.toLowerCase())
+        : null;
+    coveredArchives.add(session.session_id.toLowerCase());
+    const buckets = new Map();
+    for (const row of sessionRows) {
+      const remaining = Object.fromEntries(
+        USAGE_COLUMNS.map((key) => [key, row[key] + row[USAGE_FIELDS[key][1]]])
+      );
+      buckets.set(
+        tokenDimensions(
+          row.model,
+          row.speed,
+          row.inference_geo,
+          row.service_tier,
+          row.context_size
+        ),
+        { row, remaining }
+      );
+    }
+    const allocate = (call, replayed = false) => {
+      if (!Number.isFinite(call.at)) return;
+      const bucket = buckets.get(
+        tokenDimensions(call.model, call.speed, call.geo, call.tier, call.context_size)
+      );
+      if (!bucket) return;
+      const counts = {};
+      for (const key of USAGE_COLUMNS) {
+        const amount = Math.min(
+          bucket.remaining[key],
+          Math.max(0, Number(call[USAGE_FIELDS[key][0]]) || 0)
+        );
+        bucket.remaining[key] -= amount;
+        counts[key] = amount;
+      }
+      if (!replayed) add(call.at, bucket.row, counts, false);
+    };
+    const lastActivity = Math.max(
+      Date.parse(session.started_at),
+      Date.parse(session.ended_at) || 0,
+      Date.parse(session.updated_at) || 0
+    );
+    if (session.status === "active" || !(lastActivity < from)) {
+      if (session.provider === "cursor") {
+        for (const call of cursorCalls(db, session.session_id)) allocate(call);
+      } else {
+        let found = false;
+        for (const file of transcriptSources(session)) {
+          try {
+            const calls = await readTimedTranscriptUsage(
+              file,
+              session.provider,
+              session.session_model
+            );
+            found ||= calls.length > 0;
+            for (const call of calls) allocate(call);
+          } catch {
+            /* A removed or unreadable transcript leaves its aggregate available. */
+          }
+        }
+        if (!found && compressed) {
+          const calls = await compressedCodexCalls(compressed, session.session_model, from);
+          const isReplay = await replayedCodexCheckpoints(session.session_id, calls);
+          for (const call of calls) allocate(call, isReplay(call));
+        }
+      }
+    }
+    for (const bucket of buckets.values())
+      add(Date.parse(session.started_at), bucket.row, bucket.remaining, true);
+  };
+
+  let sessionRows = [];
+  for (const row of rows) {
+    if (sessionRows.length && row.session_id !== sessionRows[0].session_id) {
+      await allocateSession(sessionRows);
+      sessionRows = [];
+    }
+    sessionRows.push(row);
+  }
+  if (sessionRows.length) await allocateSession(sessionRows);
+
+  if (archives.size) {
+    const owner = db.prepare(`SELECT s.provider, s.source, s.model,
+      EXISTS (SELECT 1 FROM token_usage tu WHERE tu.session_id = s.id) AS has_usage
+      FROM sessions s WHERE s.id = ?`);
+    // Read a small batch at a time so decompression can use the thread pool without
+    // opening the whole archive or blocking live dashboard reads.
+    const archiveEntries = [...archives];
+    for (let i = 0; i < archiveEntries.length; i += 4) {
+      await Promise.all(
+        archiveEntries.slice(i, i + 4).map(async ([id, files]) => {
+          if (coveredArchives.has(id)) return;
+          const session = owner.get(id);
+          if (
+            session &&
+            (session.has_usage || session.provider !== "codex" || session.source !== "local")
+          )
+            return;
+          const calls = await compressedCodexCalls(files, session?.model, from);
+          const isReplay = await replayedCodexCheckpoints(id, calls);
+          for (const call of calls) {
+            if (call.at < from || call.at >= to || isReplay(call)) continue;
+            const counts = Object.fromEntries(
+              USAGE_COLUMNS.map((key) => [key, call[USAGE_FIELDS[key][0]] || 0])
+            );
+            add(
+              call.at,
+              {
+                provider: "codex",
+                model: call.model,
+                speed: call.speed,
+                inference_geo: call.geo,
+                service_tier: call.tier,
+                context_size: call.context_size,
+              },
+              counts,
+              false
+            );
+          }
+        })
+      );
+    }
+  }
+  return [...days.values()];
+}
+
+function usageTokenTotal(row) {
+  return row.input_tokens + row.output_tokens + row.cache_read_tokens + row.cache_write_tokens;
 }
 
 module.exports = {
@@ -264,5 +609,7 @@ module.exports = {
   totalSubagentCount,
   eventTypeCounts,
   avgEventsPerSession,
-  scopedTokenUsageWithDate,
+  usageProjectionQuery,
+  projectTokenUsage,
+  usageTokenTotal,
 };

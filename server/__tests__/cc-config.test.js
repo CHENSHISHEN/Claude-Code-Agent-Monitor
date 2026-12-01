@@ -281,6 +281,30 @@ describe("/api/cc-config", () => {
     assert.ok(body.items.every((s) => s.scope === "user"));
   });
 
+  it("lists only recorded command names, refreshing when the local history changes", async () => {
+    const history = path.join(FAKE_HOME, "history.jsonl");
+    const url = "/api/cc-config/command-history?provider=claude";
+    fs.writeFileSync(
+      history,
+      [
+        JSON.stringify({ display: "/model example" }),
+        JSON.stringify({ display: "/model another" }),
+        JSON.stringify({ display: "/plugin:command argument" }),
+        JSON.stringify({ display: "show /model" }),
+        JSON.stringify({ display: "/tmp/example" }),
+        "{incomplete",
+      ].join("\n") + "\n"
+    );
+
+    assert.deepEqual((await fetchJson(url)).body.items, [
+      { name: "/model", count: 2 },
+      { name: "/plugin:command", count: 1 },
+    ]);
+    fs.appendFileSync(history, JSON.stringify({ display: "/model" }) + "\n");
+    assert.equal((await fetchJson(url)).body.items[0].count, 3);
+    assert.equal((await fetchJson("/api/cc-config/command-history?provider=unknown")).status, 400);
+  });
+
   it("agents parses tools/model frontmatter", async () => {
     const { body } = await fetchJson(
       `/api/cc-config/agents?cwd=${encodeURIComponent(FAKE_PROJECT)}`
@@ -443,6 +467,58 @@ describe("/api/cc-config", () => {
     assert.equal(status, 400);
     assert.equal(body.error.code, "READ_DENIED");
     fs.unlinkSync(linked);
+  });
+
+  it("previews only the entry file of a directly installed linked user skill", async () => {
+    const target = fs.mkdtempSync(path.join(TMP, "linked-skill-"));
+    const linked = path.join(FAKE_HOME, "skills", "linked-skill");
+    const entry = path.join(target, "SKILL.md");
+    const content = "---\nname: linked-skill\n---\nLinked skill body";
+    fs.writeFileSync(entry, content);
+    fs.writeFileSync(path.join(target, "notes.md"), "private notes");
+    fs.symlinkSync(target, linked, "dir");
+
+    const getFile = (file) =>
+      fetchJson(
+        `/api/cc-config/file?cwd=${encodeURIComponent(FAKE_PROJECT)}&path=${encodeURIComponent(file)}`
+      );
+
+    try {
+      const discovered = await fetchJson("/api/cc-config/skills?scope=user");
+      const skill = discovered.body.items.find((item) => item.name === "linked-skill");
+      assert.equal(skill.file, path.join(linked, "SKILL.md"));
+      const preview = await getFile(skill.file);
+      assert.equal(preview.status, 200);
+      assert.equal(preview.body.text, content);
+      assert.equal(skill.readOnly, true);
+
+      assert.equal((await getFile(path.join(linked, "notes.md"))).status, 400);
+      assert.equal((await getFile(entry)).status, 400);
+
+      const projectLink = path.join(FAKE_PROJECT_CLAUDE, "skills", "linked-skill");
+      fs.symlinkSync(target, projectLink, "dir");
+      try {
+        assert.equal((await getFile(path.join(projectLink, "SKILL.md"))).status, 400);
+      } finally {
+        fs.unlinkSync(projectLink);
+      }
+
+      for (const method of ["PUT", "DELETE"]) {
+        const mutation = await fetchJson("/api/cc-config/file", {
+          method,
+          body: { scope: "user", type: "skills", name: "linked-skill", content: "replacement" },
+        });
+        assert.equal(mutation.status, 400);
+        assert.equal(mutation.body.error.code, "EOUTOFROOT");
+        assert.equal(fs.readFileSync(entry, "utf8"), content);
+      }
+
+      fs.unlinkSync(entry);
+      fs.symlinkSync(path.join(target, "notes.md"), entry);
+      assert.equal((await getFile(skill.file)).status, 400);
+    } finally {
+      fs.unlinkSync(linked);
+    }
   });
 
   it("file endpoint blocks .. traversal", async () => {

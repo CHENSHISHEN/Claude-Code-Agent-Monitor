@@ -181,6 +181,9 @@
     }
   },
   "orchestration": {
+    "executionCoverage": "실행 요소의 숫자는 관련 기록이 있는 고유 세션 수입니다.",
+    "findSession": "세션을 검색하여 실행 흐름 보기",
+    "sessionFlowHint": "세션을 선택하여 턴, 도구 호출, 위임 분기를 확인하세요.",
     "title": "Agent 오케스트레이션 그래프",
     "subtitle": "모든 세션에 걸친 집계 생성 패턴 - 노드를 클릭해 필터링",
     "sessions": "세션",
@@ -194,6 +197,8 @@
     "otherTypes": "기타 유형 {{count}}개",
     "ariaLabel": "Agent 오케스트레이션 방향성 비순환 그래프",
     "layers": {
+      "rounds": "턴과 루프",
+      "execution": "실행 요소",
       "origin": "시작점",
       "mainAgent": "메인 Agent",
       "subagentTypes": "Subagent 유형",
@@ -329,6 +334,8 @@
     }
   },
   "modelDelegation": {
+    "selectionHint": "모델을 클릭하여 기록된 연결을 강조합니다.",
+    "unknownModel": "알 수 없는 모델",
     "title": "모델 위임 흐름",
     "subtitle": "모델이 Agent 계층을 통해 어떻게 라우팅되는지",
     "mainModels": "메인 모델",

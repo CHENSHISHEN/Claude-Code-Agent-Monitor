@@ -30,6 +30,8 @@
  *   exports before changing assumptions here.
  * - `../components/conversation/ConversationView` — repository-local contract consumed by this
  *   module; review its exports before changing assumptions here.
+ * - `../components/conversation/toolStyle` — repository-local contract consumed by this module;
+ *   review its exports before changing assumptions here.
  * - `../components/event-views/primitives` — repository-local contract consumed by this module;
  *   review its exports before changing assumptions here.
  * - `../components/EventDetail` — repository-local contract consumed by this module; review its
@@ -82,10 +84,26 @@
  *   repository's existing adapter patterns.
  *
  * ## Public surface
+ * - `buildHarnessGraph` (function) — exported contract; search downstream imports and tests before
+ *   changing its name, shape, or timing.
+ * - `buildHarnessSteps` (function) — exported contract; search downstream imports and tests before
+ *   changing its name, shape, or timing.
+ * - `compactHarnessGraph` (function) — exported contract; search downstream imports and tests
+ *   before changing its name, shape, or timing.
+ * - `overviewHarnessGraph` (function) — exported contract; search downstream imports and tests
+ *   before changing its name, shape, or timing.
  * - `SessionDetail` (function) — exported contract; search downstream imports and tests before
  *   changing its name, shape, or timing.
  *
  * ## Top-level implementation landmarks
+ * - `buildHarnessGraph` (function) — top-level declaration that helps orient code review and
+ *   focused test selection.
+ * - `buildHarnessSteps` (function) — top-level declaration that helps orient code review and
+ *   focused test selection.
+ * - `buildHarnessTurns` (function) — top-level declaration that helps orient code review and
+ *   focused test selection.
+ * - `compactHarnessGraph` (function) — top-level declaration that helps orient code review and
+ *   focused test selection.
  * - `DETAIL_TABS` (variable) — top-level declaration that helps orient code review and focused test
  *   selection.
  * - `DetailTab` (type) — top-level declaration that helps orient code review and focused test
@@ -98,8 +116,78 @@
  *   focused test selection.
  * - `EVENTS_REFRESH_DEBOUNCE_MS` (variable) — top-level declaration that helps orient code review
  *   and focused test selection.
+ * - `HARNESS_COLORS` (variable) — top-level declaration that helps orient code review and focused
+ *   test selection.
+ * - `HARNESS_EVENT_TYPES` (variable) — top-level declaration that helps orient code review and
+ *   focused test selection.
+ * - `HARNESS_EVENTS` (variable) — top-level declaration that helps orient code review and focused
+ *   test selection.
+ * - `HARNESS_HOOK_TYPES` (variable) — top-level declaration that helps orient code review and
+ *   focused test selection.
+ * - `HARNESS_PAGE` (variable) — top-level declaration that helps orient code review and focused
+ *   test selection.
+ * - `HARNESS_TURN_EVENT_TYPES` (variable) — top-level declaration that helps orient code review and
+ *   focused test selection.
+ * - `HarnessBatch` (type) — top-level declaration that helps orient code review and focused test
+ *   selection.
+ * - `harnessBatches` (function) — top-level declaration that helps orient code review and focused
+ *   test selection.
+ * - `HarnessBatchPane` (function) — top-level declaration that helps orient code review and focused
+ *   test selection.
+ * - `HarnessDag` (function) — top-level declaration that helps orient code review and focused test
+ *   selection.
+ * - `HarnessEvidence` (type) — top-level declaration that helps orient code review and focused test
+ *   selection.
+ * - `HarnessGraphEdge` (type) — top-level declaration that helps orient code review and focused
+ *   test selection.
+ * - `HarnessGraphNode` (type) — top-level declaration that helps orient code review and focused
+ *   test selection.
+ * - `HarnessHighlight` (type) — top-level declaration that helps orient code review and focused
+ *   test selection.
+ * - `harnessPolicy` (function) — top-level declaration that helps orient code review and focused
+ *   test selection.
+ * - `harnessRecord` (function) — top-level declaration that helps orient code review and focused
+ *   test selection.
+ * - `HarnessReply` (type) — top-level declaration that helps orient code review and focused test
+ *   selection.
+ * - `HarnessResponse` (function) — top-level declaration that helps orient code review and focused
+ *   test selection.
+ * - `HarnessStep` (type) — top-level declaration that helps orient code review and focused test
+ *   selection.
+ * - `HarnessStepKind` (type) — top-level declaration that helps orient code review and focused test
+ *   selection.
+ * - `HarnessSteps` (function) — top-level declaration that helps orient code review and focused
+ *   test selection.
+ * - `harnessToolEvidence` (function) — top-level declaration that helps orient code review and
+ *   focused test selection.
+ * - `HarnessTurn` (type) — top-level declaration that helps orient code review and focused test
+ *   selection.
+ * - `HarnessTurnGraph` (function) — top-level declaration that helps orient code review and focused
+ *   test selection.
+ * - `HarnessTurnLayout` (type) — top-level declaration that helps orient code review and focused
+ *   test selection.
+ * - `harnessViewLens` (function) — top-level declaration that helps orient code review and focused
+ *   test selection.
+ * - `layoutHarnessGraph` (function) — top-level declaration that helps orient code review and
+ *   focused test selection.
+ * - `layoutHarnessTurn` (function) — top-level declaration that helps orient code review and
+ *   focused test selection.
+ * - `overviewHarnessGraph` (function) — top-level declaration that helps orient code review and
+ *   focused test selection.
+ * - `PURPOSE_ICONS` (variable) — top-level declaration that helps orient code review and focused
+ *   test selection.
  * - `SessionDetail` (function) — top-level declaration that helps orient code review and focused
  *   test selection.
+ * - `SessionHarness` (function) — top-level declaration that helps orient code review and focused
+ *   test selection.
+ * - `summarizeHarnessResponse` (function) — top-level declaration that helps orient code review and
+ *   focused test selection.
+ * - `TOOL_STEPS` (variable) — top-level declaration that helps orient code review and focused test
+ *   selection.
+ * - `TURN_GAP` (variable) — top-level declaration that helps orient code review and focused test
+ *   selection.
+ * - `TURN_HEADER_HEIGHT` (variable) — top-level declaration that helps orient code review and
+ *   focused test selection.
  *
  * ## React and framework hooks
  * - `useCallback` — lifecycle/state dependency detected in this module; preserve dependency
@@ -108,6 +196,8 @@
  *   freshness and cleanup semantics.
  * - `useEffect` — lifecycle/state dependency detected in this module; preserve dependency freshness
  *   and cleanup semantics.
+ * - `useId` — lifecycle/state dependency detected in this module; preserve dependency freshness and
+ *   cleanup semantics.
  * - `useLayoutEffect` — lifecycle/state dependency detected in this module; preserve dependency
  *   freshness and cleanup semantics.
  * - `useMemo` — lifecycle/state dependency detected in this module; preserve dependency freshness
@@ -260,6 +350,7 @@ import {
   useMemo,
   useRef,
   useLayoutEffect,
+  useId,
   type ReactNode,
 } from "react";
 import { Link, useParams, useNavigate } from "react-router";
@@ -273,6 +364,7 @@ import {
   RefreshCw,
   DollarSign,
   ChevronDown,
+  ChevronUp,
   ChevronRight,
   GitBranch,
   MessageSquare,
@@ -283,6 +375,16 @@ import {
   ExternalLink,
   Workflow,
   Hourglass,
+  Terminal,
+  FileText,
+  Search,
+  Pencil,
+  Globe,
+  Monitor,
+  Sparkles,
+  Wrench,
+  BrainCircuit,
+  Crosshair,
 } from "lucide-react";
 import { api } from "../lib/api";
 import { useUrlTab } from "../hooks/usePageShortcuts";
@@ -295,6 +397,7 @@ import { AgentCard } from "../components/AgentCard";
 import { SessionOverview } from "../components/SessionOverview";
 import { TodoProgressPanel } from "../components/TodoProgressPanel";
 import { ConversationView } from "../components/conversation/ConversationView";
+import { mcpForTool, purposeForTool } from "../components/conversation/toolStyle";
 import { SessionStatusBadge, AgentStatusBadge, REASON_ICONS } from "../components/StatusBadge";
 import { OpenInEditor } from "../components/OpenInEditor";
 import { CopyButton } from "../components/event-views/primitives";
@@ -336,13 +439,14 @@ import type {
   DashboardEvent,
   CostResult,
   TranscriptInfo,
+  TranscriptMessage,
+  TranscriptResult,
   WorkflowRun,
 } from "../lib/types";
 import { WorkflowRunsPanel } from "../components/workflows/WorkflowRunsPanel";
 
-/** Tab keys in render order — also the order `1`…`3` and `[`/`]` address them. */
-const DETAIL_TABS = ["agents", "conversation", "timeline"] as const;
-/** Session Detail tab: agents, conversation, or timeline. */
+/** Tab keys in render order, shared by keyboard navigation. */
+const DETAIL_TABS = ["agents", "conversation", "timeline", "harness"] as const;
 type DetailTab = (typeof DETAIL_TABS)[number];
 
 /** Events loaded when the timeline first opens. */
@@ -357,11 +461,2670 @@ const EVENTS_MAX_REFRESH = 500;
 /** Delay that coalesces a burst of live events into one refresh. */
 const EVENTS_REFRESH_DEBOUNCE_MS = 500;
 
+const HARNESS_EVENTS = {
+  SessionStart: "start",
+  UserPromptSubmit: "prompt",
+  cursor_user_message: "prompt",
+  codex_user_message: "prompt",
+  PreToolUse: "toolCall",
+  codex_tool_call: "toolCall",
+  RemoteToolEvent: "toolCall",
+  PostToolUse: "toolResult",
+  PostToolUseFailure: "toolError",
+  codex_exec_command_end: "toolResult",
+  codex_mcp_tool_call_end: "toolResult",
+  codex_web_search_end: "toolResult",
+  SubagentStart: "agentStart",
+  SubagentStop: "agentStop",
+  Compaction: "compact",
+  codex_context_compacted: "compact",
+  PermissionRequest: "approval",
+  Notification: "notice",
+  APIError: "error",
+  codex_error: "error",
+  Stop: "turnEnd",
+  RemoteTurn: "turnEnd",
+  codex_task_complete: "turnEnd",
+  codex_turn_aborted: "interrupted",
+  Interrupted: "interrupted",
+  SessionEnd: "end",
+} as const;
+
+type HarnessStepKind = (typeof HARNESS_EVENTS)[keyof typeof HARNESS_EVENTS] | "model";
+type HarnessStep = {
+  key: string;
+  kind: HarnessStepKind;
+  timestamp: string | null;
+  detail?: string;
+  message?: string;
+  hasImage?: boolean;
+  promptId?: string;
+  tool?: string;
+  command?: string;
+  callId?: string;
+  modelId?: string;
+  delegatedAgentId?: string;
+  eventAgentId?: string;
+  skill?: string;
+  skillRead?: boolean;
+  mcp?: { server: string; method: string };
+  request?: Record<string, string>;
+  context?: Record<string, string>;
+  contextSource?: "turn_context";
+  evidence?: HarnessEvidence[];
+};
+type HarnessEvidence = {
+  id: number;
+  type: string;
+  timestamp: string;
+  hook: boolean;
+  callId?: string;
+  request: Record<string, string>;
+  context: Record<string, string>;
+};
+
+function harnessRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+// Only known policy values are rendered. Never dump hook payloads, env, auth or tool responses.
+function harnessPolicy(value: unknown) {
+  const record = harnessRecord(value);
+  const policy: Record<string, string> = {};
+  const allowed: Record<string, readonly string[]> = {
+    sandbox_mode: ["read-only", "workspace-write", "danger-full-access"],
+    sandbox_permissions: ["use_default", "require_escalated"],
+    permission_mode: ["default", "acceptEdits", "bypassPermissions", "plan", "dontAsk", "auto"],
+    approval_policy: ["untrusted", "on-failure", "on-request", "never"],
+    network_access: ["restricted", "enabled", "disabled"],
+  };
+  for (const [key, values] of Object.entries(allowed)) {
+    if (typeof record[key] === "string")
+      policy[key] = values.includes(record[key] as string) ? (record[key] as string) : "unknown";
+  }
+  for (const key of ["dangerouslyDisableSandbox", "network_access"])
+    if (typeof record[key] === "boolean") policy[key] = String(record[key]);
+  const sandbox = record.sandbox_policy;
+  const sandboxType = typeof sandbox === "string" ? sandbox : harnessRecord(sandbox).type;
+  if (typeof sandboxType === "string")
+    policy.sandbox_policy = [
+      "read-only",
+      "workspace-write",
+      "danger-full-access",
+      "external-sandbox",
+    ].includes(sandboxType)
+      ? sandboxType
+      : "unknown";
+  return policy;
+}
+
+function harnessToolEvidence(tool: string | undefined, input: unknown) {
+  const record = harnessRecord(input);
+  const name = record.skill ?? record.name;
+  return {
+    command:
+      tool && purposeForTool(tool) === "command" && typeof record.command === "string"
+        ? record.command
+        : undefined,
+    mcp: mcpForTool(tool),
+    skill:
+      tool && purposeForTool(tool) === "skill" && typeof name === "string"
+        ? name.slice(0, 120)
+        : undefined,
+    request: harnessPolicy(record),
+  };
+}
+const HARNESS_PAGE = 100;
+const HARNESS_EVENT_TYPES = Object.keys(HARNESS_EVENTS);
+const HARNESS_TURN_EVENT_TYPES = HARNESS_EVENT_TYPES.filter((name) =>
+  ["prompt", "turnEnd", "interrupted"].includes(HARNESS_EVENTS[name as keyof typeof HARNESS_EVENTS])
+);
+const TOOL_STEPS = new Set<HarnessStepKind>(["toolCall", "toolResult", "toolError"]);
+const HARNESS_HOOK_TYPES = new Set([
+  "SessionStart",
+  "SessionEnd",
+  "UserPromptSubmit",
+  "PreToolUse",
+  "PostToolUse",
+  "PostToolUseFailure",
+  "SubagentStart",
+  "SubagentStop",
+  "PermissionRequest",
+  "Notification",
+  "Stop",
+]);
+
+export function buildHarnessSteps(messages: TranscriptMessage[], events: DashboardEvent[]) {
+  const steps: HarnessStep[] = [];
+  const models = new Map<string, HarnessStep>();
+  const tools = new Map<string, string>();
+  const results = new Set<string>();
+  const includes = new Set<HarnessStepKind>();
+  const promptKeys = new Map<string, number>();
+  let firstRecorded = Infinity;
+  let lastRecorded = -Infinity;
+  let lastModel: HarnessStep | undefined;
+  messages.forEach((message, i) => {
+    const sender = message.sender || message.type;
+    const text = message.content
+      .flatMap((block) => (block.type === "text" && block.text?.trim() ? [block.text.trim()] : []))
+      .join("\n\n");
+    const at = Date.parse(message.timestamp || "");
+    if (Number.isFinite(at)) {
+      firstRecorded = Math.min(firstRecorded, at);
+      lastRecorded = Math.max(lastRecorded, at);
+    }
+    const add = (
+      kind: HarnessStepKind,
+      part: string,
+      detail?: string,
+      tool?: string,
+      callId?: string
+    ) => {
+      const step: HarnessStep = {
+        key: `message-${message.line ?? message.id ?? i}-${part}`,
+        kind,
+        timestamp: message.timestamp,
+        detail,
+        tool,
+        callId,
+        modelId: message.model_call_id,
+        promptId: message.harness_turn_id,
+        ...(message.harness_context && (kind === "model" || TOOL_STEPS.has(kind))
+          ? {
+              context: harnessPolicy(message.harness_context),
+              contextSource: "turn_context" as const,
+            }
+          : {}),
+      };
+      steps.push(step);
+      includes.add(kind);
+      return step;
+    };
+    if (
+      sender === "orchestrator" ||
+      (sender === "user" && !message.content.some((block) => block.type === "tool_result"))
+    ) {
+      const prompt = add("prompt", "prompt", text.slice(0, 180));
+      prompt.message = text || undefined;
+      prompt.hasImage = message.content.some((block) => block.type === "image");
+      if (message.line == null && !message.id && message.timestamp) {
+        const occurrence = promptKeys.get(message.timestamp) || 0;
+        promptKeys.set(message.timestamp, occurrence + 1);
+        prompt.key = `prompt-${message.timestamp}-${occurrence}`;
+      }
+      lastModel = undefined;
+    } else if (sender === "system") {
+      add("notice", "harness", text.slice(0, 180));
+    } else if (sender === "assistant" && message.model !== "<synthetic>") {
+      const previous = message.model_call_id ? models.get(message.model_call_id) : lastModel;
+      const response =
+        previous || add("model", "model", formatModelName(message.model) ?? undefined);
+      if (text && response.message !== text) {
+        response.message = response.message ? `${response.message}\n\n${text}` : text;
+      }
+      if (message.model_call_id) models.set(message.model_call_id, response);
+      lastModel = response;
+    }
+    message.content.forEach((block, index) => {
+      if (block.type === "tool_use") {
+        if (block.id && tools.has(block.id)) return;
+        if (block.id) tools.set(block.id, block.name || "");
+        const input = block.input as Record<string, unknown> | undefined;
+        const target = [
+          input?.command,
+          input?.file_path,
+          input?.path,
+          input?.skill,
+          input?.description,
+          input?.query,
+          input?.pattern,
+          input?.url,
+        ].find((value): value is string => typeof value === "string" && value.trim().length > 0);
+        const detail = [block.name, target?.slice(0, 180)].filter(Boolean).join(" · ");
+        add("toolCall", String(index), detail, block.name, block.id);
+        Object.assign(steps[steps.length - 1]!, harnessToolEvidence(block.name, input), {
+          skillRead: block.harness_evidence === "skill-read",
+        });
+        if (block.harness_mcp) steps[steps.length - 1]!.mcp = block.harness_mcp;
+      } else if (block.type === "tool_result") {
+        if (block.id && results.has(block.id)) return;
+        if (block.id) results.add(block.id);
+        const tool = tools.get(block.id || "");
+        add(
+          block.is_error ? "toolError" : "toolResult",
+          String(index),
+          [tool, block.output?.slice(0, 180)].filter(Boolean).join(" · "),
+          tool,
+          block.id
+        );
+        lastModel = undefined;
+      }
+    });
+  });
+  const transcriptPrompts = steps.filter((step) => step.kind === "prompt");
+  const normalize = (value: string) =>
+    value
+      .replace(/\[Image #\d+\]/gi, "")
+      .replace(/\s+/g, " ")
+      .trim()
+      .replace(/…$/, "");
+  for (const event of [...events].reverse()) {
+    let kind: HarnessStepKind = HARNESS_EVENTS[event.event_type as keyof typeof HARNESS_EVENTS];
+    if (!kind) continue;
+    const at = Date.parse(event.created_at);
+    const overlapsTranscript = at >= firstRecorded && at <= lastRecorded;
+    let payload: Record<string, unknown> = {};
+    try {
+      payload = harnessRecord(JSON.parse(event.data || "null"));
+    } catch {
+      /* Malformed or older event payloads are unknown, never execution evidence. */
+    }
+    let tool =
+      typeof payload.raw_tool_name === "string"
+        ? payload.raw_tool_name
+        : event.tool_name || undefined;
+    const rawId = payload.tool_use_id ?? payload.call_id;
+    const toolId = typeof rawId === "string" && rawId ? rawId : undefined;
+    const rawPromptId = payload.prompt_id ?? payload.turn_id;
+    const promptId = typeof rawPromptId === "string" && rawPromptId ? rawPromptId : undefined;
+    const hook =
+      HARNESS_HOOK_TYPES.has(event.event_type) ||
+      (typeof payload.hook_event_name === "string" &&
+        HARNESS_HOOK_TYPES.has(payload.hook_event_name)) ||
+      payload.source === "hook";
+    const evidence: HarnessEvidence = {
+      id: event.id,
+      type: event.event_type,
+      timestamp: event.created_at,
+      hook,
+      callId: toolId,
+      request: harnessPolicy(payload.tool_input),
+      context: harnessPolicy(payload),
+    };
+    const attach = (step: HarnessStep) => {
+      step.evidence ??= [];
+      if (!step.evidence.some((item) => item.id === event.id)) step.evidence.push(evidence);
+      const metadata = harnessToolEvidence(tool || step.tool, payload.tool_input);
+      step.tool =
+        step.mcp && !metadata.mcp
+          ? step.tool
+          : typeof payload.raw_tool_name === "string"
+            ? tool
+            : step.tool || tool;
+      step.command ||= metadata.command;
+      step.mcp = metadata.mcp || step.mcp;
+      step.skill = metadata.skill || step.skill;
+      step.request = { ...metadata.request, ...step.request };
+      step.context = { ...step.context, ...evidence.context };
+    };
+    let message: string | undefined;
+    if (kind === "prompt") {
+      message =
+        typeof payload.prompt === "string" && payload.prompt.trim()
+          ? payload.prompt.trim()
+          : event.event_type !== "UserPromptSubmit"
+            ? event.summary?.trim()
+            : undefined;
+      const promptText = normalize(message || "");
+      const matchingTranscript =
+        (promptId && transcriptPrompts.find((step) => step.promptId === promptId)) ||
+        transcriptPrompts.find((step) => {
+          if (promptId && step.promptId && promptId !== step.promptId) return false;
+          if (!(Math.abs(at - Date.parse(step.timestamp || "")) <= 2000)) return false;
+          const transcriptText = normalize(step.message || "");
+          return (
+            !promptText ||
+            !transcriptText ||
+            transcriptText.startsWith(promptText) ||
+            promptText.startsWith(transcriptText)
+          );
+        });
+      if (matchingTranscript) {
+        matchingTranscript.message ||= message;
+        matchingTranscript.detail ||= message?.slice(0, 180);
+        matchingTranscript.promptId ||= promptId;
+        attach(matchingTranscript);
+        continue;
+      }
+    } else if (kind === "turnEnd" && typeof payload.last_assistant_message === "string") {
+      message = payload.last_assistant_message.trim() || undefined;
+    }
+    if (TOOL_STEPS.has(kind)) {
+      if (toolId) {
+        if ((kind === "toolCall" ? tools : results).has(toolId)) {
+          const existing = steps.find(
+            (step) =>
+              step.callId === toolId &&
+              (kind === "toolCall"
+                ? step.kind === "toolCall"
+                : step.kind === "toolResult" || step.kind === "toolError")
+          );
+          if (existing) {
+            attach(existing);
+            if (kind === "toolError") existing.kind = "toolError";
+          }
+          if (kind === "toolCall" && tool && purposeForTool(tool) === "agent") {
+            const call = steps.find((step) => step.kind === "toolCall" && step.callId === toolId);
+            if (call && event.agent_id) call.delegatedAgentId = event.agent_id;
+          }
+          continue;
+        }
+        tool ??= tools.get(toolId);
+        if (kind === "toolCall") tools.set(toolId, tool || "");
+        if (kind !== "toolCall") results.add(toolId);
+      } else if (
+        overlapsTranscript &&
+        (includes.has(kind) || (kind === "toolResult" && includes.has("toolError")))
+      ) {
+        // Retain uncorrelated evidence without counting a second invocation/observation.
+        kind = "notice";
+      }
+    }
+    steps.push({
+      key: `event-${event.id}`,
+      kind,
+      timestamp: event.created_at,
+      detail: ((kind === "prompt" ? message : event.summary || tool) || "").slice(0, 180),
+      message,
+      promptId,
+      tool,
+      callId: toolId,
+      eventAgentId: event.agent_id || undefined,
+      delegatedAgentId:
+        tool && purposeForTool(tool) === "agent" ? event.agent_id || undefined : undefined,
+    });
+    attach(steps[steps.length - 1]!);
+  }
+  // Share call metadata with its observation; correlation is always by the recorded ID.
+  for (const step of steps) {
+    if (!step.callId || !TOOL_STEPS.has(step.kind)) continue;
+    const call = steps.find(
+      (candidate) => candidate.kind === "toolCall" && candidate.callId === step.callId
+    );
+    if (call && step !== call) {
+      step.tool ||= call.tool;
+      step.mcp ||= call.mcp;
+      step.skill ||= call.skill;
+      step.request = { ...call.request, ...step.request };
+    }
+  }
+  for (const step of steps.filter((item) => item.kind === "approval" && item.callId)) {
+    const call = steps.find((item) => item.kind === "toolCall" && item.callId === step.callId);
+    if (call) call.evidence = [...(call.evidence || []), ...(step.evidence || [])];
+  }
+  for (const step of steps) {
+    if (step.kind !== "prompt" || !step.message?.startsWith("# Files mentioned by the user:"))
+      continue;
+    const request = /(?:^|\n)## My request:[^\S\n]*\n?([\s\S]*)$/.exec(step.message);
+    if (request) {
+      step.hasImage = true;
+      step.message = request[1]?.trim() || undefined;
+      step.detail = step.message?.slice(0, 180);
+    }
+  }
+  // A missing timestamp keeps the node attached to its recorded transcript neighbor.
+  let previous = steps.find((step) => step.timestamp)?.timestamp;
+  return steps
+    .map((step) => {
+      if (step.timestamp) previous = step.timestamp;
+      return { step, order: Date.parse(previous || "") || 0 };
+    })
+    .sort((a, b) => a.order - b.order)
+    .map(({ step }) => step);
+}
+
+type HarnessTurn = { key: string; prompt?: HarnessStep; steps: HarnessStep[] };
+
+/** Keep late tool results and approval evidence in the turn that issued their call. */
+function buildHarnessTurns(steps: HarnessStep[], agents: Agent[]) {
+  let current: HarnessTurn = { key: "initial", steps: [] };
+  const turns = [current];
+  const calls = new Map<string, HarnessTurn>();
+  const models = new Map<string, HarnessTurn>();
+  const prompts = new Map<string, HarnessTurn>();
+  const assigned = new Map<HarnessStep, HarnessTurn>();
+  let closed = false;
+  let worked = false;
+  for (const step of steps) {
+    const explicitTurn = step.promptId ? prompts.get(step.promptId) : undefined;
+    const related =
+      explicitTurn ||
+      (step.callId && calls.get(step.callId)) ||
+      (step.modelId && models.get(step.modelId));
+    const work = step.kind === "model" || TOOL_STEPS.has(step.kind) || step.kind === "error";
+    if (
+      (step.kind === "prompt" && !explicitTurn) ||
+      (closed && !related && !step.promptId && (step.kind === "model" || step.kind === "toolCall"))
+    ) {
+      const prompt = step.kind === "prompt" ? step : undefined;
+      if (current.prompt || worked || closed) {
+        current = { key: step.key, prompt, steps: [] };
+        turns.push(current);
+      } else {
+        current.key = step.key;
+        current.prompt = prompt;
+      }
+      closed = false;
+      worked = false;
+    }
+    const turn = related || current;
+    assigned.set(step, turn);
+    if (step.kind === "toolCall" && step.callId) calls.set(step.callId, turn);
+    if (step.kind === "model" && step.modelId) models.set(step.modelId, turn);
+    if (step.kind === "prompt" && step.promptId) prompts.set(step.promptId, turn);
+    if (turn === current) worked ||= work;
+    if (turn === current && (step.kind === "turnEnd" || step.kind === "interrupted")) closed = true;
+  }
+  const owners = new Map<string, HarnessTurn>();
+  for (const step of steps) {
+    if (step.kind === "toolCall" && step.delegatedAgentId)
+      owners.set(step.delegatedAgentId, assigned.get(step)!);
+  }
+  for (const step of steps) {
+    if (step.kind === "agentStart" && step.eventAgentId && !owners.has(step.eventAgentId))
+      owners.set(step.eventAgentId, assigned.get(step)!);
+  }
+  for (const step of steps) {
+    const turn =
+      (step.callId && calls.get(step.callId)) ||
+      ((step.kind === "agentStart" || step.kind === "agentStop") &&
+        step.eventAgentId &&
+        owners.get(step.eventAgentId)) ||
+      assigned.get(step)!;
+    turn.steps.push(step);
+  }
+  const agentsById = new Map(agents.map((agent) => [agent.id, agent]));
+  const starts = turns.map((turn) =>
+    Date.parse(turn.prompt?.timestamp || turn.steps.find((step) => step.timestamp)?.timestamp || "")
+  );
+  const ownerOf = (agent: Agent): HarnessTurn | undefined => {
+    const chain = new Set([agent.id]);
+    let ancestor = agent;
+    while (true) {
+      const owner = owners.get(ancestor.id);
+      if (owner) return owner;
+      const parent = agentsById.get(ancestor.parent_agent_id || "");
+      if (parent?.type !== "subagent" || chain.has(parent.id)) break;
+      chain.add(parent.id);
+      ancestor = parent;
+    }
+    const at = Date.parse(ancestor.started_at || "");
+    for (let index = starts.length - 1; index >= 0; index--) {
+      if (starts[index]! <= at) return turns[index];
+    }
+    return turns.length === 1 && (!Number.isFinite(at) || !Number.isFinite(starts[0]))
+      ? turns[0]
+      : undefined;
+  };
+  const scopedAgents = new Map(turns.map((turn) => [turn, [] as Agent[]]));
+  for (const agent of agents) {
+    if (agent.type !== "subagent") continue;
+    const turn = ownerOf(agent);
+    if (turn) scopedAgents.get(turn)!.push(agent);
+  }
+  const sharedAgents = agents.filter((agent) => agent.type !== "subagent");
+  return turns.map((turn) => ({ ...turn, agents: [...sharedAgents, ...scopedAgents.get(turn)!] }));
+}
+
+type HarnessGraphNode = HarnessStep & {
+  column: number;
+  row: number;
+  branch: number;
+  iteration?: number;
+  members?: HarnessGraphNode[];
+  callCount?: number;
+  failureCount?: number;
+  status?: string;
+  agentId?: string;
+  modelResponses?: number;
+};
+type HarnessGraphEdge = {
+  from: string;
+  to: string;
+  kind: "flow" | "react" | "delegate";
+  branch: number;
+};
+
+/** Unroll recorded ReAct iterations into an acyclic dependency graph. */
+export function buildHarnessGraph(steps: HarnessStep[], agents: Agent[], ownerId?: string) {
+  const nodes: HarnessGraphNode[] = [];
+  const edges: HarnessGraphEdge[] = [];
+  const root =
+    ownerId && ownerId !== "main"
+      ? agents.find((agent) => agent.id === ownerId)
+      : agents.find((agent) => agent.type === "main");
+  const rootId = `agent:${root?.id || "main"}`;
+  nodes.push({
+    key: rootId,
+    kind: "agentStart",
+    timestamp: root?.started_at || null,
+    detail: root?.name,
+    agentId: root?.id,
+    status: root?.status,
+    column: 0,
+    row: 0,
+    branch: 0,
+  });
+  const lookup = new Map(nodes.map((node) => [node.key, node]));
+  const calls = new Map<string, string>();
+  const responses = new Map<string, string>();
+  const occupied = new Map<number, number>([[0, 1]]);
+  let frontier = [rootId];
+  let model = rootId;
+  let iteration = 0;
+  let observed = false;
+  const add = (
+    step: HarnessStep,
+    parents: string[],
+    kind: HarnessGraphEdge["kind"] = "flow",
+    branch = 0
+  ) => {
+    const column = Math.max(...parents.map((id) => lookup.get(id)?.column ?? 0)) + 1;
+    const row = occupied.get(column) || 0;
+    occupied.set(column, row + 1);
+    const node: HarnessGraphNode = { ...step, column, row, branch };
+    nodes.push(node);
+    lookup.set(node.key, node);
+    for (const from of parents) edges.push({ from, to: node.key, kind, branch });
+    return node;
+  };
+  for (const step of steps) {
+    if (step.kind === "agentStart" || step.kind === "agentStop") continue;
+    // Approval is an annotation of a recorded call, not a new model/tool iteration.
+    if (step.kind === "approval" || (step.kind === "notice" && step.evidence?.length)) continue;
+    if (step.kind === "model") {
+      if (step.modelId && responses.has(step.modelId)) {
+        model = responses.get(step.modelId)!;
+        continue;
+      }
+      const node = add(step, frontier, observed ? "react" : "flow");
+      if (observed) node.iteration = ++iteration;
+      if (step.modelId) responses.set(step.modelId, node.key);
+      model = node.key;
+      frontier = [model];
+      observed = false;
+    } else if (step.kind === "toolCall") {
+      const parent = step.modelId ? responses.get(step.modelId) || model : model;
+      const siblings = edges.filter(
+        (edge) => edge.from === parent && lookup.get(edge.to)?.kind === "toolCall"
+      );
+      const node = add(step, [parent], "flow", siblings.length + 1);
+      node.status = root?.status === "working" ? "working" : undefined;
+      if (step.callId) calls.set(step.callId, node.key);
+      if (frontier.length === 1 && frontier[0] === parent) frontier = [];
+      frontier.push(node.key);
+    } else if (step.kind === "toolResult" || step.kind === "toolError") {
+      const call = step.callId ? calls.get(step.callId) : undefined;
+      // An unmatched result remains attached to the agent, without inventing a tool dependency.
+      if (call) lookup.get(call)!.status = step.kind === "toolError" ? "error" : "completed";
+      const node = add(step, [call || rootId], "flow", call ? lookup.get(call)!.branch : 0);
+      frontier = frontier.filter((id) => id !== call);
+      frontier.push(node.key);
+      observed = true;
+    } else {
+      const node = add(step, frontier.length ? frontier : [rootId]);
+      frontier = [node.key];
+      if (step.kind === "prompt") {
+        model = node.key;
+        iteration = 0;
+        observed = false;
+      }
+    }
+  }
+  for (const step of steps.filter(
+    (item) => item.kind === "approval" || (item.kind === "notice" && item.evidence?.length)
+  )) {
+    const call = step.callId ? calls.get(step.callId) : undefined;
+    add(step, [call || rootId], "flow", call ? lookup.get(call)!.branch : 0);
+  }
+  if (!ownerId || ownerId === "main") {
+    // Parent-agent IDs are explicit delegation links even when its tool call is outside the loaded page.
+    const pending = agents.filter(
+      (agent) => agent.type === "subagent" && agent.subagent_type !== "compaction"
+    );
+    const agentNodes = new Map(root ? [[root.id, rootId]] : []);
+    for (let pass = 0; pass < pending.length + 1; pass++) {
+      let added = false;
+      for (const agent of pending) {
+        if (agentNodes.has(agent.id)) continue;
+        const parent =
+          nodes.find((node) => node.delegatedAgentId === agent.id)?.key ||
+          (agent.parent_agent_id ? agentNodes.get(agent.parent_agent_id) : undefined);
+        if (!parent) continue;
+        const node = add(
+          {
+            key: `agent:${agent.id}`,
+            kind: "agentStart",
+            timestamp: agent.started_at,
+            detail: agent.name,
+          },
+          [parent],
+          "delegate",
+          agentNodes.size
+        );
+        node.agentId = agent.id;
+        node.status = agent.status;
+        agentNodes.set(agent.id, node.key);
+        added = true;
+      }
+      if (!added) break;
+    }
+    for (const agent of pending) {
+      if (agentNodes.has(agent.id)) continue;
+      const row = occupied.get(0) || 1;
+      occupied.set(0, row + 1);
+      nodes.push({
+        key: `agent:${agent.id}`,
+        kind: "agentStart",
+        timestamp: agent.started_at,
+        detail: agent.name,
+        agentId: agent.id,
+        status: agent.status,
+        column: 0,
+        row,
+        branch: row,
+      });
+    }
+  }
+  for (const step of steps.filter(
+    (item) => item.kind === "agentStart" || item.kind === "agentStop"
+  )) {
+    const node = nodes.find((item) => item.agentId && item.agentId === step.eventAgentId);
+    if (node) node.evidence = [...(node.evidence || []), ...(step.evidence || [])];
+    else add(step, [rootId]);
+  }
+  return { nodes, edges };
+}
+
+const HARNESS_COLORS = [
+  "#a78bfa",
+  "#38bdf8",
+  "#34d399",
+  "#fbbf24",
+  "#fb7185",
+  "#22d3ee",
+  "#c084fc",
+];
+const PURPOSE_ICONS = {
+  command: Terminal,
+  read: FileText,
+  search: Search,
+  edit: Pencil,
+  web: Globe,
+  browser: Monitor,
+  plan: List,
+  agent: Bot,
+  parallel: GitBranch,
+  skill: Sparkles,
+  interaction: MessageSquare,
+  schedule: Clock,
+  mcp: Workflow,
+  other: Wrench,
+};
+
+/** Collapse calls with the same recorded parent and policy into counted action nodes. */
+export function compactHarnessGraph(graph: ReturnType<typeof buildHarnessGraph>) {
+  const byId = new Map(graph.nodes.map((node) => [node.key, node]));
+  const callGroups = new Map<string, HarnessGraphNode[]>();
+  for (const node of graph.nodes) {
+    if (node.kind !== "toolCall") continue;
+    const parents = graph.edges
+      .filter((edge) => edge.to === node.key)
+      .map((edge) => edge.from)
+      .sort();
+    const key = JSON.stringify([
+      parents,
+      purposeForTool(node.tool || ""),
+      node.mcp,
+      node.skill,
+      node.context || {},
+      node.request || {},
+    ]);
+    const group = callGroups.get(key) || [];
+    group.push(node);
+    callGroups.set(key, group);
+  }
+  const replacements = new Map<string, string>();
+  const summaries: HarnessGraphNode[] = [];
+  for (const calls of callGroups.values()) {
+    const first = calls[0]!;
+    const callIds = new Set(calls.map((node) => node.key));
+    const resultIds = new Set(
+      graph.edges
+        .filter(
+          (edge) =>
+            callIds.has(edge.from) &&
+            ["toolResult", "toolError"].includes(byId.get(edge.to)?.kind || "")
+        )
+        .map((edge) => edge.to)
+    );
+    const members = [...calls, ...graph.nodes.filter((node) => resultIds.has(node.key))];
+    const key = `group:${first.key}`;
+    for (const member of members) replacements.set(member.key, key);
+    const failures = calls.filter((node) => node.status === "error").length;
+    summaries.push({
+      ...first,
+      key,
+      kind: "toolCall",
+      callId: calls.length === 1 ? first.callId : undefined,
+      detail: calls.length === 1 ? first.detail : undefined,
+      members,
+      callCount: calls.length,
+      failureCount: failures,
+      status: failures
+        ? "error"
+        : calls.some((node) => node.status === "working")
+          ? "working"
+          : calls.every((node) => node.status === "completed")
+            ? "completed"
+            : undefined,
+      evidence: [
+        ...new Map(
+          members.flatMap((node) => node.evidence || []).map((item) => [item.id, item])
+        ).values(),
+      ],
+    });
+  }
+  const nodes = [
+    ...graph.nodes.filter((node) => !replacements.has(node.key)).map((node) => ({ ...node })),
+    ...summaries,
+  ].sort((a, b) => a.column - b.column || a.row - b.row);
+  const edges = [
+    ...new Map(
+      graph.edges
+        .map((edge) => ({
+          ...edge,
+          from: replacements.get(edge.from) || edge.from,
+          to: replacements.get(edge.to) || edge.to,
+        }))
+        .filter((edge) => edge.from !== edge.to)
+        .map((edge) => [JSON.stringify([edge.from, edge.to, edge.kind]), edge])
+    ).values(),
+  ];
+  layoutHarnessGraph(nodes, edges);
+  return { nodes, edges };
+}
+
+/** Overview keeps the recorded control flow while tool details live in the Tools tab. */
+export function overviewHarnessGraph(graph: ReturnType<typeof compactHarnessGraph>) {
+  const byId = new Map(graph.nodes.map((node) => [node.key, { ...node }]));
+  let edges = [...graph.edges];
+  for (const node of graph.nodes) {
+    if (!node.members) continue;
+    const incoming = edges.filter((edge) => edge.to === node.key);
+    const outgoing = edges.filter((edge) => edge.from === node.key);
+    edges = edges.filter((edge) => edge.from !== node.key && edge.to !== node.key);
+    for (const from of incoming)
+      for (const to of outgoing) {
+        if (from.from === to.to) continue;
+        edges.push({
+          from: from.from,
+          to: to.to,
+          kind:
+            to.kind === "delegate"
+              ? "delegate"
+              : from.kind === "react" || to.kind === "react"
+                ? "react"
+                : "flow",
+          branch: to.branch,
+        });
+      }
+    byId.delete(node.key);
+  }
+  edges = [
+    ...new Map(
+      edges.map((edge) => [JSON.stringify([edge.from, edge.to, edge.kind]), edge])
+    ).values(),
+  ];
+  const nodes = [...byId.values()].sort((a, b) => a.column - b.column || a.row - b.row);
+  layoutHarnessGraph(nodes, edges);
+  return { nodes, edges };
+}
+
+function layoutHarnessGraph(nodes: HarnessGraphNode[], edges: HarnessGraphEdge[]) {
+  const parents = new Map<string, string[]>();
+  for (const { from, to } of edges) {
+    const incoming = parents.get(to) || [];
+    incoming.push(from);
+    parents.set(to, incoming);
+  }
+  const levels = new Map<string, number>();
+  const rows = new Map<number, number>();
+  for (const node of nodes) {
+    const incoming = parents.get(node.key);
+    node.column = incoming ? Math.max(...incoming.map((from) => levels.get(from) ?? 0)) + 1 : 0;
+    node.row = rows.get(node.column) || 0;
+    levels.set(node.key, node.column);
+    rows.set(node.column, node.row + 1);
+  }
+}
+
+/** Contract the response span so all view tabs share the same canvas. */
+function summarizeHarnessResponse(graph: ReturnType<typeof overviewHarnessGraph>) {
+  const models = graph.nodes.filter((node) => node.kind === "model");
+  const first = models[0];
+  const last = models[models.length - 1];
+  if (!first || !last) return graph;
+  const toolNotices = new Set(
+    graph.nodes
+      .filter(
+        (node) =>
+          node.kind === "notice" &&
+          node.evidence?.some((item) =>
+            TOOL_STEPS.has(HARNESS_EVENTS[item.type as keyof typeof HARNESS_EVENTS])
+          )
+      )
+      .map((node) => node.key)
+  );
+  const merged = new Set(
+    graph.nodes
+      .filter(
+        (node) =>
+          node.kind !== "agentStart" &&
+          (node.kind === "model" ||
+            (node.column > first.column && node.column < last.column) ||
+            toolNotices.has(node.key))
+      )
+      .map((node) => node.key)
+  );
+  const nodes = graph.nodes
+    .filter((node) => node.key === first.key || !merged.has(node.key))
+    .map((node) =>
+      node.key === first.key ? { ...node, modelResponses: models.length } : { ...node }
+    );
+  const edges = [
+    ...new Map(
+      graph.edges
+        .filter((edge) => !toolNotices.has(edge.to))
+        .map((edge) => ({
+          ...edge,
+          from: merged.has(edge.from) ? first.key : edge.from,
+          to: merged.has(edge.to) ? first.key : edge.to,
+        }))
+        .filter((edge) => edge.from !== edge.to)
+        .map((edge) => [JSON.stringify([edge.from, edge.to, edge.kind]), edge])
+    ).values(),
+  ];
+  layoutHarnessGraph(nodes, edges);
+  return { nodes, edges };
+}
+
+function harnessBatches(graph: ReturnType<typeof buildHarnessGraph>) {
+  const calls = new Map(
+    graph.nodes.filter((node) => node.kind === "toolCall").map((node) => [node.key, node])
+  );
+  const groups = new Map<string, HarnessGraphNode[]>();
+  for (const { from, to } of graph.edges) {
+    const call = calls.get(to);
+    if (!call) continue;
+    const group = groups.get(from) || [];
+    group.push(call);
+    groups.set(from, group);
+  }
+  return [...groups].map(([parent, calls], index) => ({
+    parent,
+    number: index + 1,
+    calls,
+    tools: calls.filter((call) => purposeForTool(call.tool || "") !== "command"),
+    commands: calls.filter((call) => purposeForTool(call.tool || "") === "command"),
+  }));
+}
+
+type HarnessBatch = ReturnType<typeof harnessBatches>[number];
+type HarnessHighlight = "match" | "muted" | undefined;
+
+function HarnessBatchPane({
+  category,
+  batches,
+  selected,
+  onSelect,
+  matchedCalls,
+}: {
+  category: "tools" | "commands";
+  batches: HarnessBatch[];
+  selected?: string;
+  onSelect: (id: string) => void;
+  matchedCalls?: ReadonlySet<string>;
+}) {
+  const { t } = useTranslation("sessions");
+  const list = useRef<HTMLDivElement>(null);
+  const followEnd = useRef(false);
+  const items = batches.filter((batch) => batch[category].length);
+  const count = items.reduce((sum, batch) => sum + batch[category].length, 0);
+  const label = t(category === "tools" ? "detail.dag.nonCommandTools" : "detail.dag.commands");
+  const Icon = category === "tools" ? Wrench : Terminal;
+  useLayoutEffect(() => {
+    if (list.current && followEnd.current) list.current.scrollTop = list.current.scrollHeight;
+  }, [count]);
+
+  return (
+    <section aria-label={`${label} ${count}`} className="flex min-h-0 min-w-0 flex-col">
+      <h4 className="flex items-center gap-2 border-b border-border bg-surface-3 px-3 py-2 text-xs font-medium text-gray-200">
+        <Icon
+          size={14}
+          className={category === "commands" ? "text-emerald-300" : "text-violet-300"}
+        />
+        {label}
+        <span className="ml-auto font-mono text-gray-400">{count}</span>
+      </h4>
+      <div
+        ref={list}
+        tabIndex={count ? 0 : undefined}
+        aria-label={label}
+        data-batch-pane={category}
+        className="min-h-0 flex-1 overflow-y-auto divide-y divide-border [scrollbar-gutter:stable]"
+        onScroll={(event) => {
+          const el = event.currentTarget;
+          followEnd.current = el.scrollHeight - el.clientHeight - el.scrollTop < 8;
+        }}
+      >
+        {items.length === 0 && (
+          <p className="p-3 text-xs text-gray-400">{t("detail.dag.noBatchCalls")}</p>
+        )}
+        {items.map((batch) => {
+          const matched = batch[category].some((call) => matchedCalls?.has(call.key));
+          return (
+            <section key={batch.parent} data-batch-number={batch.number}>
+              <h5
+                className={`sticky top-0 z-10 flex flex-wrap items-center gap-x-2 gap-y-0.5 px-3 py-1.5 text-[11px] ${matched ? "bg-violet-950 text-violet-100" : "bg-surface-2"}`}
+              >
+                <span className="font-medium text-gray-200">
+                  {t("detail.dag.batchNumber", { number: batch.number })}
+                </span>
+                <span className="text-gray-400">
+                  {t("detail.dag.batchTotal", { count: batch.calls.length })}
+                </span>
+                <span className="ml-auto text-gray-400">
+                  {t("detail.dag.batchInColumn", { count: batch[category].length })}
+                </span>
+              </h5>
+              <ul className="divide-y divide-border">
+                {batch[category].map((call) => {
+                  const ActionIcon = PURPOSE_ICONS[purposeForTool(call.tool || "")];
+                  const match = matchedCalls?.has(call.key);
+                  const prefix = `${call.tool} · `;
+                  const description =
+                    call.command ||
+                    (call.detail?.startsWith(prefix)
+                      ? call.detail.slice(prefix.length)
+                      : call.detail === call.tool
+                        ? undefined
+                        : call.detail);
+                  return (
+                    <li key={call.key}>
+                      <button
+                        type="button"
+                        aria-pressed={selected === call.key}
+                        data-harness-call={call.key}
+                        data-harness-highlight={
+                          match ? "match" : matchedCalls ? "muted" : undefined
+                        }
+                        onClick={() => onSelect(call.key)}
+                        className={`flex w-full items-center gap-1.5 border-l-2 py-1.5 pl-2.5 pr-3 text-left text-xs ${match ? "border-violet-300 bg-violet-500/25 font-semibold text-white hover:bg-violet-500/35" : selected === call.key ? "border-transparent bg-surface-3 text-violet-200" : "border-transparent text-gray-300 hover:bg-surface-3"} ${matchedCalls && !match && selected !== call.key ? "opacity-[.35] focus-visible:opacity-100" : ""}`}
+                      >
+                        <ActionIcon size={13} className="shrink-0 text-gray-400" />
+                        <span className="max-w-[45%] shrink-0 truncate" title={call.tool}>
+                          {call.tool || t("detail.harnessSteps.toolCall")}
+                        </span>
+                        <span
+                          className="min-w-0 flex-1 truncate font-mono text-gray-400"
+                          title={description}
+                        >
+                          {description}
+                        </span>
+                        {call.status === "error" && (
+                          <span className="shrink-0 text-rose-300">{t("common:status.error")}</span>
+                        )}
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+function HarnessResponse({
+  node,
+  batches,
+  selected,
+  onSelect,
+  highlight,
+  matchedCalls,
+  style,
+}: {
+  node: HarnessGraphNode;
+  batches: HarnessBatch[];
+  selected?: string;
+  onSelect: (id: string) => void;
+  highlight: HarnessHighlight;
+  matchedCalls?: ReadonlySet<string>;
+  style: React.CSSProperties;
+}) {
+  const { t } = useTranslation("sessions");
+  const calls = batches.flatMap((batch) => batch.calls);
+  const failures = calls.filter((call) => call.status === "error").length;
+  return (
+    <section
+      aria-label={t("detail.harnessSteps.model")}
+      data-node-id={node.key}
+      data-node-kind="model"
+      data-action-count={calls.length}
+      data-harness-highlight={highlight}
+      style={style}
+      className={`absolute flex flex-col overflow-hidden rounded-xl border bg-surface-2 shadow-lg ${highlight === "match" ? "border-violet-200 ring-2 ring-violet-400" : "border-violet-400"} ${highlight === "muted" ? "opacity-30 focus-within:opacity-100" : ""}`}
+    >
+      <header
+        className={`flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-border px-3 py-2.5 ${highlight === "match" ? "bg-violet-500/25" : ""}`}
+      >
+        <h3 className="flex items-center gap-2 text-sm font-medium text-gray-100">
+          <BrainCircuit size={17} className="text-violet-300" />
+          {t("detail.harnessSteps.model")}
+        </h3>
+        <div className="flex flex-wrap items-center gap-2 text-xs text-gray-400">
+          {t("detail.dag.modelSteps", { count: node.modelResponses })}
+          <span>{t("detail.dag.batchTotal", { count: calls.length })}</span>
+          {failures > 0 && (
+            <span className="text-rose-300">
+              {t("detail.harnessGroupFailures", { count: failures })}
+            </span>
+          )}
+        </div>
+      </header>
+      <div className="grid min-h-0 flex-1 grid-cols-2 divide-x divide-border">
+        <HarnessBatchPane
+          category="tools"
+          batches={batches}
+          selected={selected}
+          onSelect={onSelect}
+          matchedCalls={matchedCalls}
+        />
+        <HarnessBatchPane
+          category="commands"
+          batches={batches}
+          selected={selected}
+          onSelect={onSelect}
+          matchedCalls={matchedCalls}
+        />
+      </div>
+    </section>
+  );
+}
+
+type HarnessReply = ReturnType<typeof buildHarnessTurns>[number];
+
+function layoutHarnessTurn(turn: HarnessReply, latest: boolean, ownerId?: string) {
+  const fullGraph = buildHarnessGraph(turn.steps, turn.agents, ownerId);
+  if (!latest) {
+    for (const node of fullGraph.nodes) {
+      if (node.status === "working" && (node === fullGraph.nodes[0] || node.kind === "toolCall"))
+        node.status = undefined;
+    }
+  }
+  const transcriptReplies = turn.steps.flatMap((step) =>
+    step.kind === "model" && step.message ? [step.message] : []
+  );
+  const finalReply = [...turn.steps]
+    .reverse()
+    .find((step) => step.kind === "turnEnd" && step.message)?.message;
+  const conversation = {
+    input: turn.prompt?.message,
+    hasImage: turn.prompt?.hasImage,
+    reply: [...new Set(finalReply ? [...transcriptReplies, finalReply] : transcriptReplies)].join(
+      "\n\n"
+    ),
+  };
+  const compact = compactHarnessGraph(fullGraph);
+  const graph = summarizeHarnessResponse(overviewHarnessGraph(compact));
+  const batches = harnessBatches(fullGraph);
+  const nodeWidth = 220;
+  const responseWidth = 520;
+  const nodeHeight = 108;
+  const responseHeight = batches.length ? 284 : 132;
+  const hasResponse = graph.nodes.some((node) => node.modelResponses);
+  const columnWidth = hasResponse ? responseWidth + 42 : nodeWidth + 50;
+  const heightOf = (node: HarnessGraphNode) => (node.modelResponses ? responseHeight : nodeHeight);
+  const laneCount = Math.max(...graph.nodes.map((node) => node.row), 0) + 1;
+  const levels = Math.max(...graph.nodes.map((node) => node.column), 0) + 1;
+  const levelCount = new Map<number, number>();
+  const levelHeights = new Map<number, number>();
+  for (const node of graph.nodes) {
+    levelCount.set(node.column, (levelCount.get(node.column) || 0) + 1);
+    levelHeights.set(node.column, Math.max(levelHeights.get(node.column) || 0, heightOf(node)));
+  }
+  let height = 20;
+  const levelOffsets = Array.from({ length: levels }, (_, index) => {
+    const offset = height;
+    height += (levelHeights.get(index) || nodeHeight) + (index < levels - 1 ? 44 : 20);
+    return offset;
+  });
+  const width = laneCount * columnWidth + 40;
+  const position = (node: HarnessGraphNode) => ({
+    x: ((laneCount - levelCount.get(node.column)!) / 2 + node.row + 0.5) * columnWidth + 20,
+    y: levelOffsets[node.column]!,
+  });
+  const nodeMap = new Map(graph.nodes.map((node) => [node.key, node]));
+  return {
+    ...turn,
+    conversation,
+    fullGraph,
+    compact,
+    graph,
+    batches,
+    nodeMap,
+    width,
+    height,
+    position,
+    heightOf,
+    nodeWidth,
+    nodeHeight,
+    responseWidth,
+    responseHeight,
+  };
+}
+
+type HarnessTurnLayout = ReturnType<typeof layoutHarnessTurn>;
+
+function HarnessTurnGraph({
+  layout,
+  markerId,
+  selected,
+  highlightFor,
+  matchedCalls,
+  onSelect,
+}: {
+  layout: HarnessTurnLayout;
+  markerId: string;
+  selected?: string;
+  highlightFor: (node: HarnessGraphNode) => HarnessHighlight;
+  matchedCalls?: ReadonlySet<string>;
+  onSelect: (id: string) => void;
+}) {
+  const { t } = useTranslation("sessions");
+  const {
+    graph,
+    batches,
+    agents,
+    nodeMap,
+    width,
+    height,
+    position,
+    heightOf,
+    nodeWidth,
+    nodeHeight,
+    responseWidth,
+    responseHeight,
+  } = layout;
+  return (
+    <div style={{ width, height }} className="relative mx-auto">
+      <svg
+        width={width}
+        height={height}
+        className="absolute inset-0 pointer-events-none"
+        aria-label={t("detail.dag.dependencies")}
+      >
+        {graph.edges.map((edge) => {
+          const fromNode = nodeMap.get(edge.from)!;
+          const toNode = nodeMap.get(edge.to)!;
+          const from = position(fromNode);
+          const to = position(toNode);
+          const x = from.x;
+          const y = from.y + heightOf(fromNode);
+          const color = HARNESS_COLORS[edge.branch % HARNESS_COLORS.length];
+          const fromHighlight = highlightFor(fromNode);
+          const toHighlight = highlightFor(toNode);
+          const matched = fromHighlight === "match" || toHighlight === "match";
+          return (
+            <g
+              key={`${edge.from}-${edge.to}-${edge.kind}`}
+              data-edge-from={edge.from}
+              data-edge-to={edge.to}
+              data-edge-kind={edge.kind}
+              opacity={fromHighlight === "muted" && toHighlight === "muted" ? 0.14 : 1}
+            >
+              <path
+                d={`M${x},${y} C${x},${y + 25} ${to.x},${to.y - 25} ${to.x},${to.y - 4}`}
+                fill="none"
+                stroke={color}
+                strokeWidth={matched ? 2.4 : 1.6}
+                strokeDasharray={edge.kind === "react" ? "5 4" : undefined}
+                markerEnd={`url(#${markerId}-${edge.branch % HARNESS_COLORS.length})`}
+              />
+              {edge.kind === "react" && (
+                <text x={x + 8} y={y + 24} fill={color} fontSize="10">
+                  ReAct ↻
+                </text>
+              )}
+            </g>
+          );
+        })}
+      </svg>
+      {graph.nodes.map((node) => {
+        const point = position(node);
+        const highlight = highlightFor(node);
+        const isRoot = node.key === layout.fullGraph.nodes[0]?.key;
+        const { input, reply, hasImage } = layout.conversation;
+        if (node.modelResponses) {
+          return (
+            <HarnessResponse
+              key={node.key}
+              node={node}
+              batches={batches}
+              selected={selected}
+              onSelect={onSelect}
+              highlight={highlight}
+              matchedCalls={matchedCalls}
+              style={{
+                left: point.x - responseWidth / 2,
+                top: point.y,
+                width: responseWidth,
+                height: responseHeight,
+              }}
+            />
+          );
+        }
+        const color = HARNESS_COLORS[node.branch % HARNESS_COLORS.length];
+        const Icon = node.agentId
+          ? Bot
+          : node.tool
+            ? PURPOSE_ICONS[purposeForTool(node.tool)]
+            : node.kind === "model"
+              ? BrainCircuit
+              : node.kind === "prompt"
+                ? MessageSquare
+                : GitBranch;
+        const failed =
+          node.kind === "toolError" ||
+          node.kind === "error" ||
+          node.status === "error" ||
+          !!node.evidence?.some((item) => item.type === "PostToolUseFailure");
+        return (
+          <button
+            type="button"
+            key={node.key}
+            data-node-id={node.key}
+            data-node-kind={node.kind}
+            data-turn-conversation={isRoot || undefined}
+            data-tool-group={node.callCount}
+            data-tool-failures={node.failureCount}
+            data-harness-highlight={highlight}
+            aria-pressed={selected === node.key}
+            onClick={() => onSelect(node.key)}
+            className={`absolute rounded-xl border p-3 text-left shadow-lg ${highlight === "match" ? "bg-violet-950 ring-2 ring-violet-400" : "bg-surface-2"} ${highlight === "muted" && selected !== node.key ? "opacity-30 focus-visible:opacity-100" : ""} ${node.status === "working" && !highlight ? "animate-pulse" : ""} ${selected === node.key ? "ring-2 ring-violet-400" : ""}`}
+            style={{
+              left: point.x - nodeWidth / 2,
+              top: point.y,
+              width: nodeWidth,
+              height: nodeHeight,
+              borderColor: failed ? "#fb7185" : highlight === "match" ? "#ddd6fe" : color,
+            }}
+          >
+            <span className="flex items-center gap-2 text-xs font-medium text-gray-100">
+              <Icon size={16} style={{ color }} />
+              <span>
+                {node.agentId
+                  ? agents.find((agent) => agent.id === node.agentId)?.type === "main"
+                    ? t("detail.harnessMain")
+                    : t("detail.dag.subagent")
+                  : node.members && (node.callCount || 0) > 1
+                    ? t(`detail.harnessToolPurposes.${purposeForTool(node.tool || "")}`)
+                    : isRoot
+                      ? t("detail.harnessMain")
+                      : t(`detail.harnessSteps.${node.kind}`)}
+              </span>
+              {node.iteration && (
+                <span className="ml-auto text-violet-300">↻ {node.iteration}</span>
+              )}
+            </span>
+            {isRoot ? (
+              <span className="mt-2 block space-y-1 text-[11px] text-gray-300">
+                <span className="block truncate" data-turn-input>
+                  <span className="mr-1 text-violet-300">{t("detail.dag.turnInput")}</span>
+                  {input ||
+                    t(hasImage ? "detail.dag.turnAttachment" : "detail.dag.turnInputMissing")}
+                </span>
+                <span className="block truncate" data-turn-reply>
+                  <span className="mr-1 text-violet-300">{t("detail.dag.turnReply")}</span>
+                  {reply || t("detail.dag.turnReplyMissing")}
+                </span>
+              </span>
+            ) : (
+              <>
+                <span className="mt-2 block truncate text-xs text-gray-400">
+                  {node.members && (node.callCount || 0) > 1
+                    ? t("detail.dag.groupCalls", { count: node.callCount })
+                    : node.skill
+                      ? `${t("detail.harnessToolPurposes.skill")} · ${node.skill}`
+                      : node.mcp
+                        ? `MCP · ${node.mcp.server} / ${node.mcp.method}`
+                        : node.tool || node.detail || t("detail.harnessMain")}
+                </span>
+                <span className="mt-1 block truncate text-[10px] text-violet-300">
+                  {node.evidence
+                    ?.map((item) => item.type)
+                    .filter((type, i, types) => types.indexOf(type) === i)
+                    .join(" · ") ||
+                    node.contextSource ||
+                    (node.mcp
+                      ? "MCP"
+                      : node.tool && purposeForTool(node.tool) === "skill"
+                        ? t(node.skillRead ? "detail.dag.skillRead" : "detail.dag.skillRequested")
+                        : "")}
+                </span>
+              </>
+            )}
+            <span
+              className={`mt-1 block text-[10px] ${failed ? "text-rose-300" : "text-gray-500"}`}
+            >
+              {(node.status
+                ? t(`common:status.${node.status}`, { defaultValue: node.status })
+                : undefined) ||
+                (node.tool
+                  ? t(`detail.harnessToolPurposes.${purposeForTool(node.tool)}`)
+                  : node.timestamp
+                    ? formatDateTime(node.timestamp)
+                    : "")}
+            </span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+const TURN_HEADER_HEIGHT = 38;
+const TURN_GAP = 34;
+
+function harnessViewLens(layout: HarnessTurnLayout, filter: string, purpose: string) {
+  const { compact, nodeMap, batches } = layout;
+  const calls = batches.flatMap((batch) => batch.calls);
+  const matches = (node: HarnessGraphNode) => {
+    if (filter === "react") return node.kind === "model" || !!node.iteration;
+    if (filter === "tools") return node.kind === "toolCall";
+    if (filter === "agents")
+      return (
+        (!!node.agentId && node.key !== layout.fullGraph.nodes[0]?.key) ||
+        (node.kind === "toolCall" && purposeForTool(node.tool || "") === "agent")
+      );
+    if (filter === "hooks") return !!node.evidence?.some((item) => item.hook);
+    if (filter === "skills")
+      return node.kind === "toolCall" && !!node.tool && purposeForTool(node.tool) === "skill";
+    if (filter === "mcp") return !!node.mcp || (!!node.tool && purposeForTool(node.tool) === "mcp");
+    if (filter === "sandbox")
+      return TOOL_STEPS.has(node.kind) || !!Object.keys(node.context || {}).length;
+    if (filter === "approvals") return node.kind === "approval";
+    if (filter === "harness")
+      return !!node.evidence?.length || !!node.contextSource || node.kind === "notice";
+    if (filter === "errors")
+      return (
+        node.kind === "toolError" ||
+        node.kind === "error" ||
+        node.status === "error" ||
+        !!node.evidence?.some((item) => item.type === "PostToolUseFailure")
+      );
+    return true;
+  };
+  const candidates = filter === "all" ? [] : compact.nodes.filter(matches);
+  const categories = [
+    ...new Set(candidates.flatMap((node) => (node.tool ? [purposeForTool(node.tool)] : []))),
+  ];
+  const inspected = candidates.filter(
+    (node) => purpose === "all" || (!!node.tool && purposeForTool(node.tool) === purpose)
+  );
+  const inspectedIds = new Set(inspected.map((node) => node.key));
+  const matchedFacts = inspected.flatMap((node) => node.members?.filter(matches) || [node]);
+  const matchedCallIds = new Set(
+    matchedFacts.flatMap((node) => (node.callId ? [node.callId] : []))
+  );
+  const matchedFactKeys = new Set(matchedFacts.map((node) => node.key));
+  const matchedCalls = new Set(
+    calls
+      .filter(
+        (call) =>
+          matchedFactKeys.has(call.key) || (!!call.callId && matchedCallIds.has(call.callId))
+      )
+      .map((call) => call.key)
+  );
+  const responseHighlighted =
+    matchedCalls.size > 0 ||
+    inspected.some((node) => !nodeMap.has(node.key) || node.kind === "model");
+  const highlightFor = (node: HarnessGraphNode): HarnessHighlight =>
+    filter === "all"
+      ? undefined
+      : inspectedIds.has(node.key) || (node.modelResponses && responseHighlighted)
+        ? "match"
+        : "muted";
+  return { categories, inspected, highlightFor, matchedCalls };
+}
+
+function HarnessDag({
+  turns,
+  ownerId,
+  onSelectAgent,
+}: {
+  turns: HarnessReply[];
+  ownerId?: string;
+  onSelectAgent: (id: string) => void;
+}) {
+  const { t } = useTranslation("sessions");
+  const [filter, setFilter] = useState("all");
+  const [purpose, setPurpose] = useState("all");
+  const [selection, setSelected] = useState<{ turn: string; id: string }>();
+  const [zoom, setZoom] = useState(1);
+  const markerId = useId();
+  const canvas = useRef<HTMLDivElement>(null);
+  const detailsPanel = useRef<HTMLElement>(null);
+  const evidenceDetails = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ x: number; y: number; left: number; top: number } | undefined>(undefined);
+  const multiple = turns.length > 1;
+  const headerHeight = multiple ? TURN_HEADER_HEIGHT : 0;
+  const { layouts, width, height } = useMemo(() => {
+    let start = 0;
+    const layouts = turns.map((turn, index) => {
+      const layout = layoutHarnessTurn(turn, index === turns.length - 1, ownerId);
+      const size = headerHeight + layout.height + (index < turns.length - 1 ? TURN_GAP : 0);
+      const positioned = { ...layout, start, size };
+      start += size;
+      return positioned;
+    });
+    return { layouts, width: Math.max(...layouts.map((layout) => layout.width)), height: start };
+  }, [turns, ownerId, headerHeight]);
+  const latest = layouts[layouts.length - 1]!;
+  const [activeTurn, setActiveTurn] = useState(latest.key);
+  const current = layouts.find((layout) => layout.key === activeTurn) || latest;
+  const activeIndex = layouts.indexOf(current);
+  const anchor = useRef<
+    { key: string; offset: number; latest: string; zoom: number; width: number } | undefined
+  >(undefined);
+
+  useLayoutEffect(() => {
+    const el = canvas.current;
+    if (!el) return;
+    const previous = anchor.current;
+    const followLatest =
+      !previous || (previous.key === previous.latest && previous.latest !== latest.key);
+    const target = followLatest
+      ? latest
+      : layouts.find((layout) => layout.key === previous.key) || layouts[0]!;
+    const offset =
+      !followLatest && target.key === previous?.key
+        ? Math.min(previous.offset, target.size - 1)
+        : 0;
+    const center = Math.max(0, (width * zoom - el.clientWidth) / 2);
+    if (!previous || previous.zoom !== zoom || previous.width !== width || followLatest) {
+      const oldCenter = previous
+        ? Math.max(0, (previous.width * previous.zoom - el.clientWidth) / 2)
+        : 0;
+      el.scrollLeft = followLatest
+        ? center
+        : center + ((el.scrollLeft - oldCenter) * zoom) / (previous?.zoom || 1);
+    }
+    const top = (target.start + offset) * zoom;
+    if (Math.abs(el.scrollTop - top) > 1) el.scrollTop = top;
+    if (previous && previous.key !== target.key) setSelected(undefined);
+    anchor.current = { key: target.key, offset, latest: latest.key, zoom, width };
+    setActiveTurn(target.key);
+  }, [layouts, latest, width, zoom]);
+
+  function recordPosition(el: HTMLDivElement) {
+    const top = el.scrollTop / zoom;
+    let index = layouts.length - 1;
+    while (index > 0 && layouts[index]!.start > top + 1) index--;
+    const target = layouts[index]!;
+    if (anchor.current?.key !== target.key) setSelected(undefined);
+    anchor.current = {
+      key: target.key,
+      offset: Math.max(0, top - target.start),
+      latest: latest.key,
+      zoom,
+      width,
+    };
+    setActiveTurn(target.key);
+  }
+
+  function jumpTo(index: number) {
+    const target = layouts[Math.max(0, Math.min(layouts.length - 1, index))]!;
+    const el = canvas.current;
+    if (!el) return;
+    if (anchor.current?.key !== target.key) setSelected(undefined);
+    el.scrollTop = target.start * zoom;
+    el.scrollLeft = Math.max(0, (width * zoom - el.clientWidth) / 2);
+    anchor.current = { key: target.key, offset: 0, latest: latest.key, zoom, width };
+    setActiveTurn(target.key);
+  }
+
+  const { batches } = current;
+  const batchByParent = new Map(batches.map((batch) => [batch.parent, batch]));
+  const [toolCategory, setToolCategory] = useState<string>();
+  const calls = batches.flatMap((batch) => batch.calls);
+  const commandCount = batches.reduce((total, batch) => total + batch.commands.length, 0);
+  const failures = calls.filter((node) => node.status === "error").length;
+  const toolsByPurpose = [...new Set(calls.map((node) => purposeForTool(node.tool || "")))];
+  const evidence = selection && layouts.find((layout) => layout.key === selection.turn);
+  const active =
+    evidence &&
+    (evidence.compact.nodes.find((node) => node.key === selection?.id) ||
+      evidence.fullGraph.nodes.find((node) => node.key === selection?.id));
+  const selected = selection?.turn === current.key ? selection.id : undefined;
+  const turnConversation =
+    active && active.key === evidence?.fullGraph.nodes[0]?.key ? evidence.conversation : undefined;
+  const lenses = useMemo(
+    () => layouts.map((layout) => harnessViewLens(layout, filter, purpose)),
+    [layouts, filter, purpose]
+  );
+  const { categories, inspected } = lenses[activeIndex]!;
+  const matching = lenses.flatMap((lens, index) => {
+    const calls = layouts[index]!.batches.flatMap((batch) => batch.calls);
+    const concreteCalls = calls.filter((call) => lens.matchedCalls.has(call.key));
+    const nodes =
+      filter === "tools"
+        ? calls
+        : (filter === "skills" || filter === "mcp") && concreteCalls.length
+          ? concreteCalls
+          : lens.inspected;
+    return nodes.map((node) => ({ index, key: node.key }));
+  });
+  const matchCount = matching.filter((match) => match.index === activeIndex).length;
+  const otherMatchingTurns = new Set(
+    matching.filter((item) => item.index !== activeIndex).map((item) => item.index)
+  );
+  const located = useRef<{ filter: string; purpose: string; key: string }>(undefined);
+  const [railPreview, setRailPreview] = useState<{ index: number; top: number; left: number }>();
+  const locateMatch = (direction: -1 | 0 | 1 = 0) => {
+    if (!matching.length) return;
+    const previous = located.current;
+    const last =
+      previous?.filter === filter && previous.purpose === purpose
+        ? matching.findIndex((item) => item.index === activeIndex && item.key === previous.key)
+        : -1;
+    const next =
+      last >= 0 && direction !== 0
+        ? matching[(last + direction + matching.length) % matching.length]
+        : direction < 0
+          ? ([...matching].reverse().find((item) => item.index < activeIndex) ??
+            matching[matching.length - 1])
+          : (matching.find((item) => item.index >= activeIndex + (direction > 0 ? 1 : 0)) ??
+            matching[0]);
+    if (!next) return;
+    located.current = { filter, purpose, key: next.key };
+    if (next.index !== activeIndex) jumpTo(next.index);
+    setSelected({ id: next.key, turn: layouts[next.index]!.key });
+    requestAnimationFrame(() => {
+      const viewport = canvas.current;
+      const section = viewport?.querySelector<HTMLElement>(
+        '[data-harness-turn="' + (next.index + 1) + '"]'
+      );
+      const call = Array.from(
+        section?.querySelectorAll<HTMLElement>("[data-harness-call]") ?? []
+      ).find((element) => element.dataset.harnessCall === next.key);
+      const direct = Array.from(
+        section?.querySelectorAll<HTMLElement>("[data-node-id]") ?? []
+      ).find((element) => element.dataset.nodeId === next.key);
+      const node =
+        call?.closest<HTMLElement>("[data-node-id]") ??
+        direct ??
+        section?.querySelector<HTMLElement>('[data-node-id][data-harness-highlight="match"]');
+      if (!viewport || !node) {
+        detailsPanel.current?.scrollIntoView?.({ block: "nearest" });
+        return;
+      }
+      const area = viewport.getBoundingClientRect();
+      const target = node.getBoundingClientRect();
+      if (target.top < area.top + 12 || target.bottom > area.bottom - 12) {
+        const top = viewport.scrollTop + target.top - area.top - 16;
+        viewport.scrollTop = Math.max(layouts[next.index]!.start * zoom, top);
+      }
+      if (target.left < area.left || target.right > area.right) {
+        viewport.scrollLeft += (target.left + target.right - area.left - area.right) / 2;
+      }
+      const pane = call?.closest<HTMLElement>("[data-batch-pane]");
+      if (call && pane) {
+        pane.scrollTop +=
+          call.getBoundingClientRect().top - pane.getBoundingClientRect().top - 26 * zoom;
+      }
+    });
+  };
+  const selectEvidence = (id: string, turn = current.key) => {
+    setSelected({ id, turn });
+    requestAnimationFrame(() => evidenceDetails.current?.scrollIntoView?.({ block: "nearest" }));
+  };
+  const turnLabel = (index: number) =>
+    t("detail.dag.turnNumber", { number: index + 1, total: layouts.length });
+  const turnPreview =
+    current.prompt?.detail || (!current.prompt ? t("detail.dag.turnWithoutPrompt") : undefined);
+  const pointerTurn = (event: React.PointerEvent<HTMLDivElement>) => {
+    const rect = event.currentTarget.getBoundingClientRect();
+    const index = Math.min(
+      layouts.length - 1,
+      Math.max(
+        0,
+        Math.floor(((event.clientY - rect.top) * layouts.length) / Math.max(1, rect.height))
+      )
+    );
+    setRailPreview({
+      index,
+      left: Math.min(rect.right + 12, Math.max(8, window.innerWidth - 344)),
+      top: Math.max(8, Math.min(event.clientY - 20, window.innerHeight - 200)),
+    });
+    return index;
+  };
+  const previewConversation = railPreview && layouts[railPreview.index]?.conversation;
+  return (
+    <div className="space-y-3">
+      <div className="flex flex-wrap justify-between gap-3">
+        <div
+          role="tablist"
+          aria-label={t("detail.dag.filters")}
+          className="flex flex-wrap gap-1 rounded-lg bg-surface-2 p-1"
+        >
+          {[
+            "all",
+            "react",
+            "tools",
+            "agents",
+            "hooks",
+            "skills",
+            "mcp",
+            "sandbox",
+            "approvals",
+            "harness",
+            "errors",
+          ].map((tab) => (
+            <button
+              key={tab}
+              type="button"
+              role="tab"
+              aria-selected={filter === tab}
+              onClick={() => {
+                setFilter(tab);
+                setPurpose("all");
+                setSelected(undefined);
+              }}
+              className={`rounded-md border px-3 py-1.5 text-xs font-medium ${filter === tab ? "border-violet-400/70 bg-violet-500/25 text-violet-50" : "border-transparent text-gray-400 hover:bg-surface-3 hover:text-gray-100"}`}
+            >
+              {t(`detail.dag.${tab}`)}
+              {tab === "tools" && (
+                <span aria-hidden="true" className="ml-1.5 font-mono text-gray-500">
+                  {calls.length}
+                </span>
+              )}
+              {tab === "errors" && failures > 0 && (
+                <span aria-hidden="true" className="ml-1.5 font-mono text-rose-300">
+                  {failures}
+                </span>
+              )}
+            </button>
+          ))}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <button
+            type="button"
+            className="btn-ghost text-xs"
+            onClick={() =>
+              setZoom(
+                Math.min(
+                  1,
+                  (canvas.current?.clientWidth || 1000) / current.width,
+                  520 / (headerHeight + current.height)
+                )
+              )
+            }
+          >
+            {t(multiple ? "detail.dag.fitTurn" : "detail.dag.fit")}
+          </button>
+          <button
+            type="button"
+            className="btn-ghost"
+            aria-label={t("detail.dag.zoomOut")}
+            onClick={() => setZoom((value) => Math.max(0.1, value - 0.15))}
+          >
+            −
+          </button>
+          <button type="button" className="btn-ghost text-xs" onClick={() => setZoom(1)}>
+            {Math.round(zoom * 100)}%
+          </button>
+          <button
+            type="button"
+            className="btn-ghost"
+            aria-label={t("detail.dag.zoomIn")}
+            onClick={() => setZoom((value) => Math.min(1.6, value + 0.15))}
+          >
+            +
+          </button>
+        </div>
+      </div>
+      <div className="flex min-h-7 items-center justify-between gap-3 text-xs">
+        <div className="flex min-w-0 items-center gap-2">
+          {multiple ? (
+            <>
+              <span
+                className="h-2 w-2 shrink-0 rounded-full"
+                style={{ backgroundColor: HARNESS_COLORS[activeIndex % HARNESS_COLORS.length] }}
+              />
+              <span className="shrink-0 font-medium text-gray-200">{turnLabel(activeIndex)}</span>
+              {turnPreview && (
+                <span className="min-w-0 truncate text-gray-400" title={turnPreview}>
+                  {turnPreview}
+                </span>
+              )}
+            </>
+          ) : (
+            filter === "all" && (
+              <span className="text-gray-400">
+                {t("detail.dag.loadedCalls", { count: calls.length })}
+              </span>
+            )
+          )}
+        </div>
+        {filter !== "all" && (
+          <div className="flex shrink-0 items-center gap-2" role="status">
+            <span className={matchCount ? "font-medium text-violet-200" : "text-gray-400"}>
+              {matchCount
+                ? t("detail.dag.matchedRecords", { count: matchCount })
+                : otherMatchingTurns.size
+                  ? t("detail.dag.matchesInOtherTurns", { count: otherMatchingTurns.size })
+                  : t("detail.dag.noMatchingRecords")}
+            </span>
+            {(matchCount > 0 || otherMatchingTurns.size > 0) && (
+              <div className="inline-flex items-center gap-1">
+                <button
+                  type="button"
+                  className="btn-ghost px-1.5 py-1"
+                  title={t("detail.dag.previousMatch")}
+                  aria-label={t("detail.dag.previousMatch")}
+                  disabled={matching.length < 2}
+                  onClick={() => locateMatch(-1)}
+                >
+                  <ChevronUp size={14} />
+                </button>
+                <button
+                  type="button"
+                  className="inline-flex items-center gap-1 rounded-md border border-violet-400/40 px-2 py-1 text-violet-200 hover:bg-violet-500/20"
+                  onClick={() => locateMatch()}
+                >
+                  <Crosshair size={13} /> {t("detail.dag.locateMatch")}
+                </button>
+                <button
+                  type="button"
+                  className="btn-ghost px-1.5 py-1"
+                  title={t("detail.dag.nextMatch")}
+                  aria-label={t("detail.dag.nextMatch")}
+                  disabled={matching.length < 2}
+                  onClick={() => locateMatch(1)}
+                >
+                  <ChevronDown size={14} />
+                </button>
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+      <div
+        className={`grid min-w-0 overflow-hidden rounded-xl border border-border bg-[#0d0e16] ${multiple ? "grid-cols-[28px_minmax(0,1fr)]" : "grid-cols-1"}`}
+      >
+        {multiple && (
+          <div className="flex min-h-0 border-r border-border bg-surface-2 px-2 py-2">
+            <div
+              role="slider"
+              aria-label={t("detail.dag.turns")}
+              aria-orientation="vertical"
+              aria-controls={`${markerId}-canvas`}
+              aria-valuemin={1}
+              aria-valuemax={layouts.length}
+              aria-valuenow={activeIndex + 1}
+              aria-valuetext={[turnLabel(activeIndex), turnPreview].filter(Boolean).join(" · ")}
+              tabIndex={0}
+              className="flex min-h-0 w-full cursor-ns-resize touch-none flex-col overflow-hidden rounded-full bg-surface-3 outline-none focus-visible:ring-2 focus-visible:ring-violet-300"
+              onPointerDown={(event) => {
+                if (event.button !== 0) return;
+                event.preventDefault();
+                event.currentTarget.focus({ preventScroll: true });
+                event.currentTarget.setPointerCapture?.(event.pointerId);
+                jumpTo(pointerTurn(event));
+              }}
+              onPointerMove={(event) => {
+                const index = pointerTurn(event);
+                if (event.currentTarget.hasPointerCapture?.(event.pointerId)) jumpTo(index);
+              }}
+              onPointerLeave={() => setRailPreview(undefined)}
+              onPointerCancel={() => setRailPreview(undefined)}
+              onBlur={() => setRailPreview(undefined)}
+              onKeyDown={(event) => {
+                const target = {
+                  ArrowUp: activeIndex - 1,
+                  ArrowLeft: activeIndex - 1,
+                  ArrowDown: activeIndex + 1,
+                  ArrowRight: activeIndex + 1,
+                  Home: 0,
+                  End: layouts.length - 1,
+                  PageUp: activeIndex - 5,
+                  PageDown: activeIndex + 5,
+                }[event.key];
+                if (target !== undefined) {
+                  event.preventDefault();
+                  jumpTo(target);
+                }
+              }}
+            >
+              {layouts.map((layout, index) => (
+                <span
+                  key={layout.key}
+                  aria-hidden="true"
+                  data-turn-segment={index + 1}
+                  data-active={index === activeIndex || undefined}
+                  className="flex-1 border-b border-[#0d0e16] last:border-b-0"
+                  style={{
+                    opacity: index === activeIndex ? 1 : 0.52,
+                    backgroundColor: HARNESS_COLORS[index % HARNESS_COLORS.length],
+                  }}
+                />
+              ))}
+            </div>
+          </div>
+        )}
+        <div
+          id={`${markerId}-canvas`}
+          className="min-w-0 max-h-[65vh] overflow-auto overscroll-contain [overflow-anchor:none]"
+          role="region"
+          aria-label={t("detail.dag.graph")}
+          tabIndex={0}
+          ref={canvas}
+          onScroll={(event) => recordPosition(event.currentTarget)}
+          onPointerDown={(event) => {
+            if (
+              event.button !== 0 ||
+              (event.target as Element).closest("button, [data-batch-pane]")
+            )
+              return;
+            const element = event.currentTarget;
+            drag.current = {
+              x: event.clientX,
+              y: event.clientY,
+              left: element.scrollLeft,
+              top: element.scrollTop,
+            };
+            element.setPointerCapture?.(event.pointerId);
+          }}
+          onPointerMove={(event) => {
+            if (!drag.current) return;
+            event.currentTarget.scrollLeft = drag.current.left - (event.clientX - drag.current.x);
+            event.currentTarget.scrollTop = drag.current.top - (event.clientY - drag.current.y);
+          }}
+          onPointerUp={() => {
+            drag.current = undefined;
+          }}
+          onPointerCancel={() => {
+            drag.current = undefined;
+          }}
+        >
+          <div
+            style={{
+              width: width * zoom,
+              height: Math.max(260, height * zoom),
+              position: "relative",
+              overflow: "clip",
+              marginInline: "auto",
+            }}
+          >
+            <div
+              className="relative"
+              style={{
+                width,
+                height,
+                transform: `scale(${zoom})`,
+                transformOrigin: "top left",
+                backgroundImage: "radial-gradient(#252735 1px, transparent 1px)",
+                backgroundSize: "20px 20px",
+              }}
+            >
+              <svg width="0" height="0" className="absolute" aria-hidden="true">
+                <defs>
+                  {HARNESS_COLORS.map((color, index) => (
+                    <marker
+                      key={color}
+                      id={`${markerId}-${index}`}
+                      markerWidth="8"
+                      markerHeight="8"
+                      refX="7"
+                      refY="4"
+                      orient="auto"
+                    >
+                      <path d="M0,0 L8,4 L0,8 z" fill={color} />
+                    </marker>
+                  ))}
+                </defs>
+              </svg>
+              {multiple && (
+                <svg
+                  width={width}
+                  height={height}
+                  className="pointer-events-none absolute inset-0"
+                  aria-label={t("detail.dag.turnOrder")}
+                >
+                  {layouts.slice(0, -1).map((layout, index) => {
+                    const next = layouts[index + 1]!;
+                    const tail =
+                      [...layout.graph.nodes]
+                        .reverse()
+                        .find((node) => ["turnEnd", "interrupted", "end"].includes(node.kind)) ||
+                      [...layout.graph.nodes]
+                        .reverse()
+                        .find((node) => node.kind === "model" || node.kind === "prompt") ||
+                      layout.graph.nodes[0]!;
+                    const source = layout.position(tail);
+                    const destination = next.position(next.graph.nodes[0]!);
+                    const x1 = source.x + (width - layout.width) / 2;
+                    const x2 = destination.x + (width - next.width) / 2;
+                    const y1 = layout.start + headerHeight + source.y + layout.heightOf(tail);
+                    const y2 = next.start + headerHeight + destination.y - 5;
+                    const bend = next.start - TURN_GAP / 2;
+                    const color = (index + 1) % HARNESS_COLORS.length;
+                    return (
+                      <path
+                        key={layout.key}
+                        data-edge-kind="turn-order"
+                        d={`M${x1},${y1} C${x1},${bend} ${x2},${bend} ${x2},${y2}`}
+                        fill="none"
+                        stroke={HARNESS_COLORS[color]}
+                        strokeWidth="1.5"
+                        strokeDasharray="4 6"
+                        markerEnd={`url(#${markerId}-${color})`}
+                      />
+                    );
+                  })}
+                </svg>
+              )}
+              {layouts.map((layout, index) => (
+                <section
+                  key={layout.key}
+                  data-harness-turn={index + 1}
+                  aria-current={index === activeIndex || undefined}
+                  aria-label={turnLabel(index)}
+                  className="relative"
+                  style={{ height: layout.size }}
+                >
+                  {multiple && (
+                    <div
+                      className="flex items-center justify-center"
+                      style={{ height: headerHeight }}
+                    >
+                      <span
+                        className="rounded-full border bg-surface-2 px-3 py-1 text-xs font-medium text-gray-200"
+                        style={{ borderColor: HARNESS_COLORS[index % HARNESS_COLORS.length] }}
+                      >
+                        {turnLabel(index)}
+                      </span>
+                    </div>
+                  )}
+                  <HarnessTurnGraph
+                    layout={layout}
+                    markerId={markerId}
+                    selected={selection?.turn === layout.key ? selection.id : undefined}
+                    highlightFor={lenses[index]!.highlightFor}
+                    matchedCalls={
+                      filter !== "all" && filter !== "react"
+                        ? lenses[index]!.matchedCalls
+                        : undefined
+                    }
+                    onSelect={(id) => selectEvidence(id, layout.key)}
+                  />
+                </section>
+              ))}
+            </div>
+          </div>
+          {multiple && (
+            <div
+              aria-hidden="true"
+              style={{ height: `max(0px, calc(65vh - ${latest.size * zoom}px))` }}
+            />
+          )}
+        </div>
+      </div>
+      {railPreview && previewConversation && (
+        <div
+          role="tooltip"
+          className="pointer-events-none fixed z-50 w-80 max-w-[calc(100vw-16px)] space-y-2 rounded-lg border border-violet-400/35 bg-surface-2 p-3 text-xs shadow-xl"
+          style={{ top: railPreview.top, left: railPreview.left }}
+        >
+          <p className="font-semibold text-violet-200">{turnLabel(railPreview.index)}</p>
+          <p className="line-clamp-2 break-words text-gray-200">
+            {t("detail.dag.turnInput")} ·{" "}
+            {previewConversation.input || t("detail.dag.turnWithoutPrompt")}
+          </p>
+          <p className="line-clamp-3 break-words text-gray-300">
+            {t("detail.dag.turnReply")} ·{" "}
+            {previewConversation.reply || t("detail.dag.turnReplyMissing")}
+          </p>
+        </div>
+      )}
+      {filter === "tools" ? (
+        <section
+          ref={detailsPanel}
+          role="tabpanel"
+          aria-label={t("detail.dag.tools")}
+          className="rounded-xl border border-border bg-surface-2 p-4 space-y-3"
+        >
+          <div className="flex flex-wrap gap-x-5 gap-y-2 text-xs text-gray-400">
+            <span>{t("detail.dag.loadedCalls", { count: calls.length })}</span>
+            <span>{t("detail.dag.commandCount", { count: commandCount })}</span>
+            <span>{t("detail.harnessGroupFailures", { count: failures })}</span>
+          </div>
+          {toolsByPurpose.map((category) => {
+            const rows = calls.filter((node) => purposeForTool(node.tool || "") === category);
+            const Icon = PURPOSE_ICONS[category];
+            return (
+              <details
+                key={category}
+                open={toolCategory === category}
+                className="rounded-lg border border-border"
+              >
+                <summary
+                  className="flex cursor-pointer items-center gap-2 px-3 py-2.5 text-sm text-gray-300"
+                  onClick={(event) => {
+                    event.preventDefault();
+                    setToolCategory((current) => (current === category ? undefined : category));
+                  }}
+                >
+                  <Icon size={15} />
+                  <span>{t(`detail.harnessToolPurposes.${category}`)}</span>
+                  <span className="ml-auto text-xs font-mono text-gray-400">
+                    {t("detail.harnessGroupCalls", { count: rows.length })}
+                  </span>
+                </summary>
+                <div className="max-h-80 overflow-auto border-t border-border">
+                  {rows.map((node, index) => (
+                    <button
+                      type="button"
+                      key={node.key}
+                      onClick={() => selectEvidence(node.key)}
+                      className="grid w-full grid-cols-[2rem_minmax(0,1fr)_auto] gap-3 border-b border-border px-3 py-2 text-left last:border-0 hover:bg-white/5"
+                    >
+                      <span className="text-xs font-mono text-gray-500">{index + 1}</span>
+                      <span className="min-w-0">
+                        <span className="block text-xs text-gray-300">{node.tool}</span>
+                        <span className="mt-1 block truncate text-xs text-gray-500">
+                          {node.detail}
+                        </span>
+                      </span>
+                      <span
+                        className={`text-[11px] ${node.status === "error" ? "text-rose-300" : "text-gray-500"}`}
+                      >
+                        {node.status
+                          ? t(`common:status.${node.status}`, { defaultValue: node.status })
+                          : t("detail.dag.unknown")}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              </details>
+            );
+          })}
+        </section>
+      ) : filter !== "all" ? (
+        <section
+          ref={detailsPanel}
+          role="tabpanel"
+          aria-label={t(`detail.dag.${filter}`)}
+          className="space-y-2 rounded-xl border border-border bg-surface-2 p-3"
+        >
+          <h3 className="text-sm font-medium text-gray-200">{t(`detail.dag.${filter}`)}</h3>
+          {categories.length > 0 && (
+            <div
+              className="flex flex-wrap gap-2"
+              role="group"
+              aria-label={t("detail.dag.categories")}
+            >
+              <button
+                className={`rounded-full border px-3 py-1 text-xs ${purpose === "all" ? "border-violet-400 text-violet-200" : "border-border text-gray-400"}`}
+                onClick={() => setPurpose("all")}
+              >
+                {t("detail.dag.all")}
+              </button>
+              {categories.map((category) => {
+                const Icon = PURPOSE_ICONS[category];
+                return (
+                  <button
+                    key={category}
+                    aria-pressed={purpose === category}
+                    onClick={() => setPurpose(category)}
+                    className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs ${purpose === category ? "border-violet-400 text-violet-200" : "border-border text-gray-400"}`}
+                  >
+                    <Icon size={13} />
+                    {t(`detail.harnessToolPurposes.${category}`)}
+                  </button>
+                );
+              })}
+            </div>
+          )}
+
+          <div className="max-h-72 overflow-auto overscroll-contain divide-y divide-border">
+            {inspected.length === 0 && (
+              <p className="py-2 text-xs text-gray-400">{t("detail.dag.noMatchingRecords")}</p>
+            )}
+            {inspected.map((node) => {
+              const batch = batchByParent.get(node.key);
+              const Icon = node.tool
+                ? PURPOSE_ICONS[purposeForTool(node.tool)]
+                : node.kind === "model"
+                  ? BrainCircuit
+                  : node.agentId
+                    ? Bot
+                    : GitBranch;
+              return (
+                <button
+                  type="button"
+                  key={node.key}
+                  data-detail-id={node.key}
+                  data-detail-kind={node.kind}
+                  data-tool-group={node.callCount}
+                  data-tool-failures={node.failureCount}
+                  data-batch-number={batch?.number}
+                  aria-pressed={selected === node.key}
+                  onClick={() => selectEvidence(node.key)}
+                  className={`flex w-full flex-wrap items-center gap-x-3 gap-y-1 px-2 py-2 text-left text-xs hover:bg-surface-3 ${selected === node.key ? "bg-surface-3 text-violet-200" : "text-gray-300"}`}
+                >
+                  <Icon size={14} className="shrink-0 text-violet-300" />
+                  <span className="font-medium">
+                    {batch
+                      ? t("detail.dag.batchNumber", { number: batch.number })
+                      : node.tool || t(`detail.harnessSteps.${node.kind}`)}
+                  </span>
+                  {node.iteration && (
+                    <span className="text-violet-300">ReAct ↻ {node.iteration}</span>
+                  )}
+                  <span className="min-w-0 break-words text-gray-400">
+                    {node.mcp
+                      ? `${node.mcp.server} / ${node.mcp.method}`
+                      : node.skill ||
+                        node.detail ||
+                        (batch ? t("detail.harnessSteps.model") : undefined)}
+                  </span>
+                  {node.contextSource && (
+                    <span className="text-gray-400">{node.contextSource}</span>
+                  )}
+                  {!!node.evidence?.length && (
+                    <span className="min-w-0 truncate text-gray-400">
+                      {[...new Set(node.evidence.map((item) => item.type))].join(" · ")}
+                    </span>
+                  )}
+                  {node.callCount && (
+                    <span className="ml-auto text-gray-400">
+                      {t("detail.dag.groupCalls", { count: node.callCount })}
+                    </span>
+                  )}
+                  {(node.failureCount || node.status === "error") && (
+                    <span className="text-rose-300">
+                      {t("detail.harnessGroupFailures", { count: node.failureCount || 1 })}
+                    </span>
+                  )}
+                  {filter === "react" && (
+                    <span className="ml-auto flex flex-wrap gap-x-3 text-gray-400">
+                      <span className="text-gray-200">
+                        {t("detail.dag.batchTotal", { count: batch?.calls.length || 0 })}
+                      </span>
+                      {batch && (
+                        <>
+                          <span>
+                            {t("detail.dag.nonCommandTools")} {batch.tools.length}
+                          </span>
+                          <span>
+                            {t("detail.dag.commands")} {batch.commands.length}
+                          </span>
+                        </>
+                      )}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </div>
+        </section>
+      ) : null}
+      {active && (
+        <div
+          ref={evidenceDetails}
+          role="region"
+          aria-label={t("detail.dag.evidenceDetails")}
+          className="rounded-lg border border-border bg-surface-2 p-4 text-sm space-y-2"
+        >
+          <p className="font-medium text-gray-200">
+            {turnConversation
+              ? t("detail.dag.turnConversation")
+              : active.members
+                ? t("detail.dag.groupCalls", { count: active.callCount })
+                : active.tool || active.detail || t(`detail.harnessSteps.${active.kind}`)}
+          </p>
+          {turnConversation ? (
+            <dl className="grid gap-3 sm:grid-cols-2">
+              <div className="min-w-0 rounded-md border border-border p-3">
+                <dt className="text-xs font-medium text-violet-200">{t("detail.dag.turnInput")}</dt>
+                <dd className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-words text-xs text-gray-300">
+                  {turnConversation.input ||
+                    t(
+                      turnConversation.hasImage
+                        ? "detail.dag.turnAttachment"
+                        : "detail.dag.turnInputMissing"
+                    )}
+                </dd>
+              </div>
+              <div className="min-w-0 rounded-md border border-border p-3">
+                <dt className="text-xs font-medium text-violet-200">{t("detail.dag.turnReply")}</dt>
+                <dd className="mt-1 max-h-64 overflow-auto whitespace-pre-wrap break-words text-xs text-gray-300">
+                  {turnConversation.reply || t("detail.dag.turnReplyMissing")}
+                </dd>
+              </div>
+            </dl>
+          ) : active.command ? (
+            <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words rounded-md bg-surface-3 p-3 text-xs text-gray-300">
+              {active.command}
+            </pre>
+          ) : (
+            active.detail && (
+              <p className="whitespace-pre-wrap break-words text-xs text-gray-400">
+                {active.detail}
+              </p>
+            )
+          )}
+          {!turnConversation && active.timestamp && (
+            <time className="text-xs text-gray-500">{formatDateTime(active.timestamp)}</time>
+          )}
+          {active.callId && <p className="text-xs text-gray-400">callId: {active.callId}</p>}
+          {active.tool && purposeForTool(active.tool) === "skill" && (
+            <p className="text-xs text-gray-400">
+              {t("detail.dag.skillName")}: {active.skill || t("detail.dag.unknown")} ·{" "}
+              {t(active.skillRead ? "detail.dag.skillRead" : "detail.dag.skillRequested")}
+            </p>
+          )}
+          {(active.mcp || (active.tool && purposeForTool(active.tool) === "mcp")) && (
+            <dl className="text-xs text-gray-400">
+              <dt>{t("detail.dag.mcpServer")}</dt>
+              <dd>{active.mcp?.server || t("detail.dag.unknown")}</dd>
+              <dt>{t("detail.dag.mcpMethod")}</dt>
+              <dd>{active.mcp?.method || t("detail.dag.unknown")}</dd>
+            </dl>
+          )}
+          {(active.tool ||
+            active.kind === "approval" ||
+            Object.keys(active.context || {}).length > 0) && (
+            <p className="text-xs text-amber-200">{t("detail.dag.sandboxUnrecorded")}</p>
+          )}
+          {active.kind === "approval" && (
+            <p className="text-xs text-amber-200">{t("detail.dag.approvalUnknown")}</p>
+          )}
+          {["request", "context"].map((source) => {
+            const values = source === "request" ? active.request : active.context;
+            return (
+              !!Object.keys(values || {}).length && (
+                <div key={source} className="text-xs text-gray-400">
+                  <p>
+                    {t(`detail.dag.${source}`)}
+                    {source === "context" && active.contextSource
+                      ? ` · ${active.contextSource}`
+                      : ""}
+                  </p>
+                  <dl>
+                    {Object.entries(values || {}).map(([key, value]) => (
+                      <div key={key}>
+                        <dt className="inline">{key}: </dt>
+                        <dd className="inline">
+                          {value === "unknown" ? t("detail.dag.unknown") : value}
+                        </dd>
+                      </div>
+                    ))}
+                  </dl>
+                </div>
+              )
+            );
+          })}
+          {!!active.evidence?.length && (
+            <div className="space-y-2 text-xs text-gray-400">
+              <p>{t("detail.dag.recordedEvents")}</p>
+              {active.evidence.map((item) => (
+                <div key={item.id}>
+                  <p>
+                    #{item.id} · {item.type}
+                    {item.hook ? " · Hook" : ""} · <time>{formatDateTime(item.timestamp)}</time>
+                  </p>
+                  {(item.callId ||
+                    TOOL_STEPS.has(HARNESS_EVENTS[item.type as keyof typeof HARNESS_EVENTS]) ||
+                    item.type === "PermissionRequest") && (
+                    <p>
+                      {item.callId ? `callId: ${item.callId}` : t("detail.dag.correlationUnknown")}
+                    </p>
+                  )}
+                  {Object.keys(item.request).length > 0 && (
+                    <p>
+                      {t("detail.dag.request")}:{" "}
+                      {Object.entries(item.request)
+                        .map(
+                          ([key, value]) =>
+                            `${key}=${value === "unknown" ? t("detail.dag.unknown") : value}`
+                        )
+                        .join(" · ")}
+                    </p>
+                  )}
+                  {Object.keys(item.context).length > 0 && (
+                    <p>
+                      {t("detail.dag.context")}:{" "}
+                      {Object.entries(item.context)
+                        .map(
+                          ([key, value]) =>
+                            `${key}=${value === "unknown" ? t("detail.dag.unknown") : value}`
+                        )
+                        .join(" · ")}
+                    </p>
+                  )}
+                </div>
+              ))}
+              {active.evidence.some((item) => item.hook) && <p>{t("detail.dag.hookUnknown")}</p>}
+            </div>
+          )}
+          {TOOL_STEPS.has(active.kind) && !active.evidence?.some((item) => item.hook) && (
+            <p className="text-xs text-gray-400">{t("detail.dag.hookUnrecorded")}</p>
+          )}
+          {active.agentId && (
+            <button className="btn-ghost" onClick={() => onSelectAgent(active.agentId!)}>
+              {t("detail.dag.openAgent")}
+            </button>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function HarnessSteps({
+  sessionId,
+  ownerId,
+  transcriptId,
+  mainId,
+  childIds,
+  agents,
+  onSelectAgent,
+}: {
+  sessionId: string;
+  ownerId?: string;
+  transcriptId?: string;
+  mainId?: string;
+  childIds: string[];
+  agents: Agent[];
+  onSelectAgent: (id: string) => void;
+}) {
+  const { t } = useTranslation("sessions");
+  const [messages, setMessages] = useState<TranscriptResult | null>();
+  const [events, setEvents] = useState<{ events: DashboardEvent[]; total: number }>();
+  const [turnEvents, setTurnEvents] = useState<DashboardEvent[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState(false);
+  const [loaded, setLoaded] = useState(false);
+
+  async function fetchPage(earlier = false) {
+    setBusy(true);
+    const noOlderTranscript = earlier && (!messages?.has_more || !messages.first_line);
+    const noOlderEvents = earlier && events && events.events.length >= events.total;
+    const [transcript, eventPage, turnPage] = await Promise.allSettled([
+      transcriptId && !noOlderTranscript
+        ? api.sessions.transcript(sessionId, {
+            agent_id: transcriptId,
+            harness: true,
+            limit: HARNESS_PAGE,
+            before: earlier ? messages?.first_line : undefined,
+          })
+        : Promise.resolve(null),
+      ownerId && !noOlderEvents
+        ? api.events.list({
+            session_id: sessionId,
+            event_type: HARNESS_EVENT_TYPES,
+            agent_id: ownerId === "main" ? undefined : [ownerId],
+            limit: HARNESS_PAGE,
+            offset: earlier ? events?.events.length : undefined,
+          })
+        : Promise.resolve(null),
+      // Tool-heavy turns can crowd prompts and replies out of the general event page.
+      ownerId && !earlier
+        ? api.events.list({
+            session_id: sessionId,
+            event_type: HARNESS_TURN_EVENT_TYPES,
+            agent_id: ownerId === "main" ? undefined : [ownerId],
+            limit: HARNESS_PAGE,
+          })
+        : Promise.resolve(null),
+    ]);
+    if (transcript.status === "fulfilled" && transcript.value) {
+      const page = transcript.value;
+      setMessages((current) =>
+        current
+          ? {
+              ...page,
+              first_line: Math.min(
+                current.first_line ?? page.first_line ?? 0,
+                page.first_line ?? current.first_line ?? 0
+              ),
+              has_more: earlier ? page.has_more : current.has_more,
+              harness_messages: [
+                ...new Map(
+                  [...(current.harness_messages ?? []), ...(page.harness_messages ?? [])].map(
+                    (message) => [message.line, message]
+                  )
+                ).values(),
+              ],
+              messages: [
+                ...new Map(
+                  [...current.messages, ...page.messages].map((message) => [
+                    message.line ??
+                      message.id ??
+                      `${message.timestamp}-${message.type}-${JSON.stringify(message.content)}`,
+                    message,
+                  ])
+                ).values(),
+              ].sort((a, b) => (a.line ?? 0) - (b.line ?? 0)),
+            }
+          : page
+      );
+    }
+    if (eventPage.status === "fulfilled" && eventPage.value) {
+      const page = eventPage.value;
+      setEvents((current) =>
+        current
+          ? {
+              total: page.total,
+              events: [
+                ...new Map(
+                  [...current.events, ...page.events].map((event) => [event.id, event])
+                ).values(),
+              ],
+            }
+          : page
+      );
+    }
+    if (turnPage.status === "fulfilled" && turnPage.value) setTurnEvents(turnPage.value.events);
+    setFailed([transcript, eventPage, turnPage].some((result) => result.status === "rejected"));
+    setLoaded(true);
+    setBusy(false);
+  }
+
+  useEffect(() => {
+    void fetchPage();
+  }, []);
+
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const refresh = () => {
+      if (timer) return;
+      timer = setTimeout(() => {
+        timer = undefined;
+        void fetchPage();
+      }, 400);
+    };
+    const unsubscribe = eventBus.subscribe((message) => {
+      const data = message.data as { session_id?: string; id?: string } | undefined;
+      if (data?.session_id === sessionId || data?.id === sessionId) refresh();
+    });
+    const poll = setInterval(refresh, 10000);
+    return () => {
+      unsubscribe();
+      clearInterval(poll);
+      if (timer) clearTimeout(timer);
+    };
+  }, [sessionId, ownerId, transcriptId]);
+
+  const turns = useMemo(() => {
+    const uniqueEvents = new Map(
+      [...turnEvents, ...(events?.events || [])].map((event) => [event.id, event])
+    );
+    const visibleEvents = [...uniqueEvents.values()]
+      .sort((a, b) => b.created_at.localeCompare(a.created_at) || b.id - a.id)
+      .filter((event) => {
+        if (ownerId !== "main" || !event.agent_id || event.agent_id === mainId) return true;
+        return (
+          (event.event_type === "SubagentStart" || event.event_type === "SubagentStop") &&
+          childIds.includes(event.agent_id)
+        );
+      });
+    return buildHarnessTurns(
+      buildHarnessSteps(
+        messages?.harness_messages?.length
+          ? [
+              ...new Map(
+                [...messages.harness_messages, ...messages.messages].map((message) => [
+                  message.line,
+                  message,
+                ])
+              ).values(),
+            ].sort((a, b) => (a.line ?? 0) - (b.line ?? 0))
+          : (messages?.messages ?? []),
+        visibleEvents
+      ),
+      agents
+    ).filter((turn) => turn.steps.length > 0);
+  }, [agents, childIds, events, mainId, messages, ownerId, turnEvents]);
+
+  const earlier = messages?.has_more || (events && events.events.length < events.total);
+
+  return (
+    <div className="space-y-3" aria-busy={busy}>
+      <div className="flex flex-wrap items-center gap-2">
+        {earlier && (
+          <button
+            type="button"
+            className="btn-ghost"
+            disabled={busy}
+            onClick={() => void fetchPage(true)}
+          >
+            {t("detail.harnessEarlier")}
+          </button>
+        )}
+        <button
+          type="button"
+          className="btn-ghost"
+          disabled={busy}
+          onClick={() => void fetchPage()}
+        >
+          <RefreshCw className="w-3.5 h-3.5" aria-hidden="true" /> {t("common:refresh")}
+        </button>
+      </div>
+      {failed && (
+        <p role="alert" className="text-sm text-amber-200">
+          {t("detail.harnessLoadError")}
+        </p>
+      )}
+      {!loaded ? (
+        <Skeleton className="h-20 rounded-lg" />
+      ) : turns.length === 0 ? (
+        <p className="text-sm text-gray-400">{t("detail.harnessEmpty")}</p>
+      ) : (
+        <HarnessDag turns={turns} ownerId={ownerId} onSelectAgent={onSelectAgent} />
+      )}
+    </div>
+  );
+}
+
+export function SessionHarness({
+  sessionId,
+  agents,
+  transcripts,
+}: {
+  sessionId: string;
+  agents: Agent[];
+  transcripts: TranscriptInfo[];
+}) {
+  const { t } = useTranslation("sessions");
+  const [selection, setSelection] = useState("main");
+  const options = agents
+    .filter((agent) => agent.type === "subagent")
+    .map((agent) => ({
+      id: agent.id,
+      label: agent.name || agent.id,
+      transcriptId: transcripts.find((info) => info.db_agent_id === agent.id && info.has_transcript)
+        ?.id,
+      ownerId: agent.id,
+    }));
+  const transcriptIds = new Set(options.map((option) => option.transcriptId));
+  const extras = transcripts.filter(
+    (info) => info.type === "subagent" && info.has_transcript && !transcriptIds.has(info.id)
+  );
+  const choices = [
+    { id: "main", label: t("detail.harnessMain"), ownerId: "main", transcriptId: "main" },
+    ...options,
+    ...extras.map((info) => ({
+      id: `transcript:${info.id}`,
+      label: info.name,
+      transcriptId: info.id,
+      ownerId: undefined,
+    })),
+  ];
+  const current = choices.find((option) => option.id === selection) || choices[0]!;
+  const main = agents.find((agent) => agent.type === "main");
+  return (
+    <section className="card p-4 sm:p-5 space-y-4">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <p className="text-sm text-gray-400 max-w-xl">{t("detail.harnessDescription")}</p>
+        <label className="flex items-center gap-2 text-sm text-gray-300">
+          {t("common:agent")}
+          <select
+            className="rounded-md bg-surface-3 border border-border px-2 py-1.5 max-w-48"
+            value={current.id}
+            onChange={(event) => setSelection(event.target.value)}
+          >
+            {choices.map((choice) => (
+              <option key={choice.id} value={choice.id}>
+                {choice.label}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <HarnessSteps
+        key={`${sessionId}/${current.id}/${current.transcriptId}`}
+        sessionId={sessionId}
+        agents={agents}
+        onSelectAgent={(id) =>
+          setSelection(agents.find((agent) => agent.id === id)?.type === "main" ? "main" : id)
+        }
+        ownerId={current.ownerId}
+        transcriptId={current.transcriptId}
+        mainId={main?.id}
+        childIds={agents
+          .filter((agent) => agent.parent_agent_id === main?.id)
+          .map((agent) => agent.id)}
+      />
+    </section>
+  );
+}
+
 /**
  * Session Detail page (`/sessions/:id`). Shows the session header with cost and status, the
- * overview stats, and three tabs mirrored in the URL. The Agents tab is the agent tree. The
+ * overview stats, and four tabs mirrored in the URL. The Agents tab is the agent tree. The
  * Conversation tab is the transcript, for the main agent or any subagent. The Timeline tab is the
- * filterable event list. A banner links to the Run page when a live run is driving the session.
+ * filterable event list. Harness Flow draws the live tool, observation, ReAct and delegation DAG. A banner links to
+ * the Run page when a live run is driving the session.
  * Session, agents, and events refresh on matching WebSocket messages; the timeline keeps however
  * many events were already loaded when it refreshes.
  */
@@ -1064,7 +3827,7 @@ export function SessionDetail() {
       )}
 
       {/* Tab Navigation */}
-      <div className="flex items-center gap-1 border-b border-border">
+      <div className="flex items-center gap-1 border-b border-border overflow-x-auto whitespace-nowrap">
         <button
           onClick={() => {
             setActiveTab("agents");
@@ -1106,6 +3869,22 @@ export function SessionDetail() {
         >
           <List className="w-4 h-4" />
           {t("detail.timeline", { shown: events.length, total: eventsTotal })}
+        </button>
+        <button
+          type="button"
+          aria-pressed={activeTab === "harness"}
+          onClick={() => {
+            setActiveTab("harness");
+            setTranscriptNotFound(false);
+          }}
+          className={`flex items-center gap-2 px-4 py-2.5 text-sm font-medium border-b-2 transition-colors ${
+            activeTab === "harness"
+              ? "border-violet-500 text-violet-400"
+              : "border-transparent text-gray-500 hover:text-gray-300"
+          }`}
+        >
+          <Workflow className="w-4 h-4" aria-hidden="true" />
+          {t("detail.harness")}
         </button>
       </div>
 
@@ -1391,6 +4170,15 @@ export function SessionDetail() {
         <div hidden={activeTab !== "conversation"}>
           <ConversationView sessionId={session.id} initialTranscriptId={pendingTranscriptId} />
         </div>
+      )}
+
+      {activeTab === "harness" && (
+        <SessionHarness
+          key={session.id}
+          sessionId={session.id}
+          agents={agents}
+          transcripts={transcripts}
+        />
       )}
 
       {visitedTabs.has("timeline") && (

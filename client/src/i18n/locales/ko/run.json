@@ -34,6 +34,7 @@
     "headlessHint": "단일 프롬프트, 단일 응답. 생성 후 stdin이 닫힙니다."
   },
   "fields": {
+    "resumePromptPlaceholder": "재개할 때는 비워 두고 대화를 연 다음 메시지를 보낼 수 있습니다.",
     "prompt": "프롬프트",
     "promptPlaceholder": "Claude에게 무엇이든 물어보세요…",
     "cwd": "작업 디렉터리",

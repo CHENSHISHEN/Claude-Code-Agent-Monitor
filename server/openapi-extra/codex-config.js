@@ -14,6 +14,16 @@ const tags = [
 ];
 
 const schemas = {
+  AgentConfigDefinition: {
+    type: "object",
+    required: ["name", "file"],
+    properties: {
+      name: { type: "string" },
+      file: { type: "string" },
+      description: { type: "string", nullable: true },
+      model: { type: "string", nullable: true },
+    },
+  },
   CodexConfigOverview: {
     type: "object",
     description:
@@ -61,6 +71,7 @@ const schemas = {
       profiles: { type: "array", items: { type: "object", additionalProperties: true } },
       mcp: { type: "array", items: { type: "object", additionalProperties: true } },
       projects: { type: "array", items: { type: "object", additionalProperties: true } },
+      agents: { type: "array", items: { $ref: "#/components/schemas/AgentConfigDefinition" } },
       skills: { type: "array", items: { type: "object", additionalProperties: true } },
       hooks: { type: "object", additionalProperties: true },
       rules: { type: "array", items: { type: "object", additionalProperties: true } },
@@ -134,6 +145,34 @@ const schemas = {
 };
 
 const paths = {
+  "/api/agy-config/overview": {
+    get: {
+      tags: ["Agents"],
+      summary: "Read local Antigravity configuration metadata",
+      operationId: "agyConfigOverview",
+      responses: {
+        200: {
+          description: "Antigravity settings, MCP, skills, agent definitions, and counts.",
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                properties: {
+                  home: { type: "string" },
+                  counts: { type: "object", additionalProperties: { type: "integer" } },
+                  agents: {
+                    type: "array",
+                    items: { $ref: "#/components/schemas/AgentConfigDefinition" },
+                  },
+                },
+                additionalProperties: true,
+              },
+            },
+          },
+        },
+      },
+    },
+  },
   "/api/codex-config/overview": {
     get: {
       tags: ["CodexConfig"],

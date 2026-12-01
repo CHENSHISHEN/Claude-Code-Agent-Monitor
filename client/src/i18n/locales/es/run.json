@@ -34,6 +34,7 @@
     "headlessHint": "Una sola instrucción, una sola respuesta. La entrada estándar se cierra tras el inicio."
   },
   "fields": {
+    "resumePromptPlaceholder": "Opcional al reanudar. Déjalo vacío para abrir la conversación y escribir después.",
     "prompt": "Instrucción",
     "promptPlaceholder": "Pregúntale cualquier cosa a Claude…",
     "cwd": "Directorio de trabajo",

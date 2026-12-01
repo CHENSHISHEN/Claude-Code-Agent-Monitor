@@ -99,7 +99,7 @@
     "actionClearRecents": "Clear recent commands",
     "actionApiDocs": "Open the API reference",
     "provider": {
-      "both": "All product data",
+      "both": "All agents",
       "claude": "Claude data only",
       "codex": "Codex data only",
       "agy": "Antigravity data only"

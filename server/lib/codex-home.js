@@ -30,6 +30,41 @@ function getCodexSessionsDir() {
   return path.join(getCodexHome(), "sessions");
 }
 
+/** History-only rollouts. Keep these out of the live ingest byte cursors. */
+function findCompressedCodexRollouts(home, to) {
+  const files = new Map();
+  const pending = [path.join(home, "archived_sessions"), path.join(home, "sessions")];
+  const latestFilenameDate = Number.isFinite(to)
+    ? new Date(to + 86400000).toISOString().slice(0, 10)
+    : null;
+  while (pending.length) {
+    const dir = pending.pop();
+    let entries;
+    try {
+      entries = fs.readdirSync(dir, { withFileTypes: true });
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      const file = path.join(dir, entry.name);
+      if (entry.isDirectory()) {
+        pending.push(file);
+        continue;
+      }
+      if (!entry.isFile()) continue;
+      const match =
+        /^rollout-(\d{4}-\d{2}-\d{2})T.*-([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\.jsonl\.zst$/i.exec(
+          entry.name
+        );
+      if (!match || (latestFilenameDate && match[1] > latestFilenameDate)) continue;
+      const id = match[2].toLowerCase();
+      if (files.has(id)) files.get(id).push(file);
+      else files.set(id, [file]);
+    }
+  }
+  return files;
+}
+
 function getCodexSessionIndexPath() {
   return path.join(getCodexHome(), "session_index.jsonl");
 }
@@ -140,6 +175,7 @@ function setCodexHome(newPath) {
 module.exports = {
   getCodexHome,
   getCodexSessionsDir,
+  findCompressedCodexRollouts,
   getCodexSessionIndexPath,
   getCodexStateDbPath,
   getCodexSessionTitles,

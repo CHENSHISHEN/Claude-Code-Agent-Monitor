@@ -28,7 +28,8 @@ function boundInstant(value, endOfDay) {
   if (!DAY_RE.test(value)) return null;
   const d = localMidnight(value);
   if (!d) return null;
-  return endOfDay ? new Date(d.getTime() + 86400000).toISOString() : d.toISOString();
+  if (endOfDay) d.setDate(d.getDate() + 1);
+  return d.toISOString();
 }
 
 /**

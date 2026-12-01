@@ -49,6 +49,11 @@ fs.writeFileSync(
 fs.writeFileSync(path.join(HOME, "hooks.json"), JSON.stringify({ hooks: { SessionStart: [{}] } }));
 fs.mkdirSync(path.join(HOME, "skills", "demo"), { recursive: true });
 fs.writeFileSync(path.join(HOME, "skills", "demo", "SKILL.md"), "# Demo\n");
+fs.mkdirSync(path.join(HOME, "agents"));
+fs.writeFileSync(
+  path.join(HOME, "agents", "demo.toml"),
+  'name = "demo"\nmodel = "fixture"\ndeveloper_instructions = "private-fixture"\n'
+);
 fs.mkdirSync(path.join(HOME, "rules"), { recursive: true });
 fs.writeFileSync(path.join(HOME, "rules", "review.rules"), "Review every change.\n");
 fs.mkdirSync(
@@ -96,6 +101,9 @@ describe("codex config discovery", () => {
     assert.equal(overview.counts.models, 1);
     assert.equal(overview.counts.mcp, 1);
     assert.equal(overview.counts.skills, 1);
+    assert.equal(overview.counts.agents, 1);
+    assert.equal(overview.agents[0].model, "fixture");
+    assert.doesNotMatch(JSON.stringify(overview.agents), /private-fixture/);
     assert.equal(overview.counts.plugins, 1);
     assert.deepEqual(overview.plugins[0], {
       id: "demo-plugin@demo-market",

@@ -4,6 +4,9 @@
  */
 
 const { Router } = require("express");
+const fs = require("node:fs");
+const { createTranscriptLineReader } = require("../lib/snapshot-store");
+const { codexHarnessContext, codexReadSkills } = require("./sessions");
 const { db, stmts } = require("../db");
 const {
   parseProviders,
@@ -70,12 +73,12 @@ function durationSec(s) {
 const LAST_ACTIVITY = `(SELECT MAX(e.created_at) FROM events e WHERE e.session_id = s.id)`;
 
 // ── GET / — Aggregate workflow intelligence ──
-router.get("/", (req, res) => {
+router.get("/", async (req, res) => {
   try {
     const scope = requestScope(req);
     const data = {
       stats: getWorkflowStats(scope),
-      orchestration: getOrchestrationData(scope),
+      orchestration: await getOrchestrationData(scope),
       toolFlow: getToolFlowData(scope),
       effectiveness: getSubagentEffectiveness(scope),
       patterns: getWorkflowPatterns(scope),
@@ -324,7 +327,194 @@ function getWorkflowStats(statusFilter) {
   };
 }
 
-function getOrchestrationData(statusFilter) {
+const harnessEventKind = new Map([
+  ["SessionStart", "start"],
+  ["UserPromptSubmit", "prompt"],
+  ["codex_user_message", "prompt"],
+  ["cursor_user_message", "prompt"],
+  ["PostToolUse", "observation"],
+  ["codex_exec_command_end", "observation"],
+  ["codex_mcp_tool_call_end", "observation"],
+  ["codex_web_search_end", "observation"],
+  ["SubagentStart", "agents"],
+  ["SubagentStop", "agents"],
+  ["PermissionRequest", "approvals"],
+  ["Notification", "notice"],
+  ["PostToolUseFailure", "error"],
+  ["APIError", "error"],
+  ["codex_error", "error"],
+  ["Stop", "turnEnd"],
+  ["RemoteTurn", "turnEnd"],
+  ["codex_task_complete", "turnEnd"],
+  ["Interrupted", "interrupted"],
+  ["codex_turn_aborted", "interrupted"],
+  ["SessionEnd", "end"],
+]);
+const hookEvents = new Set([
+  "SessionStart",
+  "UserPromptSubmit",
+  "PreToolUse",
+  "PostToolUse",
+  "PostToolUseFailure",
+  "SubagentStart",
+  "SubagentStop",
+  "PermissionRequest",
+  "Notification",
+  "Stop",
+  "SessionEnd",
+]);
+const codexCoverageCache = new Map();
+
+async function scanCodexCoverage(file) {
+  const coverage = new Set();
+  let observedTool = false;
+  let modelAfterObservation = false;
+  const tracked = [
+    "model",
+    "sandbox",
+    "tools",
+    "react",
+    "error",
+    "observation",
+    "mcp",
+    "commands",
+    "skills",
+  ];
+  for await (const line of createTranscriptLineReader(file)) {
+    if (coverage.size === tracked.length) break;
+    if (!/"(?:item_completed|task_started|turn_context|reasoning)"/.test(line)) continue;
+    let entry;
+    try {
+      entry = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    const payload = entry.payload;
+    if (entry.type === "turn_context") {
+      const context = codexHarnessContext(payload);
+      if (context?.sandbox_policy) coverage.add("sandbox");
+    } else if (entry.type === "event_msg" && payload?.type === "task_started") {
+      observedTool = false;
+      modelAfterObservation = false;
+    } else if (entry.type === "response_item" && payload?.type === "reasoning") {
+      if (observedTool) modelAfterObservation = true;
+    } else if (entry.type === "event_msg" && payload?.type === "item_completed") {
+      const item = payload.item;
+      if (item?.type === "AgentMessage") coverage.add("model");
+      if (item?.type === "CommandExecution" || item?.type === "McpToolCall") {
+        coverage.add("tools");
+        if (modelAfterObservation) coverage.add("react");
+        observedTool = true;
+        if (item.status === "failed") coverage.add("error");
+        if (item.status === "completed") coverage.add("observation");
+        if (item.type === "McpToolCall") coverage.add("mcp");
+        if (item.type === "CommandExecution") {
+          coverage.add("commands");
+          if (codexReadSkills(item).size) coverage.add("skills");
+        }
+      }
+    }
+  }
+  return coverage;
+}
+
+async function getCodexCoverage(file) {
+  try {
+    const stat = await fs.promises.stat(file);
+    const fingerprint = [stat.ino, stat.size, stat.mtimeMs].join(":");
+    const cached = codexCoverageCache.get(file);
+    if (cached?.fingerprint === fingerprint) return await cached.coverage;
+    if (codexCoverageCache.size >= 1024)
+      codexCoverageCache.delete(codexCoverageCache.keys().next().value);
+    const coverage = scanCodexCoverage(file);
+    codexCoverageCache.set(file, { fingerprint, coverage });
+    try {
+      return await coverage;
+    } catch {
+      if (codexCoverageCache.get(file)?.coverage === coverage) codexCoverageCache.delete(file);
+    }
+  } catch {
+    /* Imported sessions can outlive a local or remote transcript file. */
+  }
+  return [];
+}
+
+/** Count covered sessions per execution element, honoring the workflow scope. */
+async function getHarnessCoverage(scope, subagentScope) {
+  const perSession = new Map();
+  const record = (id, kinds) => {
+    let coverage = perSession.get(id);
+    if (!coverage) perSession.set(id, (coverage = new Set()));
+    for (const kind of kinds) coverage.add(kind);
+  };
+  const events = sessionIdFilter(scope, "session_id");
+  let currentSession;
+  let sawObservation = false;
+  for (const row of db
+    .prepare(
+      "SELECT session_id, event_type, tool_name FROM events WHERE 1=1" +
+        events.clause +
+        " ORDER BY session_id, id"
+    )
+    .iterate(...events.params)) {
+    const { session_id: id, event_type: type, tool_name: tool } = row;
+    const kind = harnessEventKind.get(type);
+    if (
+      id !== currentSession ||
+      kind === "prompt" ||
+      kind === "turnEnd" ||
+      kind === "interrupted"
+    ) {
+      currentSession = id;
+      sawObservation = false;
+    }
+    if (kind) record(id, [kind]);
+    if (hookEvents.has(type)) record(id, ["hooks"]);
+    if (kind === "turnEnd") record(id, ["model"]);
+    if (tool) {
+      record(id, ["tools"]);
+      if (/^(?:bash|shell|terminal|exec_command|run_terminal_command)$/i.test(tool))
+        record(id, ["commands"]);
+      if (/^(?:skill|activate_skill)$/i.test(tool) && type !== "PostToolUseFailure")
+        record(id, ["skills"]);
+      if (/^mcp(?:__|$)/i.test(tool)) record(id, ["mcp"]);
+      if (/^(?:multi_tool_use[._]+parallel|parallel)$/i.test(tool)) record(id, ["branch"]);
+      if (sawObservation && ["PreToolUse", "codex_tool_call"].includes(type)) record(id, ["react"]);
+    }
+    if (kind === "observation") sawObservation = true;
+  }
+
+  for (const row of db
+    .prepare(
+      "SELECT session_id, COUNT(*) AS children FROM agents WHERE type='subagent' AND COALESCE(subagent_type,'') != 'compaction'" +
+        subagentScope.clause +
+        " GROUP BY session_id"
+    )
+    .all(...subagentScope.params)) {
+    record(row.session_id, row.children > 1 ? ["agents", "branch"] : ["agents"]);
+  }
+
+  const ss = statusClause(scope);
+  const rollouts = db
+    .prepare(
+      "SELECT s.id, s.transcript_path FROM sessions s WHERE s.provider='codex' AND s.transcript_path IS NOT NULL" +
+        ss.clause
+    )
+    .all(...ss.params);
+  for (let i = 0; i < rollouts.length; i += 4) {
+    await Promise.all(
+      rollouts
+        .slice(i, i + 4)
+        .map(async ({ id, transcript_path }) => record(id, await getCodexCoverage(transcript_path)))
+    );
+  }
+  const totals = {};
+  for (const kinds of perSession.values())
+    for (const kind of kinds) totals[kind] = (totals[kind] || 0) + 1;
+  return totals;
+}
+
+async function getOrchestrationData(statusFilter) {
   const sf = sessionIdFilter(statusFilter);
   const ss = statusClause(statusFilter);
   const agentSessions = sessionIdFilter(statusFilter, "a.session_id");
@@ -387,6 +577,7 @@ function getOrchestrationData(statusFilter) {
     subagentTypes,
     edges,
     outcomes,
+    execution: await getHarnessCoverage(statusFilter, sf),
     compactions: { total: totalCompactions, sessions: sessionsWithCompactions },
   };
 }
@@ -587,16 +778,29 @@ function getModelDelegation(statusFilter) {
     )
     .all(...ss.params);
 
-  // Model usage for subagents (via session model — best approximation)
-  const subagentModels = db
+  // The left column represents the session's main model. An unreported child
+  // model is kept unknown instead of being attributed to its parent model.
+  const links = db
     .prepare(
-      `SELECT s.model, COUNT(a.id) as agent_count
+      `SELECT s.model AS source_model,
+              COALESCE(NULLIF(NULLIF(CAST(json_extract(
+                CASE WHEN json_valid(a.metadata) THEN a.metadata END, '$.model'
+              ) AS TEXT), ''), '<synthetic>'), 'unknown') AS target_model,
+              COUNT(a.id) AS agent_count
        FROM agents a JOIN sessions s ON a.session_id = s.id
-       WHERE a.type = 'subagent' AND s.model IS NOT NULL
+       WHERE a.type = 'subagent'
          AND (a.subagent_type IS NULL OR a.subagent_type != 'compaction')${ss.clause}
-       GROUP BY s.model ORDER BY agent_count DESC`
+       GROUP BY source_model, target_model
+       ORDER BY agent_count DESC, source_model, target_model`
     )
     .all(...ss.params);
+  const subagentCounts = new Map();
+  for (const { target_model, agent_count } of links) {
+    subagentCounts.set(target_model, (subagentCounts.get(target_model) || 0) + agent_count);
+  }
+  const subagentModels = [...subagentCounts]
+    .map(([model, agent_count]) => ({ model, agent_count }))
+    .sort((a, b) => b.agent_count - a.agent_count || a.model.localeCompare(b.model));
 
   // Token cost per model — filter via session_id on token_usage table
   const sfToken = sessionIdFilter(statusFilter);
@@ -612,7 +816,12 @@ function getModelDelegation(statusFilter) {
     )
     .all(...sfToken.params);
 
-  return { mainModels, subagentModels, tokensByModel };
+  return {
+    mainModels,
+    subagentModels,
+    tokensByModel,
+    links: links.filter((link) => link.source_model),
+  };
 }
 
 function getErrorPropagation(statusFilter) {

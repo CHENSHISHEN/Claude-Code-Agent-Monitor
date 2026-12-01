@@ -99,7 +99,7 @@
     "actionClearRecents": "Borrar los comandos recientes",
     "actionApiDocs": "Abrir la referencia de la API",
     "provider": {
-      "both": "datos de todos los productos",
+      "both": "Todos los agentes",
       "claude": "solo datos de Claude",
       "codex": "solo datos de Codex",
       "agy": "solo datos de Antigravity"

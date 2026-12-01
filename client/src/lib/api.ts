@@ -138,6 +138,10 @@
  *   changing assumptions here.
  *
  * ## Public surface
+ * - `AgentConfigDefinition` (interface) — exported contract; search downstream imports and tests
+ *   before changing its name, shape, or timing.
+ * - `AgyConfigOverview` (interface) — exported contract; search downstream imports and tests before
+ *   changing its name, shape, or timing.
  * - `api` (variable) — exported contract; search downstream imports and tests before changing its
  *   name, shape, or timing.
  * - `CcArtifactType` (type) — exported contract; search downstream imports and tests before
@@ -244,6 +248,8 @@
  *   before changing its name, shape, or timing.
  * - `RUN_EFFORT_CHOICES` (variable) — exported contract; search downstream imports and tests before
  *   changing its name, shape, or timing.
+ * - `RunContextMessage` (interface) — exported contract; search downstream imports and tests before
+ *   changing its name, shape, or timing.
  * - `RunHandle` (interface) — exported contract; search downstream imports and tests before
  *   changing its name, shape, or timing.
  * - `RunListResponse` (interface) — exported contract; search downstream imports and tests before
@@ -268,6 +274,10 @@
  *   changing its name, shape, or timing.
  *
  * ## Top-level implementation landmarks
+ * - `AgentConfigDefinition` (interface) — top-level declaration that helps orient code review and
+ *   focused test selection.
+ * - `AgyConfigOverview` (interface) — top-level declaration that helps orient code review and
+ *   focused test selection.
  * - `api` (variable) — top-level declaration that helps orient code review and focused test
  *   selection.
  * - `applyScope` (function) — top-level declaration that helps orient code review and focused test
@@ -381,6 +391,8 @@
  * - `requestBackupsHelper` (function) — top-level declaration that helps orient code review and
  *   focused test selection.
  * - `RUN_EFFORT_CHOICES` (variable) — top-level declaration that helps orient code review and
+ *   focused test selection.
+ * - `RunContextMessage` (interface) — top-level declaration that helps orient code review and
  *   focused test selection.
  * - `RunHandle` (interface) — top-level declaration that helps orient code review and focused test
  *   selection.
@@ -1191,6 +1203,8 @@ export const api = {
       params?: {
         /** Read a subagent's transcript instead of the main one. */
         agent_id?: string;
+        /** Include historical user turns and structured execution evidence. */
+        harness?: boolean;
         /** Read a Workflow-tool run's transcript. */
         run_id?: string;
         /** Maximum messages to return. */
@@ -1205,6 +1219,7 @@ export const api = {
     ) => {
       const qs = new URLSearchParams();
       if (params?.agent_id) qs.set("agent_id", params.agent_id);
+      if (params?.harness) qs.set("harness", "1");
       if (params?.run_id) qs.set("run_id", params.run_id);
       if (params?.limit) qs.set("limit", String(params.limit));
       if (params?.offset) qs.set("offset", String(params.offset));
@@ -1371,9 +1386,15 @@ export const api = {
      *   from the Analytics time-range selector; narrows every metric.
      * @returns {@link Analytics} — the chart-ready analytics payload.
      */
-    get: (params?: { from?: string; to?: string }) => {
+    get: (params?: {
+      from?: string;
+      to?: string;
+      granularity?: "hour" | "day" | "week" | "month";
+    }) => {
       const qs = new URLSearchParams({ tz_offset: String(new Date().getTimezoneOffset()) });
+      qs.set("time_zone", Intl.DateTimeFormat().resolvedOptions().timeZone);
       applyScope(qs);
+      if (params?.granularity) qs.set("granularity", params.granularity);
       if (params?.from) qs.set("from", params.from);
       if (params?.to) qs.set("to", params.to);
       return request<Analytics>(`/analytics?${qs.toString()}`);
@@ -1872,6 +1893,7 @@ export const api = {
       // stats / analytics endpoints — otherwise switching the Data scope selector
       // left the Dashboard "total cost" showing the un-narrowed global total.
       const qs = new URLSearchParams({ tz_offset: String(new Date().getTimezoneOffset()) });
+      qs.set("time_zone", Intl.DateTimeFormat().resolvedOptions().timeZone);
       applyScope(qs);
       if (params?.from) qs.set("from", params.from);
       if (params?.to) qs.set("to", params.to);
@@ -2030,6 +2052,11 @@ export const api = {
      */
     commands: (scope?: CcScope) =>
       request<{ items: CcMdItem[] }>(`/cc-config/commands${scope ? `?scope=${scope}` : ""}`),
+    /** Recorded slash-command names and counts from the selected agent's local history. */
+    commandHistory: (provider: "claude" | "codex" | "agy") =>
+      request<{ items: Array<{ name: string; count: number }> }>(
+        `/cc-config/command-history?provider=${provider}`
+      ),
     /**
      * GET /api/cc-config/output-styles.
      * @param scope Optional {@link CcScope} filter.
@@ -2922,6 +2949,8 @@ export interface CcMdItem {
   file?: string;
   /** Absolute path, when the API returns it instead of a bare filename. */
   path?: string;
+  /** Whether this skill was installed as a linked directory. */
+  readOnly?: boolean;
   /** Full on-disk file size in bytes, even when `preview` is truncated. */
   size: number;
   /** File's mtime, epoch milliseconds. */
@@ -3349,6 +3378,13 @@ export interface CodexConfigCreateProfileArgs {
  * but never their values.
  */
 /** Read-only overview of the local Antigravity (agy) config home. */
+export interface AgentConfigDefinition {
+  name: string;
+  file: string;
+  description: string | null;
+  model: string | null;
+}
+
 export interface AgyConfigOverview {
   /** Resolved agy home (`DASHBOARD_AGY_HOME`, else `~/.gemini/antigravity-cli`). */
   home: string;
@@ -3376,7 +3412,8 @@ export interface AgyConfigOverview {
   /** Built-in skills under `<home>/builtin/skills` with SKILL.md previews. */
   builtinSkills: Array<{ name: string; file: string; preview: string; mtime: number }>;
   /** Item counts used for the overview tiles. */
-  counts: { mcp: number; builtinSkills: number };
+  counts: { mcp: number; builtinSkills: number; agents?: number };
+  agents?: AgentConfigDefinition[];
 }
 
 export interface CodexConfigOverview {
@@ -3394,6 +3431,7 @@ export interface CodexConfigOverview {
    * `plugins`, `instructions`), used for the overview tiles.
    */
   counts: Record<string, number>;
+  agents?: AgentConfigDefinition[];
   /**
    * Full model catalog merged from the account cache (`models_cache.json`), custom
    * `model_catalog_json` catalogs, and models named in `config.toml` or a profile. In each item,

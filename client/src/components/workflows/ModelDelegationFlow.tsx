@@ -315,6 +315,8 @@ interface EdgeDatum {
   sourceId: string;
   /** Id of the subagent model node. */
   targetId: string;
+  /** Number of subagents observed on this pair. */
+  count: number;
 }
 
 /** Shows the tooltip for a node, anchored to its SVG element. */
@@ -325,15 +327,15 @@ type HideTipFn = () => void;
 // ── D3 chart renderer ─────────────────────────────────────────────────────────
 
 /** Width of a model box in SVG units. */
-const NODE_W = 160;
+const NODE_W = 162;
 /** Height of a model box in SVG units. */
-const NODE_H = 80;
+const NODE_H = 52;
 /** Corner radius of model boxes. */
-const NODE_RX = 10;
+const NODE_RX = 6;
 /** Horizontal gap between the main-agent and subagent columns. */
-const COL_GAP = 200;
+const COL_GAP = 272;
 /** Vertical distance between rows. */
-const ROW_GAP = 108;
+const ROW_GAP = 62;
 /** Padding around the drawing; the top padding leaves room for the column headings. */
 const PADDING = { top: 40, left: 24, right: 24, bottom: 24 };
 
@@ -357,13 +359,15 @@ function renderFlow(
   edges: EdgeDatum[],
   t: (key: string, options?: Record<string, unknown>) => string,
   showTip: ShowTipFn,
-  hideTip: HideTipFn
+  hideTip: HideTipFn,
+  selection: { current: string | null }
 ): void {
   const allNodes = [...mainNodes, ...subNodes];
 
   const totalRows = Math.max(mainNodes.length, subNodes.length);
   const chartH = totalRows * ROW_GAP + PADDING.top + PADDING.bottom;
   const chartW = NODE_W * 2 + COL_GAP + PADDING.left + PADDING.right;
+  const edgeWidth = (count: number) => Math.min(1.35, 0.65 + Math.log2(count + 1) * 0.12);
 
   const root = d3.select(svg);
   root.selectAll("*").remove();
@@ -386,6 +390,10 @@ function renderFlow(
   });
 
   const g = root.append("g");
+  const nodesLayer = g.append("g");
+  const edgeLayer = g.insert("g", ":first-child");
+  const edgesByNode = new Map<string, Set<string>>();
+  const neutralStroke = "#585b78";
 
   // Column labels
   const labelY = PADDING.top - 16;
@@ -413,7 +421,7 @@ function renderFlow(
   const nodeMap = new Map<string, NodeDatum>(allNodes.map((n) => [n.id, n]));
 
   // Draw edges (cubic bezier curves)
-  edges.forEach(({ sourceId, targetId }) => {
+  edges.forEach(({ sourceId, targetId, count }) => {
     const src = nodeMap.get(sourceId);
     const tgt = nodeMap.get(targetId);
     if (!src || !tgt) return;
@@ -424,40 +432,89 @@ function renderFlow(
     const y2 = tgt.y + NODE_H / 2;
     const cx = (x1 + x2) / 2;
 
-    g.append("path")
+    for (const [id, peer] of [
+      [sourceId, targetId],
+      [targetId, sourceId],
+    ] as const) {
+      let peers = edgesByNode.get(id);
+      if (!peers) edgesByNode.set(id, (peers = new Set()));
+      peers.add(peer);
+    }
+    edgeLayer
+      .append("path")
+      .datum({ sourceId, targetId, count })
+      .attr("data-delegation-edge", "")
       .attr("d", `M${x1},${y1} C${cx},${y1} ${cx},${y2} ${x2},${y2}`)
       .attr("fill", "none")
-      .attr("stroke", "#2a2a3d")
-      .attr("stroke-width", 1.5)
-      .attr("opacity", 0.7);
+      .attr("stroke", neutralStroke)
+      .attr("stroke-width", edgeWidth(count))
+      .attr("opacity", 0.66)
+      .append("title")
+      .text(t("modelDelegation.agentsCount", { count }));
   });
+
+  function select(id: string | null) {
+    selection.current = id;
+    const selectedId = id;
+    const peers = selectedId ? edgesByNode.get(selectedId) : undefined;
+    const color = selectedId
+      ? FAMILY_COLORS[nodeMap.get(selectedId)!.family].stroke
+      : neutralStroke;
+    const paths = edgeLayer.selectAll<SVGPathElement, EdgeDatum>("path");
+    const connected = (edge: EdgeDatum) =>
+      selectedId === edge.sourceId || selectedId === edge.targetId;
+    paths
+      .attr("data-highlighted", (edge) => String(connected(edge)))
+      .attr("stroke", (edge) => (connected(edge) ? color : neutralStroke))
+      .attr("stroke-width", (edge) => edgeWidth(edge.count) + (connected(edge) ? 0.65 : 0))
+      .attr("opacity", (edge) => (!selectedId ? 0.66 : connected(edge) ? 1 : 0.12));
+    paths.filter(connected).raise();
+    nodesLayer
+      .selectAll<SVGGElement, NodeDatum>("[data-delegation-node]")
+      .attr("aria-pressed", (node) => String(node.id === selectedId))
+      .attr("opacity", (node) =>
+        !selectedId || node.id === selectedId || peers?.has(node.id) ? 1 : 0.32
+      )
+      .select<SVGRectElement>(".delegation-card")
+      .attr("stroke-width", (node) => (node.id === selectedId ? 1.5 : 1));
+  }
+
+  root.on("click", () => select(null));
 
   // Draw nodes
   allNodes.forEach((node) => {
     const colors = FAMILY_COLORS[node.family];
-    const ng = g
+    const ng = nodesLayer
       .append("g")
+      .datum(node)
+      .attr("data-delegation-node", "")
       .attr("transform", `translate(${node.x},${node.y})`)
-      .style("cursor", "default")
+      .attr("role", "button")
+      .attr("tabindex", 0)
+      .attr("aria-label", node.label)
+      .attr("aria-pressed", "false")
+      .style("cursor", "pointer")
+      .on("click", (event) => {
+        event.stopPropagation();
+        hideTip();
+        select(selection.current === node.id ? null : node.id);
+      })
+      .on("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          select(selection.current === node.id ? null : node.id);
+        } else if (event.key === "Escape") {
+          select(null);
+        }
+      })
       .on("mouseenter", function () {
         showTip(node, this as SVGGraphicsElement);
       })
       .on("mouseleave", () => hideTip());
 
-    // Border glow rect (slightly larger)
-    ng.append("rect")
-      .attr("x", -1)
-      .attr("y", -1)
-      .attr("width", NODE_W + 2)
-      .attr("height", NODE_H + 2)
-      .attr("rx", NODE_RX + 1)
-      .attr("fill", "none")
-      .attr("stroke", colors.stroke)
-      .attr("stroke-width", 1)
-      .attr("opacity", 0.25);
-
     // Main rect with gradient
     ng.append("rect")
+      .attr("class", "delegation-card")
       .attr("width", NODE_W)
       .attr("height", NODE_H)
       .attr("rx", NODE_RX)
@@ -469,7 +526,7 @@ function renderFlow(
     // Model name
     ng.append("text")
       .attr("x", 12)
-      .attr("y", 22)
+      .attr("y", 16)
       .attr("fill", colors.text)
       .attr("font-size", 11)
       .attr("font-weight", "600")
@@ -479,15 +536,15 @@ function renderFlow(
     // Agent count pill
     ng.append("rect")
       .attr("x", 10)
-      .attr("y", 32)
+      .attr("y", 23)
       .attr("width", 64)
-      .attr("height", 16)
+      .attr("height", 13)
       .attr("rx", 4)
       .attr("fill", colors.badge);
 
     ng.append("text")
       .attr("x", 42)
-      .attr("y", 43.5)
+      .attr("y", 32.5)
       .attr("text-anchor", "middle")
       .attr("fill", colors.text)
       .attr("font-size", 9.5)
@@ -498,7 +555,7 @@ function renderFlow(
     if (node.totalTokens > 0) {
       ng.append("text")
         .attr("x", 12)
-        .attr("y", 66)
+        .attr("y", 46)
         .attr("fill", "#6b7280")
         .attr("font-size", 9.5)
         .attr("font-family", "Inter, sans-serif")
@@ -509,7 +566,7 @@ function renderFlow(
     if (node.side === "main" && node.sessionCount > 0) {
       ng.append("text")
         .attr("x", NODE_W - 10)
-        .attr("y", 66)
+        .attr("y", 46)
         .attr("text-anchor", "end")
         .attr("fill", "#6b7280")
         .attr("font-size", 9.5)
@@ -517,6 +574,7 @@ function renderFlow(
         .text(t("modelDelegation.sessionsCount", { count: node.sessionCount }));
     }
   });
+  if (selection.current) select(nodeMap.has(selection.current) ? selection.current : null);
 }
 
 // ── Component ─────────────────────────────────────────────────────────────────
@@ -529,12 +587,13 @@ export interface ModelDelegationFlowProps {
 
 /**
  * Model delegation chart on the Workflows page: models used by main agents on the left, models used
- * by subagents on the right, and connectors from every main-agent model to every subagent model.
+ * by subagents on the right, and selectable connectors for observed model pairs.
  * Hovering a model shows its agents, sessions, tokens, and share of all agents.
  */
 export function ModelDelegationFlow({ data }: ModelDelegationFlowProps) {
   const { t } = useTranslation("workflows");
   const svgRef = useRef<SVGSVGElement>(null);
+  const selection = useRef<string | null>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
 
@@ -583,7 +642,10 @@ export function ModelDelegationFlow({ data }: ModelDelegationFlowProps) {
 
     const mainNodes: NodeDatum[] = data.mainModels.map((m, i) => ({
       id: `main-${m.model}`,
-      label: formatModelName(m.model) ?? m.model,
+      label:
+        m.model === "unknown"
+          ? t("modelDelegation.unknownModel")
+          : (formatModelName(m.model) ?? m.model),
       family: modelFamily(m.model),
       agentCount: m.agent_count,
       sessionCount: m.session_count,
@@ -595,7 +657,10 @@ export function ModelDelegationFlow({ data }: ModelDelegationFlowProps) {
 
     const subNodes: NodeDatum[] = data.subagentModels.map((m, i) => ({
       id: `sub-${m.model}`,
-      label: formatModelName(m.model) ?? m.model,
+      label:
+        m.model === "unknown"
+          ? t("modelDelegation.unknownModel")
+          : (formatModelName(m.model) ?? m.model),
       family: modelFamily(m.model),
       agentCount: m.agent_count,
       sessionCount: 0,
@@ -605,15 +670,13 @@ export function ModelDelegationFlow({ data }: ModelDelegationFlowProps) {
       y: PADDING.top + i * ROW_GAP,
     }));
 
-    // Connect all main models to all subagent models that share a family, or all if no match
-    const edges: EdgeDatum[] = [];
-    mainNodes.forEach((mn) => {
-      subNodes.forEach((sn) => {
-        edges.push({ sourceId: mn.id, targetId: sn.id });
-      });
-    });
+    const edges: EdgeDatum[] = (data.links ?? []).map((link) => ({
+      sourceId: `main-${link.source_model}`,
+      targetId: `sub-${link.target_model}`,
+      count: link.agent_count,
+    }));
 
-    renderFlow(svgRef.current, mainNodes, subNodes, edges, t, showTip, hideTip);
+    renderFlow(svgRef.current, mainNodes, subNodes, edges, t, showTip, hideTip, selection);
     hideTip();
   }, [data, hasData, t, showTip, hideTip]);
 
@@ -639,12 +702,13 @@ export function ModelDelegationFlow({ data }: ModelDelegationFlowProps) {
 
   return (
     <div ref={containerRef} className="w-full overflow-x-auto relative" onMouseLeave={hideTip}>
+      <p className="mb-2 text-xs text-gray-400">{t("modelDelegation.selectionHint")}</p>
       <svg
         ref={svgRef}
-        className="w-full"
-        style={{ minHeight: 120 }}
+        className="mx-auto block w-full max-w-[644px]"
+        style={{ minWidth: 460, minHeight: 120 }}
         aria-label={t("modelDelegation.ariaLabel")}
-        role="img"
+        role="group"
       />
       <div
         ref={tipRef}

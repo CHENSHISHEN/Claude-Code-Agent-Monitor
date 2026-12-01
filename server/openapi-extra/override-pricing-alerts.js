@@ -306,13 +306,22 @@ module.exports = {
           "`breakdown`, `feature_costs` (web-search surcharge, code-execution " +
           "container time with the org free-hours allowance applied), " +
           "`unpriced_models` (usage with no matching rule, contributing $0 so the " +
-          "total stays honest), and `daily_costs` bucketed by local calendar day. " +
+          "total stays honest), and `daily_costs` bucketed by recorded call date or session start " +
+          "when call timestamps are unavailable. The local Codex scope includes compressed " +
+          "rollouts before their sessions are imported. Pass `time_zone` for IANA time zone boundaries. " +
           "Pass `tz_offset` (minutes; the JS `Date.getTimezoneOffset()` value, " +
           "e.g. 300 for US Eastern, -120 for CEST) so day boundaries align with " +
           "the viewer's timezone; omitted/invalid offsets fall back to UTC. " +
           "Honors the `sources` data-scope filter, like the sessions / stats / " +
           "analytics endpoints, so the reported cost matches the active scope.",
         parameters: [
+          {
+            name: "time_zone",
+            in: "query",
+            schema: { type: "string" },
+            description: "IANA time zone for daily cost buckets. Falls back to tz_offset.",
+            example: "Europe/Paris",
+          },
           {
             name: "tz_offset",
             in: "query",
@@ -343,8 +352,8 @@ module.exports = {
             schema: { type: "string" },
             description:
               "Optional window start for the Analytics time-range selector: a UTC ISO " +
-              "instant or a bare YYYY-MM-DD date (server-local midnight). Filters on the " +
-              "owning session's `started_at`.",
+              "instant or a bare YYYY-MM-DD date (server-local midnight). Uses the recorded " +
+              "call timestamp or the owning session's started_at when unavailable.",
             example: "2026-11-27T00:00:00.000Z",
           },
           {

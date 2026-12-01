@@ -67,7 +67,7 @@ function buildArgv({ prompt, mode, model, permissionMode, resumeSessionId, effor
   const argv = [];
   if (mode === "headless") {
     argv.push("-p", prompt);
-  } else {
+  } else if (prompt.trim()) {
     argv.push("-i", prompt);
   }
   if (permissionMode === "acceptEdits") argv.push("--mode", "accept-edits");
@@ -193,7 +193,10 @@ function scheduleReap(id) {
  */
 function spawnRun(args) {
   const { prompt, mode, cwd, model, permissionMode, resumeSessionId, effort } = args || {};
-  if (typeof prompt !== "string" || !prompt.trim()) {
+  if (
+    typeof prompt !== "string" ||
+    (!prompt.trim() && !(mode === "conversation" && resumeSessionId))
+  ) {
     const err = new Error("prompt is required");
     err.code = "EBADPROMPT";
     throw err;

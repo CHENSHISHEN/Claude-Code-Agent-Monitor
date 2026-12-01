@@ -7,10 +7,11 @@
 
 const { Router } = require("express");
 const { stmts, db, readCostQuery, GPT_FAST_LONG_FIELDS } = require("../db");
-const { parseSources, sourceColumnClause } = require("../lib/source-filter");
-const { parseProviders, providerColumnClause } = require("../lib/provider-filter");
+const { parseSources } = require("../lib/source-filter");
+const { parseProviders } = require("../lib/provider-filter");
 const { resolveCursorSessionId } = require("../lib/cursor-session-identity");
 const { parseTimeRange } = require("../lib/time-range");
+const { usageProjectionQuery } = require("../lib/scoped-stats");
 const {
   WEB_SEARCH_PER_1K_SEARCHES,
   CODE_EXEC_PER_HOUR,
@@ -713,11 +714,6 @@ router.delete("/:pattern", (req, res) => {
 router.get("/cost", async (req, res, next) => {
   try {
     const rawOffset = parseInt(req.query.tz_offset, 10);
-    const tzModifier = Number.isFinite(rawOffset) ? `${-rawOffset} minutes` : "+0 minutes";
-    const sourceScope = sourceColumnClause(parseSources(req), "s.source");
-    const providerScope = providerColumnClause(parseProviders(req), "s.provider");
-    // Optional time window (Analytics range selector): ISO instants or bare
-    // local dates, applied to the owning session's started_at.
     const range = parseTimeRange(req.query);
     if (range === undefined) {
       return res.status(400).json({
@@ -727,46 +723,16 @@ router.get("/cost", async (req, res, next) => {
         },
       });
     }
-    const clauses = [sourceScope.clause, providerScope.clause].filter(Boolean);
-    const params = [...sourceScope.params, ...providerScope.params];
-    if (range?.from) {
-      clauses.push("s.started_at >= ?");
-      params.push(range.from);
-    }
-    if (range?.to) {
-      clauses.push("s.started_at < ?");
-      params.push(range.to);
-    }
-    const whereClause = clauses.length > 0 ? `WHERE ${clauses.join(" AND ")}` : "";
-
     const { dailyTokens, rules, gptRules, cursorRules } = await readCostQuery(
-      `SELECT
-        DATE(s.started_at, ?) as date,
-        s.provider as provider,
-        tu.model as model,
-        tu.speed as speed,
-        tu.inference_geo as inference_geo,
-        tu.service_tier as service_tier,
-        tu.context_size as context_size,
-        SUM(tu.input_tokens + tu.baseline_input) as input_tokens,
-        SUM(tu.output_tokens + tu.baseline_output) as output_tokens,
-        SUM(tu.cache_read_tokens + tu.baseline_cache_read) as cache_read_tokens,
-        SUM(tu.cache_write_tokens + tu.baseline_cache_write) as cache_write_tokens,
-        SUM(tu.cache_write_1h_tokens + tu.baseline_cache_write_1h) as cache_write_1h_tokens,
-        SUM(tu.web_search_requests + tu.baseline_web_search) as web_search_requests,
-        SUM(tu.web_fetch_requests + tu.baseline_web_fetch) as web_fetch_requests,
-        SUM(tu.code_execution_requests + tu.baseline_code_execution) as code_execution_requests
-      FROM token_usage tu
-      JOIN sessions s ON s.id = tu.session_id
-      ${whereClause}
-      GROUP BY 1, s.provider, tu.model, tu.speed, tu.inference_geo, tu.service_tier, tu.context_size`,
-      [tzModifier, ...params]
+      usageProjectionQuery(
+        parseSources(req),
+        parseProviders(req),
+        range,
+        rawOffset,
+        req.query.time_zone
+      )
     );
     if (res.destroyed) return;
-    // Price the date-split rows so each day's usage bills at the rate effective on
-    // that date (e.g. Sonnet 5's intro discount before 2026-08-31, standard after).
-    // Coverage equals the undated aggregate — token_usage cascades with sessions,
-    // so the INNER JOIN drops nothing — and the breakdown re-collapses per model.
     const result = calculateProviderCost(dailyTokens, rules, gptRules, cursorRules);
     const daily_costs = calculateDailyCosts(dailyTokens, rules, gptRules, cursorRules);
     res.json({ ...result, daily_costs });

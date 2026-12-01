@@ -470,7 +470,7 @@ The OpenAPI spec is generated from `server/openapi.js` (`createOpenApiSpec()`), 
 | `PATCH` | `/api/agents/:id`   | Update agent                                     |
 | `GET`   | `/api/events`       | List events (`session_id`, `limit`, `offset`)   |
 | `GET`   | `/api/stats`        | Dashboard aggregate counters                     |
-| `GET`   | `/api/analytics`    | Analytics aggregates for charts/trends           |
+| `GET`   | `/api/analytics`    | Daily usage including compressed local Codex history, model totals, estimated date coverage, tools, events, and sessions |
 | `GET`   | `/api/metrics`      | Prometheus / OpenMetrics exposition (text; v0.0.4) |
 
 **Prometheus metrics (`GET /api/metrics`).** Exposes the dashboard's live counters — `ccam_sessions`/`ccam_agents` by status, `ccam_events_total`, `ccam_tokens_total` by kind, `ccam_websocket_clients`, `ccam_remote_sources` by enabled state, `ccam_process_uptime_seconds`/`ccam_process_resident_memory_bytes`, and `ccam_build_info{version}` — in the Prometheus v0.0.4 text-exposition format for scraping into Prometheus / Grafana (`server/routes/metrics.js`). Values come from the same `server/db.js` prepared statements the REST API uses, so they match the UI; status series are enumerated so a gauge never drops out of the exposition at zero. The route is read-only and, being under `/api`, sits behind both the Host-header (DNS-rebinding) guard and the optional `DASHBOARD_TOKEN` guard: a non-loopback scraper (e.g. Prometheus in Docker via `host.docker.internal`) must be allowlisted with `DASHBOARD_ALLOWED_HOSTS` or it gets `403 EBADHOST`, and must send the token when one is set. A ready-to-run Prometheus + Grafana stack with four auto-provisioned dashboards (default home **CCAM — Overview**) lives in [`monitoring/`](../monitoring/README.md).
@@ -751,7 +751,7 @@ Webhook targets use HTTPS for hosted providers. The `generic` and `n8n` types al
 
 ### Claude Config Explorer (`/api/cc-config`)
 
-Reads — and carefully gated mutations for low-risk text-file artifacts — for every Claude Code configuration surface. Claude home resolves as `CLAUDE_HOME || CLAUDE_CONFIG_DIR || ~/.claude`; the global state file follows `$CLAUDE_CONFIG_DIR/.claude.json` when set. File reads canonicalize both the requested path and allowed roots with `realpath`, so symlinks cannot escape the resolved Claude home, the project `.claude/` directory, or the project `CLAUDE.md`. Mutations always create timestamped backups under `<root>/cc-config-backups/<type>/` before writing.
+Reads — and carefully gated mutations for low-risk text-file artifacts — for every Claude Code configuration surface. Claude home resolves as `CLAUDE_HOME || CLAUDE_CONFIG_DIR || ~/.claude`; the global state file follows `$CLAUDE_CONFIG_DIR/.claude.json` when set. File previews canonicalize paths. A direct directory link in the user's Claude skills folder can preview its regular `SKILL.md` through its installed path. Directory-linked skills reject writes and deletion. Mutations always create timestamped backups under `<root>/cc-config-backups/<type>/` before writing.
 
 | Method   | Path                                  | Description |
 | -------- | ------------------------------------- | ----------- |
@@ -759,6 +759,7 @@ Reads — and carefully gated mutations for low-risk text-file artifacts — for
 | `GET`    | `/api/cc-config/skills`               | Skills with parsed frontmatter, `?scope=user\|project\|all` |
 | `GET`    | `/api/cc-config/agents`               | Subagents under `<scope>/.claude/agents/*.md` |
 | `GET`    | `/api/cc-config/commands`             | Slash commands under `<scope>/.claude/commands/*.md` |
+| `GET` | `/api/cc-config/command-history?provider=…` | Recorded slash-command names and counts from the selected local agent history |
 | `GET`    | `/api/cc-config/output-styles`        | Output styles under `<scope>/.claude/output-styles/*.md` |
 | `GET`    | `/api/cc-config/plugins`              | Installed plugins joined with `enabledPlugins` + per-plugin `contributes` count + `plugin.json` metadata |
 | `GET`    | `/api/cc-config/marketplaces`         | `known_marketplaces.json` enriched with each marketplace's own `marketplace.json` |
@@ -770,10 +771,12 @@ Reads — and carefully gated mutations for low-risk text-file artifacts — for
 | `GET`    | `/api/cc-config/statusline`           | `settings.json.statusLine` config + script content if present |
 | `GET`    | `/api/cc-config/settings`             | User / project / project-local settings JSON, secret keys redacted |
 | `GET`    | `/api/cc-config/memory`               | `CLAUDE.md` files at user + project scope. Also returns the per-project file-based memory store as `scope:"auto-memory"` items (each carrying `project`, `name`, `isIndex`, and parsed `frontmatter`) — every `*.md` under `~/.claude/projects/<slug>/memory/` |
-| `GET`    | `/api/cc-config/file?path=…`          | Body of a single file (path-contained to allowed roots) |
+| `GET`    | `/api/cc-config/file?path=…`          | Body of one file under Claude home or project config, project CLAUDE.md, or the regular SKILL.md of a directly linked user skill. |
 | `GET`    | `/api/cc-config/backups[?scope=&type=]` | Listing of all timestamped backups. Also lists `scope:"auto-memory"` backups (each carrying `project`) |
 | `PUT`    | `/api/cc-config/file`                 | Create or overwrite a text-file artifact (skills/agents/commands/output-styles/memory). Body: `{ scope, type, name?, content }`. Auto-backs-up if file exists. Atomic temp + rename. 256 KB cap. Per-project file-based memory is also editable via `{ scope: "auto-memory", type: "auto-memory", project, name }` — backups land under `<memory-dir>/.cc-config-backups/auto-memory/`, and an invalid project slug returns `EBADPROJECT` |
 | `DELETE` | `/api/cc-config/file`                 | Backup-then-delete a text-file artifact. Skill dirs are backed up whole before recursive removal |
+
+The global workflow graph combines scoped events and agent data with available Codex rollouts. Execution counts refer to distinct sessions with evidence. Cached rollout summaries are refreshed when the underlying file changes.
 
 ### Codex Config Explorer (`/api/codex-config`)
 
@@ -1834,3 +1837,9 @@ Local watchdog, boot reaping, and Codex discovery now await bounded asynchronous
 Remote retries preserve `last_error` and the status-message `error` field while checking. Settings labels it as the last error during retry; a successful sync clears the diagnostic. Previously imported rows and the last successful receipt remain available when transport fails.
 
 The built-in SQLite adapter isolates nested transaction callbacks with savepoints, so a failed session import rolls back without aborting the surrounding batch. API reader failures retain their HTTP status and use a structured JSON error without SQL details or a stack. Changing connection settings or disabling a syncing source resets its obsolete live status while preserving the last successful receipt.
+
+Analytics accepts `granularity=hour|day|week|month` and returns range-aware token, cost and event series alongside the daily calendar fields. Hourly token buckets use recorded call times.
+
+Token series preserve per-model input/output/cache dimensions for the stacked and line charts. The annual calendar uses a separate all-history read within the same source and agent scope.
+
+Codex transcript reads with `harness=1` return bounded turn and tool evidence alongside the normal page. The Codex and Antigravity configuration overviews include read-only local subagent metadata.

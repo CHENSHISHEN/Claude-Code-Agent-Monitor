@@ -140,6 +140,10 @@
  *   changing its name, shape, or timing.
  * - `SubagentEffectivenessItem` (interface) — exported contract; search downstream imports and
  *   tests before changing its name, shape, or timing.
+ * - `TokenUsagePoint` (interface) — exported contract; search downstream imports and tests before
+ *   changing its name, shape, or timing.
+ * - `TokenUsageSlice` (interface) — exported contract; search downstream imports and tests before
+ *   changing its name, shape, or timing.
  * - `ToolFlowData` (interface) — exported contract; search downstream imports and tests before
  *   changing its name, shape, or timing.
  * - `ToolFlowTransition` (interface) — exported contract; search downstream imports and tests
@@ -308,6 +312,10 @@
  *   test selection.
  * - `SubagentEffectivenessItem` (interface) — top-level declaration that helps orient code review
  *   and focused test selection.
+ * - `TokenUsagePoint` (interface) — top-level declaration that helps orient code review and focused
+ *   test selection.
+ * - `TokenUsageSlice` (interface) — top-level declaration that helps orient code review and focused
+ *   test selection.
  * - `ToolFlowData` (interface) — top-level declaration that helps orient code review and focused
  *   test selection.
  * - `ToolFlowTransition` (interface) — top-level declaration that helps orient code review and
@@ -1519,8 +1527,28 @@ export interface Stats {
  * by the server for direct binding to charts (most-used-first, or oldest-day
  * first for the time series).
  */
+/** Token dimensions shared by model summaries, stacked trends and the calendar. */
+export interface TokenUsageSlice {
+  provider: string;
+  model: string;
+  tokens: number;
+  estimated_tokens?: number;
+  input_tokens?: number;
+  output_tokens?: number;
+  cache_read_tokens?: number;
+  cache_write_tokens?: number;
+}
+
+export interface TokenUsagePoint {
+  date: string;
+  tokens: number;
+  estimated_tokens?: number;
+  cost?: number;
+  breakdown?: TokenUsageSlice[];
+}
+
 export interface Analytics {
-  /** Lifetime token totals across every session, by bucket. */
+  /** Token totals in the selected scope and date range, by bucket. */
   tokens: {
     /** Sum of fresh (non-cached) input tokens billed as standard input. */
     total_input: number;
@@ -1537,10 +1565,17 @@ export interface Analytics {
   /** Event counts bucketed by local calendar day, for the activity chart. Each
    *  `date` is a `YYYY-MM-DD` day in the viewer's timezone; oldest first. */
   daily_events: Array<{ date: string; count: number }>;
-  /** Token consumption (input+output+cache read+write) bucketed by the owning
-   *  session's start day, for the activity chart's token mode. Dates use the
-   *  same `YYYY-MM-DD` shape as `daily_events`. */
-  daily_tokens: Array<{ date: string; tokens: number }>;
+  /** Token consumption by recorded call date, with session-start attribution for undated usage. */
+  daily_tokens: TokenUsagePoint[];
+  /** Range-aware call-time buckets. Daily fields remain available for the calendar. */
+  series?: {
+    granularity: "hour" | "day" | "week" | "month";
+    tokens: TokenUsagePoint[];
+    events: Array<{ date: string; count: number }>;
+  };
+  estimated_tokens?: number;
+  tokens_by_model?: TokenUsageSlice[];
+  daily_token_breakdown?: Array<TokenUsageSlice & { date: string }>;
   /** New-session counts bucketed by local calendar day (same `YYYY-MM-DD`
    *  bucketing as `daily_events`). */
   daily_sessions: Array<{ date: string; count: number }>;
@@ -2481,6 +2516,8 @@ export interface OrchestrationData {
    *  at least one, so `total / sessions` is the average compactions per
    *  compacting session. */
   compactions: { total: number; sessions: number };
+  /** Number of distinct scoped sessions with evidence of each execution element. */
+  execution?: Record<string, number>;
 }
 
 /** One tool→tool adjacency edge: `target` ran immediately after `source`
@@ -2561,9 +2598,10 @@ export interface ModelDelegationData {
   /** Models used by main agents, with agent/session counts, most-used first.
    *  `session_count` disambiguates "one busy session" from "many sessions". */
   mainModels: Array<{ model: string; agent_count: number; session_count: number }>;
-  /** Models used by subagents (approximated via the owning session's model,
-   *  since subagents don't always report their own model). */
+  /** Models recorded by subagents, including an unknown bucket for missing model evidence. */
   subagentModels: Array<{ model: string; agent_count: number }>;
+  /** Observed model pairs grouped by the main model in each subagent's session. */
+  links?: Array<{ source_model: string; target_model: string; agent_count: number }>;
   /** Token totals grouped by model, most total tokens first. Lets the panel show
    *  which model soaks up the most tokens, split by bucket. */
   tokensByModel: Array<{
@@ -3028,6 +3066,9 @@ export const AWAITING_REASON_CONFIG: Record<
  *  Anthropic Messages API content-block shapes as they appear in a Claude
  *  Code session's raw JSONL transcript. */
 export interface TranscriptContent {
+  /** Provenance for a successful skill-file read observed by the runtime. */
+  harness_evidence?: "skill-read";
+  harness_mcp?: { server: string; method: string };
   /** Block kind; selects which of the optional fields below are populated.
    *  "thinking" is the model's extended-reasoning trace; "text" is normal prose;
    *  "tool_use"/"tool_result" are the two halves of a tool round-trip. */
@@ -3069,9 +3110,21 @@ export type TranscriptSender = "user" | "assistant" | "orchestrator" | "system" 
  * carrying its detail in `event_kind`/`title` rather than `content`.
  */
 export interface TranscriptMessage {
+  /** Provider-recorded turn identity returned by the harness transcript view. */
+  harness_turn_id?: string;
+  /** Allowlisted declarations from the preceding recorded Codex turn_context.
+   *  These describe historical policy, not proof of effective sandbox execution. */
+  harness_context?: {
+    sandbox_policy?: "read-only" | "workspace-write" | "danger-full-access" | "external-sandbox";
+    approval_policy?: "untrusted" | "on-failure" | "on-request" | "never";
+  };
+  /** Source line when available, used for stable rendering across pagination. */
+  line?: number;
   /** Stable provider-local identity used to merge live refresh windows. Cursor
    *  supplies this while prompt history hands off to the canonical transcript. */
   id?: string;
+  /** Assistant response identity, shared by streamed blocks of the same model call. */
+  model_call_id?: string;
   /** Raw JSONL line type. "session_event" is a synthetic marker (see
    *  `event_kind`/`title`) injected by the server, not a real transcript line. */
   type: "user" | "assistant" | "session_event";
@@ -3110,6 +3163,8 @@ export interface TranscriptMessage {
  *  transcript messages, paginated by JSONL line number rather than offset so
  *  the client can page forward/backward through a live-growing file. */
 export interface TranscriptResult {
+  /** Bounded Codex prompt and observed execution history for the harness. */
+  harness_messages?: TranscriptMessage[];
   /** The messages on this page; see {@link TranscriptMessage}. */
   messages: TranscriptMessage[];
   /** Valid messages seen so far; exact for a fully-read file, a lower bound

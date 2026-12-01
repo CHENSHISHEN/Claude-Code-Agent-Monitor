@@ -584,6 +584,11 @@ function createOpenApiSpec() {
           type: "object",
           required: ["type"],
           properties: {
+            harness_evidence: { type: "string", enum: ["skill-read"] },
+            harness_mcp: {
+              type: "object",
+              properties: { server: { type: "string" }, method: { type: "string" } },
+            },
             type: {
               type: "string",
               enum: ["text", "tool_use", "tool_result", "thinking", "image"],
@@ -615,6 +620,23 @@ function createOpenApiSpec() {
           type: "object",
           required: ["type", "content"],
           properties: {
+            harness_turn_id: { type: "string" },
+            harness_context: {
+              type: "object",
+              description:
+                "Allowlisted historical Codex turn_context declarations. These are policy context, not evidence of effective sandbox isolation.",
+              properties: {
+                sandbox_policy: {
+                  type: "string",
+                  enum: ["read-only", "workspace-write", "danger-full-access", "external-sandbox"],
+                },
+                approval_policy: {
+                  type: "string",
+                  enum: ["untrusted", "on-failure", "on-request", "never"],
+                },
+              },
+            },
+
             id: {
               type: "string",
               description:
@@ -643,6 +665,10 @@ function createOpenApiSpec() {
               description: "JSONL line number the message was parsed from (pagination cursor).",
             },
             model: { type: "string" },
+            model_call_id: {
+              type: "string",
+              description: "Shared identity for the streamed assistant blocks of one model call.",
+            },
             usage: {
               type: "object",
               properties: {
@@ -667,6 +693,11 @@ function createOpenApiSpec() {
           type: "object",
           required: ["messages", "total", "has_more", "last_line", "first_line"],
           properties: {
+            harness_messages: {
+              type: "array",
+              items: { $ref: "#/components/schemas/TranscriptMessage" },
+              maxItems: 500,
+            },
             messages: {
               type: "array",
               items: { $ref: "#/components/schemas/TranscriptMessage" },
@@ -915,6 +946,20 @@ function createOpenApiSpec() {
             sessions_by_status: { $ref: "#/components/schemas/CountMap" },
           },
         },
+        TokenUsageSlice: {
+          type: "object",
+          required: ["provider", "model", "tokens"],
+          properties: {
+            provider: { type: "string" },
+            model: { type: "string" },
+            tokens: { type: "integer" },
+            estimated_tokens: { type: "integer" },
+            input_tokens: { type: "integer" },
+            output_tokens: { type: "integer" },
+            cache_read_tokens: { type: "integer" },
+            cache_write_tokens: { type: "integer" },
+          },
+        },
         AnalyticsResponse: {
           type: "object",
           required: [
@@ -932,6 +977,55 @@ function createOpenApiSpec() {
             "sessions_by_status",
           ],
           properties: {
+            series: {
+              type: "object",
+              description:
+                "Range-aware buckets at the requested granularity, with recorded call times for hourly tokens and costs.",
+              properties: {
+                granularity: { type: "string", enum: ["hour", "day", "week", "month"] },
+                tokens: {
+                  type: "array",
+                  items: {
+                    type: "object",
+                    properties: {
+                      date: { type: "string" },
+                      tokens: { type: "integer" },
+                      estimated_tokens: { type: "integer" },
+                      cost: { type: "number" },
+                      breakdown: {
+                        type: "array",
+                        items: { $ref: "#/components/schemas/TokenUsageSlice" },
+                      },
+                    },
+                  },
+                },
+                events: {
+                  type: "array",
+                  items: {
+                    type: "object",
+                    properties: { date: { type: "string" }, count: { type: "integer" } },
+                  },
+                },
+              },
+            },
+            estimated_tokens: {
+              type: "integer",
+              description:
+                "Token count attributed to session start because call time is unavailable.",
+            },
+            tokens_by_model: {
+              type: "array",
+              items: { $ref: "#/components/schemas/TokenUsageSlice" },
+            },
+            daily_token_breakdown: {
+              type: "array",
+              items: {
+                allOf: [
+                  { $ref: "#/components/schemas/TokenUsageSlice" },
+                  { type: "object", properties: { date: { type: "string" } } },
+                ],
+              },
+            },
             tokens: {
               type: "object",
               required: ["total_input", "total_output", "total_cache_read", "total_cache_write"],
@@ -960,13 +1054,17 @@ function createOpenApiSpec() {
             },
             daily_tokens: {
               description:
-                "Daily token consumption (input+output+cache read+write), bucketed by the " +
-                "owning session's start day. token_usage rows carry no per-request timestamp.",
+                "Daily token consumption (input+output+cache read+write) grouped by recorded " +
+                "call date. estimated_tokens is the subset attributed to session start.",
               type: "array",
               items: {
                 type: "object",
                 required: ["date", "tokens"],
-                properties: { date: { type: "string" }, tokens: { type: "integer" } },
+                properties: {
+                  date: { type: "string" },
+                  tokens: { type: "integer" },
+                  estimated_tokens: { type: "integer" },
+                },
               },
             },
             daily_sessions: {

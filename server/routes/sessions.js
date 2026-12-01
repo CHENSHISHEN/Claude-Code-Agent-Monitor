@@ -1133,6 +1133,20 @@ function codexToolOutput(output) {
   return truncate(JSON.stringify(output || ""), 10240);
 }
 
+/** Historical declarations only: never forward paths, environment or policy objects wholesale. */
+function codexHarnessContext(payload) {
+  const context = {};
+  const sandbox = payload?.sandbox_policy;
+  const policy = typeof sandbox === "string" ? sandbox : sandbox?.type;
+  if (["read-only", "workspace-write", "danger-full-access", "external-sandbox"].includes(policy)) {
+    context.sandbox_policy = policy;
+  }
+  if (["untrusted", "on-failure", "on-request", "never"].includes(payload?.approval_policy)) {
+    context.approval_policy = payload.approval_policy;
+  }
+  return Object.keys(context).length ? context : undefined;
+}
+
 /** Translate Codex rollout records into the shared conversation DTO. */
 function parseCodexMessage(entry, line) {
   if (entry.type === "event_msg" && entry.payload?.type === "user_message") {
@@ -1148,19 +1162,35 @@ function parseCodexMessage(entry, line) {
       content: [{ type: "text", text: truncate(text, 10240) }],
       line,
       _codexUserKind: "event",
+      harness_turn_id: entry.payload.turn_id,
     };
   }
   if (entry.type !== "response_item") return null;
   const item = entry.payload || {};
   const timestamp = entry.timestamp || null;
   if (item.type === "message") {
+    const metadata = item.internal_chat_message_metadata_passthrough;
+    const kinds = metadata?.content_item_kinds;
+    if (
+      item.role === "user" &&
+      Array.isArray(kinds) &&
+      !kinds.some((kind) => kind === "user.text" || kind === "user.image")
+    )
+      return null;
     const content = codexMessageContent(item.content);
     const text = content
       .filter((block) => block.type === "text")
       .map((block) => block.text || "")
       .join("\n");
     // Codex injects this descriptor at session start; it is not a human turn.
-    if ((!text.trim() && content.length === 0) || text.trim().startsWith("<environment_context>")) {
+    if (
+      (!text.trim() && content.length === 0) ||
+      (item.role === "user" &&
+        !Array.isArray(kinds) &&
+        /^(?:<(?:environment_context|turn_aborted|subagent_notification|system-reminder)(?:[>\s])|# AGENTS\.md instructions\b)/.test(
+          text.trimStart()
+        ))
+    ) {
       return null;
     }
     // `event_msg:user_message` is Codex's durable human-turn record. A matching
@@ -1174,6 +1204,7 @@ function parseCodexMessage(entry, line) {
       timestamp,
       content,
       line,
+      harness_turn_id: metadata?.turn_id,
       ...(item.role === "user" ? { _codexUserKind: "response" } : {}),
     };
   }
@@ -1185,7 +1216,13 @@ function parseCodexMessage(entry, line) {
       content: [
         {
           type: "tool_use",
-          name: item.name || "tool",
+          name:
+            typeof item.namespace === "string" &&
+            item.namespace.startsWith("mcp__") &&
+            typeof item.name === "string" &&
+            !item.name.startsWith("mcp__")
+              ? `${item.namespace}__${item.name}`
+              : item.name || "tool",
           id: item.call_id || null,
           input: codexToolInput(item.arguments ?? item.input),
         },
@@ -1212,12 +1249,117 @@ function parseCodexMessage(entry, line) {
   return null;
 }
 
-async function readCodexTranscript(jsonlPath, { limit, afterLine, beforeLine, offset }) {
+/** Extract the skill name from a path under a provider's skills directory. */
+function codexReadSkills(item) {
+  const names = new Set();
+  if (item?.type !== "CommandExecution" || item.exit_code !== 0) return names;
+  const addPath = (file, failures = []) => {
+    const match = /(?:^|[\\/])skills[\\/](?:[^\\/]+[\\/])*([^\\/]+)[\\/]SKILL\.md$/i.exec(file);
+    if (!match) return;
+    const folder = match[1];
+    const expanded =
+      folder.startsWith("{") && folder.endsWith("}") ? folder.slice(1, -1).split(",") : [folder];
+    for (const name of expanded) {
+      if (!/^[\w.-]+$/.test(name) || name === "." || name === "..") continue;
+      if (failures.some((line) => line.includes("/" + name + "/SKILL.md"))) continue;
+      names.add(name);
+    }
+  };
+
+  const output = typeof item.aggregated_output === "string" ? item.aggregated_output : "";
+  const failures = output
+    .split("\n")
+    .filter((line) =>
+      /^(?:cat|sed|head|tail|bat): .*?(?:No such file|not found|Permission denied|cannot open)/i.test(
+        line
+      )
+    );
+  for (const parsed of Array.isArray(item.parsed_cmd) ? item.parsed_cmd : []) {
+    if (parsed?.type === "read" && typeof parsed.path === "string") addPath(parsed.path, failures);
+  }
+
+  // Compound commands can be labeled unknown by Codex. Use the completed
+  // shell item's argv and output, never a path mentioned in chat or a search.
+  const argv = item.command;
+  const shell = Array.isArray(argv) && /(?:^|[/\\])(?:bash|zsh|sh)$/.test(argv[0] || "");
+  const command = shell && /^-[a-z]*c[a-z]*$/i.test(argv[1] || "") ? argv[2] : null;
+  if (typeof command === "string" && command.includes("SKILL.md") && output.trim()) {
+    for (const [, args] of command.matchAll(
+      /(?:^|[;&|\n])\s*(?:cat|sed|head|tail|bat)\s+([^;&|\n]+)/g
+    )) {
+      for (const [file] of args.matchAll(
+        /(?:^|[\\/])skills[\\/][^\s"';&|]+[\\/]SKILL\.md(?=[\s"']|$)/gi
+      )) {
+        addPath(file, failures);
+      }
+    }
+  }
+  return names;
+}
+
+/** Structured completion records expose calls hidden inside the unified exec wrapper. */
+function codexHarnessObservation(entry, line) {
+  const payload =
+    entry.type === "event_msg" && entry.payload?.type === "item_completed" ? entry.payload : null;
+  const item = payload?.item;
+  if (!item || typeof item.id !== "string" || !["completed", "failed"].includes(item.status))
+    return null;
+  const content = [];
+  if (
+    item.type === "McpToolCall" &&
+    typeof item.server === "string" &&
+    item.server &&
+    typeof item.tool === "string" &&
+    item.tool
+  ) {
+    content.push(
+      {
+        type: "tool_use",
+        id: item.id,
+        name: `mcp__${item.server}__${item.tool}`,
+        harness_mcp: { server: item.server, method: item.tool },
+      },
+      { type: "tool_result", id: item.id, is_error: item.status === "failed" }
+    );
+  } else if (item.type === "CommandExecution") {
+    const skills = codexReadSkills(item);
+    for (const skill of skills) {
+      const id = `${item.id}:skill-read:${skill}`;
+      content.push(
+        { type: "tool_use", id, name: "Skill", input: { skill }, harness_evidence: "skill-read" },
+        { type: "tool_result", id, is_error: false }
+      );
+    }
+  }
+  if (!content.length) return null;
+  const started = new Date(payload.started_at_ms);
+  return {
+    type: "assistant",
+    sender: "tool",
+    timestamp:
+      Number.isFinite(payload.started_at_ms) && Number.isFinite(started.getTime())
+        ? started.toISOString()
+        : entry.timestamp || null,
+    harness_turn_id: payload.turn_id,
+    line,
+    content,
+  };
+}
+
+async function readCodexTranscript(jsonlPath, { limit, afterLine, beforeLine, offset, harness }) {
   const messages = [];
+  const harnessMessages = [];
   let lineNum = 0;
   let total = 0;
   let hasMore = false;
   let previousCodexUserResponse = null;
+  let harnessContext;
+  let contextUsed = false;
+  let turnId;
+  const collect = (message) => {
+    harnessMessages.push(message);
+    if (harnessMessages.length > 500) harnessMessages.shift();
+  };
   const rl = createTranscriptLineReader(jsonlPath);
 
   for await (const line of rl) {
@@ -1229,9 +1371,45 @@ async function readCodexTranscript(jsonlPath, { limit, afterLine, beforeLine, of
     } catch {
       continue;
     }
+    if (beforeLine !== null && lineNum >= beforeLine) break;
+    if (entry.type === "event_msg" && entry.payload?.type === "task_started") {
+      turnId = entry.payload.turn_id;
+    }
+    if (entry.type === "turn_context") {
+      turnId = entry.payload?.turn_id || turnId;
+      // Replacement, including an empty/unknown policy: never carry fields from an older declaration.
+      harnessContext = codexHarnessContext(entry.payload);
+      contextUsed = false;
+      continue;
+    }
+    if (
+      entry.type === "session_meta" ||
+      (entry.type === "event_msg" &&
+        (["task_complete", "turn_aborted"].includes(entry.payload?.type) ||
+          (entry.payload?.type === "task_started" && contextUsed)))
+    ) {
+      harnessContext = undefined;
+      contextUsed = false;
+    }
+    if (harness && (afterLine === null || lineNum > afterLine)) {
+      const observation = codexHarnessObservation(entry, lineNum);
+      if (observation) {
+        observation.harness_turn_id ||= turnId;
+        collect(observation);
+      }
+    }
     const message = parseCodexMessage(entry, lineNum);
     if (!message) continue;
-    if (beforeLine !== null && lineNum >= beforeLine) break;
+    if (harness) message.harness_turn_id ||= turnId;
+    else delete message.harness_turn_id;
+    if (message.sender === "user" && contextUsed) {
+      harnessContext = undefined;
+      contextUsed = false;
+    }
+    if (harnessContext && (message.sender === "assistant" || message.sender === "tool")) {
+      message.harness_context = { ...harnessContext };
+      contextUsed = true;
+    }
     const messageText = message.content
       .filter((content) => content.type === "text")
       .map((content) => content.text || "")
@@ -1251,6 +1429,13 @@ async function readCodexTranscript(jsonlPath, { limit, afterLine, beforeLine, of
       continue;
     }
     total++;
+    if (harness && beforeLine === null && afterLine === null && message.sender === "user")
+      collect({
+        ...message,
+        content: message.content.map((block) =>
+          block.type === "image" ? { type: "image" } : block
+        ),
+      });
     // Track response-user records even before an `after` cursor. A rollout may
     // flush the response and its event twin in separate writes; carrying this
     // one-record context prevents the next incremental request from appending
@@ -1277,10 +1462,18 @@ async function readCodexTranscript(jsonlPath, { limit, afterLine, beforeLine, of
   const firstLine = messages[0]?.line || 0;
   const lastLine = messages[messages.length - 1]?.line || 0;
   messages.forEach((message) => {
-    delete message.line;
+    if (!harness) delete message.line;
     delete message._codexUserKind;
   });
-  return { messages, total, has_more: hasMore, first_line: firstLine, last_line: lastLine };
+  for (const message of harnessMessages) delete message._codexUserKind;
+  return {
+    messages,
+    total,
+    has_more: hasMore,
+    first_line: firstLine,
+    last_line: lastLine,
+    ...(harness ? { harness_messages: harnessMessages } : {}),
+  };
 }
 
 async function readCursorTranscript(
@@ -1618,7 +1811,13 @@ router.get("/:id/transcript", async (req, res) => {
     }
     try {
       return res.json(
-        await readCodexTranscript(jsonlPath, { limit, afterLine, beforeLine, offset })
+        await readCodexTranscript(jsonlPath, {
+          limit,
+          afterLine,
+          beforeLine,
+          offset,
+          harness: req.query.harness === "1",
+        })
       );
     } catch {
       return res.json({ messages: [], total: 0, has_more: false, last_line: 0, first_line: 0 });
@@ -1827,6 +2026,7 @@ router.get("/:id/transcript", async (req, res) => {
 
       if (entry.type === "assistant") {
         if (msg.model) message.model = msg.model;
+        if (typeof msg.id === "string" && msg.id) message.model_call_id = msg.id;
         if (msg.usage) {
           message.usage = {
             input_tokens: msg.usage.input_tokens || 0,
@@ -2057,3 +2257,6 @@ module.exports = router;
 // Exported for unit tests — sender attribution is correctness-critical.
 module.exports.classifyTranscriptSender = classifyTranscriptSender;
 module.exports.readCodexTranscript = readCodexTranscript;
+
+module.exports.codexReadSkills = codexReadSkills;
+module.exports.codexHarnessContext = codexHarnessContext;

@@ -237,17 +237,21 @@ function pickMoreComplete(livePath, snapshotPath) {
 
 /**
  * Readable stream of a transcript's UTF-8 text, transparently decompressing a
- * `.jsonl.gz` snapshot. Errors from either stage surface on the returned
+ * `.jsonl.gz` snapshot or a `.jsonl.zst` Codex rollout. Errors from either stage surface on the returned
  * stream, like a plain fs stream.
  */
 function createTranscriptReadStream(filePath) {
-  if (!isCompressedPath(filePath)) return fs.createReadStream(filePath, { encoding: "utf8" });
-  const gunzip = zlib.createGunzip();
-  pipeline(fs.createReadStream(filePath), gunzip, () => {
-    /* errors are forwarded to `gunzip` by pipeline */
+  const decoder = filePath.endsWith(".jsonl.zst")
+    ? zlib.createZstdDecompress({ chunkSize: 256 * 1024 })
+    : isCompressedPath(filePath)
+      ? zlib.createGunzip()
+      : null;
+  if (!decoder) return fs.createReadStream(filePath, { encoding: "utf8" });
+  pipeline(fs.createReadStream(filePath, { highWaterMark: 256 * 1024 }), decoder, () => {
+    /* The decoder forwards stream errors to its consumer. */
   });
-  gunzip.setEncoding("utf8");
-  return gunzip;
+  decoder.setEncoding("utf8");
+  return decoder;
 }
 
 /**

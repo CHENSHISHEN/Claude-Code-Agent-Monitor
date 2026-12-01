@@ -99,7 +99,7 @@
     "actionClearRecents": "清除最近命令",
     "actionApiDocs": "打开 API 参考",
     "provider": {
-      "both": "全部产品数据",
+      "both": "所有 Agents",
       "claude": "仅 Claude 数据",
       "codex": "仅 Codex 数据",
       "agy": "仅 Antigravity 数据"

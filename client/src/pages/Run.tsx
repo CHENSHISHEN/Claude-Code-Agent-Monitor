@@ -1472,7 +1472,7 @@ export function Run() {
    * The prompt is shown in the chat immediately, before the CLI echoes it.
    */
   const start = useCallback(async () => {
-    if (!prompt.trim() || busy) return;
+    if (busy || (!prompt.trim() && !resumeSession)) return;
     setBusy("start");
     setError(null);
     setEnvelopes([]);
@@ -1482,7 +1482,12 @@ export function Run() {
       const effectiveCwd = resumeSession?.cwd || cwd || undefined;
       // Expand /user-or-project slash commands client-side so the model
       // receives the rendered template, matching what the CLI does.
-      const expandedPrompt = await maybeExpandSlashCommand(prompt, slashCommands);
+      const expandedPrompt = prompt.trim()
+        ? await maybeExpandSlashCommand(prompt, slashCommands)
+        : "";
+      const history = resumeSession
+        ? await api.sessions.transcript(resumeSession.id, { limit: 200 }).catch(() => null)
+        : null;
       const result = await api.run.start({
         prompt: expandedPrompt,
         mode: effectiveMode,
@@ -1496,7 +1501,11 @@ export function Run() {
       });
       setHandle(result);
       // Optimistic user-turn injection so the chat shows your prompt right away.
-      setEnvelopes([{ type: "user", message: { content: prompt } } as UserMessage]);
+      setEnvelopes([
+        ...(history ? transcriptToEnvelopes(history.messages) : []),
+        ...(prompt.trim() ? [{ type: "user", message: { content: prompt } } as UserMessage] : []),
+      ]);
+      setFollowUp("");
       refreshList();
     } catch (err: unknown) {
       const m = err instanceof Error ? err.message : "unknown";
@@ -3671,6 +3680,13 @@ function ConfigCard(props: ConfigCardProps) {
     else if (!isResume && resumePicked && props.mode === "headless") setResumePicked(false);
   }, [isResume, resumePicked, props.mode]);
 
+  const canStart =
+    props.binaryFound &&
+    !props.busy &&
+    !atCap &&
+    (!resumePicked || isResume) &&
+    (isResume || (!!props.prompt.trim() && !!props.cwd.trim()));
+
   return (
     <div className="rounded-xl border border-border bg-surface-1">
       {/* Claude and agy both have a native one-shot mode; Codex's app-server
@@ -3768,10 +3784,16 @@ function ConfigCard(props: ConfigCardProps) {
         <PromptEditor
           value={props.prompt}
           onChange={props.onPromptChange}
-          onSubmit={props.onStart}
-          placeholder={t("fields.promptPlaceholderWithProvider", "Ask {{agent}} anything…", {
-            agent: providerLabel,
-          })}
+          onSubmit={() => {
+            if (canStart) props.onStart();
+          }}
+          placeholder={
+            isResume
+              ? t("fields.resumePromptPlaceholder")
+              : t("fields.promptPlaceholderWithProvider", "Ask {{agent}} anything…", {
+                  agent: providerLabel,
+                })
+          }
           rows={5}
           slashCommands={props.slashCommands}
           fileCwd={props.resumeSession?.cwd || props.cwd}
@@ -3907,17 +3929,7 @@ function ConfigCard(props: ConfigCardProps) {
         </div>
         <button
           onClick={props.onStart}
-          disabled={
-            !props.binaryFound ||
-            !props.prompt.trim() ||
-            props.busy ||
-            atCap ||
-            (resumePicked && !props.resumeSession) ||
-            // Resume locks cwd to the original session, so allow it then;
-            // otherwise require a non-empty cwd so we never spawn at an
-            // invisible default.
-            (!props.resumeSession && !props.cwd.trim())
-          }
+          disabled={!canStart}
           className="inline-flex items-center gap-2 rounded-lg border border-accent/40 bg-accent/15 hover:bg-accent/25 text-accent px-4 py-1.5 text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {props.busy ? (

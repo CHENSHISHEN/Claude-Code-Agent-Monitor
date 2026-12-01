@@ -2680,9 +2680,14 @@ const stmts = {
 // their existing synchronous connection; a different worker cannot share them.
 const { ReadonlyQuery, databaseGeneration } = require("./lib/readonly-query");
 const queryReader = DB_PATH === ":memory:" ? null : new ReadonlyQuery(DB_PATH);
+// A cold usage projection may read transcript files while regular dashboard queries continue.
+const usageReader = queryReader
+  ? new ReadonlyQuery(DB_PATH, { maxOldGenerationSizeMb: 128 })
+  : null;
 const closeDatabase = db.close.bind(db);
 db.close = () => {
   if (queryReader) queryReader.close();
+  if (usageReader) usageReader.close();
   return closeDatabase();
 };
 
@@ -2827,16 +2832,23 @@ function readEventPageQuery(page, count) {
 
 // Keep usage and all provider rate cards on one worker snapshot. Otherwise a
 // pricing edit during the await could price old usage using a newer rate card.
-function readCostQuery(sql, params = []) {
+async function readCostQuery({ sql, params, usage }) {
   sql = sql.trim();
-  if (!queryReader)
-    return Promise.resolve({
+  if (!queryReader) {
+    const result = {
       dailyTokens: db.prepare(sql).all(...params),
       rules: stmts.listPricing.all(),
       gptRules: stmts.listGptPricing.all(),
       cursorRules: stmts.listCursorPricing.all(),
-    });
-  return queryReader.read({ op: "cost", sql, params }, databaseGeneration(db));
+    };
+    result.dailyTokens = await require("./lib/scoped-stats").projectTokenUsage(
+      db,
+      result.dailyTokens,
+      usage
+    );
+    return result;
+  }
+  return usageReader.read({ op: "cost", sql, params, usage }, databaseGeneration(db));
 }
 
 function readDashboardStats(sources, providers, todayStart) {
