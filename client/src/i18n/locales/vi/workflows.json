@@ -181,6 +181,9 @@
     }
   },
   "orchestration": {
+    "executionCoverage": "Số liệu là số phiên riêng biệt có ghi nhận thành phần thực thi.",
+    "findSession": "Tìm phiên để xem luồng thực thi",
+    "sessionFlowHint": "Chọn một phiên để xem các lượt, lệnh gọi công cụ và nhánh ủy quyền.",
     "title": "Đồ thị điều phối Agent",
     "subtitle": "Mẫu spawn tổng hợp trên mọi phiên - Bấm nút để lọc",
     "sessions": "Phiên",
@@ -194,6 +197,8 @@
     "otherTypes": "{{count}} loại khác",
     "ariaLabel": "Đồ thị có hướng không chu trình điều phối Agent",
     "layers": {
+      "rounds": "Lượt và vòng lặp",
+      "execution": "Thành phần thực thi",
       "origin": "Nguồn",
       "mainAgent": "Agent chính",
       "subagentTypes": "Loại Subagent",
@@ -329,6 +334,8 @@
     }
   },
   "modelDelegation": {
+    "selectionHint": "Nhấp vào một mô hình để làm nổi bật các kết nối đã ghi nhận.",
+    "unknownModel": "Mô hình chưa rõ",
     "title": "Luồng ủy quyền mô hình",
     "subtitle": "Cách các mô hình đi qua phân cấp Agent",
     "mainModels": "MÔ HÌNH CHÍNH",

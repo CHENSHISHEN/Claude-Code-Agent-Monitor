@@ -296,18 +296,35 @@ const paths = {
         "Returns the full analytics rollup powering the Analytics screen: aggregate token " +
         "usage (`tokens`), total estimated spend across all sessions (`total_cost`, in USD, " +
         "computed from the configured pricing rules), per-tool invocation counts " +
-        "(`tool_usage`), per-day event and session time series (`daily_events`, " +
-        "`daily_sessions`), the distribution of subagent types (`agent_types`), per-type " +
+        "(`tool_usage`), per-day event, token, and session time series (`daily_events`, " +
+        "`daily_tokens`, `daily_sessions`), the distribution of subagent types (`agent_types`), per-type " +
         "event counts (`event_types`), the mean number of events per session " +
         "(`avg_events_per_session`), the total subagent count (`total_subagents`), and a " +
         "nested `overview` object mirroring the headline session/agent/event counters.\n\n" +
         "As with `/api/stats`, the top-level `agents_by_status` and `sessions_by_status` " +
         "maps **omit statuses whose count is zero**. The `agent_types[].subagent_type` field " +
         "may be `null` for the main agent / untyped subagents.\n\n" +
-        "The daily time series are bucketed by the caller's local day. Pass `tz_offset` as " +
+        "Tokens and costs use recorded call times when available. `estimated_tokens` identifies " +
+        "usage assigned to session start, and `tokens_by_model` groups usage by provider and model. " +
+        "The local Codex scope includes compressed rollouts before their sessions are imported. " +
+        "Pass `time_zone` for token day boundaries. Pass `tz_offset` as " +
         "the minutes value from JS `Date.prototype.getTimezoneOffset()` (e.g. `420` for " +
         "PDT). When omitted or non-numeric, the server buckets in UTC.",
       parameters: [
+        {
+          in: "query",
+          name: "granularity",
+          description:
+            "Bucket size for series.tokens and series.events. Daily calendar fields keep their day buckets.",
+          schema: { type: "string", enum: ["hour", "day", "week", "month"], default: "day" },
+        },
+        {
+          in: "query",
+          name: "time_zone",
+          description: "IANA time zone for daily token buckets. Falls back to tz_offset.",
+          schema: { type: "string" },
+          example: "Europe/Paris",
+        },
         {
           in: "query",
           name: "tz_offset",
@@ -322,6 +339,27 @@ const paths = {
         {
           $ref: "#/components/parameters/SourcesQuery",
           example: "local,4d1f0e2a-7b9c-4c33-8a21-9e0f7b6d4c11",
+        },
+        {
+          in: "query",
+          name: "from",
+          description:
+            "Optional window start for the Analytics time-range selector. Either a full UTC " +
+            "ISO instant (the dashboard client resolves local day boundaries itself) or a bare " +
+            "YYYY-MM-DD date interpreted as a server-local midnight. Narrows every metric in " +
+            "the rollup: sessions window on `started_at`, event-driven metrics on `created_at`, " +
+            "and usage on recorded call times when available.",
+          schema: { type: "string" },
+          example: "2026-11-27T00:00:00.000Z",
+        },
+        {
+          in: "query",
+          name: "to",
+          description:
+            "Optional exclusive window end; same formats as `from` (a bare date covers that " +
+            "whole day). Malformed values return 400 INVALID_RANGE.",
+          schema: { type: "string" },
+          example: "2026-11-28T00:00:00.000Z",
         },
       ],
       responses: {
@@ -348,6 +386,11 @@ const paths = {
                   { date: "2026-06-23", count: 488 },
                   { date: "2026-06-24", count: 921 },
                   { date: "2026-06-25", count: 612 },
+                ],
+                daily_tokens: [
+                  { date: "2026-06-23", tokens: 21043881 },
+                  { date: "2026-06-24", tokens: 33518802 },
+                  { date: "2026-06-25", tokens: 27110094 },
                 ],
                 daily_sessions: [
                   { date: "2026-06-23", count: 4 },

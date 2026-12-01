@@ -1,6 +1,5 @@
 {
   "brand": "Agent Dashboard",
-  "brandSub": "Claude Code Monitor",
   "dashboard": "Dashboard",
   "agentBoard": "Kanban Board",
   "sessions": "Sessions",
@@ -100,9 +99,10 @@
     "actionClearRecents": "Clear recent commands",
     "actionApiDocs": "Open the API reference",
     "provider": {
-      "both": "Claude and Codex data",
+      "both": "All agents",
       "claude": "Claude data only",
-      "codex": "Codex data only"
+      "codex": "Codex data only",
+      "agy": "Antigravity data only"
     },
     "on": "On",
     "off": "Off",
@@ -125,5 +125,10 @@
     "actionMuteTabby": "Mute Tabby",
     "actionReportIssue": "Report an issue on GitHub",
     "actionReleases": "View release notes"
-  }
+  },
+  "dataScope": "Data scope",
+  "scopeHint": "Filters every page below",
+  "scopeAll": "All sources",
+  "scopeLocal": "This machine",
+  "scopeCustom": "{{n}} selected"
 }

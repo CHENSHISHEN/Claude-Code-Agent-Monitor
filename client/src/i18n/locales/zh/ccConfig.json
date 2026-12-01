@@ -3,7 +3,6 @@
   "subtitle": "检查并了解本地 Agent 配置。",
   "provider": {
     "aria": "配置提供方",
-    "beta": "测试版",
     "claude": {
       "label": "Claude Code",
       "subtitle": "查看 Claude Code 配置：插件、技能、子代理、MCP 服务器、Hook 与设置。"
@@ -11,7 +10,29 @@
     "codex": {
       "label": "Codex",
       "subtitle": "管理本地 Codex 配置、模型、配置文件、MCP 服务器、技能、Hook 与规则。"
+    },
+    "agy": {
+      "label": "Antigravity",
+      "subtitle": "只读查看本地 Antigravity（agy）主目录 —— 设置、MCP 服务器与内置技能。"
     }
+  },
+  "agy": {
+    "model": "模型",
+    "agentMode": "Agent 模式",
+    "mcp": "MCP 服务器",
+    "builtinSkills": "内置技能",
+    "allowedCommands": "允许的命令",
+    "trustedWorkspaces": "信任的工作区",
+    "verbosity": "详细程度",
+    "nonWorkspaceAccess": "工作区外访问",
+    "enabled": "已启用",
+    "disabled": "已禁用",
+    "mcpTitle": "MCP 服务器",
+    "mcpTools": "{{count}} 个工具",
+    "builtinSkillsTitle": "内置技能",
+    "settingsFile": "settings.json",
+    "empty": "未发现内容",
+    "loadError": "加载 Antigravity 配置失败:{{message}}"
   },
   "codex": {
     "title": "Codex 配置",
@@ -88,6 +109,10 @@
       "instructions": "指令"
     }
   },
+  "toolbar": {
+    "label": "Agent 配置栏目",
+    "unavailable": "{{provider}} 配置中没有「{{section}}」入口"
+  },
   "refresh": "刷新",
   "refreshing": "正在刷新…",
   "lastUpdated": "最后更新 {{time}}",
@@ -138,6 +163,50 @@
     "scopeLabel": "范围",
     "noFrontmatter": "无前置元数据",
     "redactedNotice": "匹配 /token|secret|password|key|auth/i 的值已在服务器端脱敏。"
+  },
+  "commandHistory": {
+    "noDescription": "本机未找到这条命令的说明",
+    "descriptions": {
+      "resume": "从历史会话中选择一条并继续对话",
+      "model": "查看或切换当前对话使用的模型",
+      "clear": "清空当前上下文并开始新对话",
+      "exit": "退出当前交互会话",
+      "usage": "查看账号或模型用量与限额",
+      "ide": "连接 IDE 并管理编辑器集成",
+      "plan": "进入计划模式，先分析并制定执行方案",
+      "effort": "调整模型的推理强度",
+      "rename": "修改当前会话的显示名称",
+      "memory": "查看或编辑 Agent 的持久化指令",
+      "context": "查看上下文窗口及各部分的占用",
+      "config": "打开配置菜单并调整 CLI 设置",
+      "compact": "压缩前文为摘要，释放上下文空间",
+      "skills": "浏览可用技能及其说明",
+      "mcp": "查看或管理 MCP 服务器和工具",
+      "plugin": "浏览、安装及管理插件",
+      "status": "查看当前会话与运行环境状态",
+      "stats": "查看用量及活动统计",
+      "color": "为当前会话设置辨识颜色",
+      "doctor": "诊断安装与运行环境问题",
+      "rewind": "回到会话中的较早节点",
+      "statusline": "配置终端中的状态栏",
+      "cost": "查看本会话的 Token 用量与预估费用",
+      "copy": "复制最近一条回复",
+      "insights": "生成用量与工作流分析报告",
+      "logout": "退出当前账号登录",
+      "init": "为项目初始化 Agent 指令文件",
+      "help": "查看可用命令和使用帮助",
+      "diff": "查看工作目录中的改动",
+      "permissions": "查看或调整工具权限规则",
+      "tasks": "查看后台任务和委派任务",
+      "add-dir": "为当前会话添加可访问的工作目录",
+      "branch": "从当前对话创建新的会话分支",
+      "export": "导出当前会话",
+      "quota": "查看剩余额度和重置时间"
+    },
+    "title": "用过的斜杠命令",
+    "empty": "该 Agent 的本机历史没有记录斜杠命令。",
+    "error": "无法读取斜杠命令历史。",
+    "uses": "{{count}} 次"
   },
   "skills": {
     "name": "名称",

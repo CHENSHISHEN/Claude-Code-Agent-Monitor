@@ -50,6 +50,10 @@
  *   before changing its name, shape, or timing.
  *
  * ## Top-level implementation landmarks
+ * - `cachedCodexOverview` (variable) — top-level declaration that helps orient code review and
+ *   focused test selection.
+ * - `CODEX_OVERVIEW_TTL` (variable) — top-level declaration that helps orient code review and
+ *   focused test selection.
  * - `CODEX_SUMMARY_TONES` (variable) — top-level declaration that helps orient code review and
  *   focused test selection.
  * - `CODEX_TONES` (variable) — top-level declaration that helps orient code review and focused test
@@ -58,13 +62,13 @@
  *   focused test selection.
  * - `CodexDefaultStat` (function) — top-level declaration that helps orient code review and focused
  *   test selection.
+ * - `codexOverviewRequest` (variable) — top-level declaration that helps orient code review and
+ *   focused test selection.
  * - `CodexRootCard` (function) — top-level declaration that helps orient code review and focused
  *   test selection.
  * - `CodexSummaryStat` (function) — top-level declaration that helps orient code review and focused
  *   test selection.
  * - `CodexTab` (function) — top-level declaration that helps orient code review and focused test
- *   selection.
- * - `CodexTabs` (function) — top-level declaration that helps orient code review and focused test
  *   selection.
  * - `CodexTone` (type) — top-level declaration that helps orient code review and focused test
  *   selection.
@@ -108,8 +112,6 @@
  * - `useEffect` — lifecycle/state dependency detected in this module; preserve dependency freshness
  *   and cleanup semantics.
  * - `useMemo` — lifecycle/state dependency detected in this module; preserve dependency freshness
- *   and cleanup semantics.
- * - `useRef` — lifecycle/state dependency detected in this module; preserve dependency freshness
  *   and cleanup semantics.
  * - `useState` — lifecycle/state dependency detected in this module; preserve dependency freshness
  *   and cleanup semantics.
@@ -232,7 +234,7 @@
  *
  * ----------------------------------------------------------------------------- */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
 import {
@@ -241,8 +243,6 @@ import {
   Box,
   Check,
   CheckCircle2,
-  ChevronLeft,
-  ChevronRight,
   Code2,
   Copy,
   ExternalLink,
@@ -277,13 +277,15 @@ type Tab =
   | "mcp"
   | "projects"
   | "skills"
+  | "agents"
+  | "commands"
   | "hooks"
   | "rules"
   | "plugins"
   | "instructions";
 
 /** Tabs that have an overview summary tile with a count. */
-type SummaryTab = Exclude<Tab, "overview" | "settings">;
+type SummaryTab = Exclude<Tab, "overview" | "settings" | "agents" | "commands">;
 
 /** Tab bar entries in display order, each with its icon. */
 const TABS: Array<{ id: Tab; icon: typeof Box }> = [
@@ -328,11 +330,27 @@ interface DeleteTarget {
  * for editing) or deleted, always with a server-side backup first, and new `--profile` overlays can
  * be created. Status and errors show as a dismissible notice.
  */
-export function CodexConfigExplorer() {
+const CODEX_OVERVIEW_TTL = 30_000;
+let cachedCodexOverview: { data: CodexConfigOverview; loadedAt: number } | undefined;
+let codexOverviewRequest: Promise<CodexConfigOverview> | undefined;
+
+export function CodexConfigExplorer({
+  renderToolbar,
+  renderCommands,
+}: {
+  renderCommands: () => ReactNode;
+  renderToolbar: (
+    tab: Tab,
+    select: (tab: Tab) => void,
+    counts: Partial<Record<Tab, number>>
+  ) => ReactNode;
+}) {
   const { t } = useTranslation("ccConfig");
-  const [data, setData] = useState<CodexConfigOverview | null>(null);
+  const [data, setData] = useState<CodexConfigOverview | null>(
+    () => cachedCodexOverview?.data || null
+  );
   const [tab, setTab] = useState<Tab>("overview");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!cachedCodexOverview);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [viewer, setViewer] = useState<PreviewState | null>(null);
@@ -350,24 +368,42 @@ export function CodexConfigExplorer() {
   const [deleting, setDeleting] = useState(false);
 
   /** Reload the Codex overview, showing a loading state and replacing any previous error. */
-  const refresh = useCallback(async () => {
-    setLoading(true);
-    setError(null);
-    try {
-      setData(await api.codexConfig.overview());
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : t("codex.fileError", "Unable to read Codex configuration")
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [t]);
+  const refresh = useCallback(
+    async (force = true) => {
+      if (
+        !force &&
+        cachedCodexOverview &&
+        Date.now() - cachedCodexOverview.loadedAt < CODEX_OVERVIEW_TTL
+      )
+        return;
+      setLoading(true);
+      setError(null);
+      try {
+        codexOverviewRequest ??= api.codexConfig
+          .overview()
+          .then((data) => {
+            cachedCodexOverview = { data, loadedAt: Date.now() };
+            return data;
+          })
+          .finally(() => {
+            codexOverviewRequest = undefined;
+          });
+        setData(await codexOverviewRequest);
+      } catch (err) {
+        setError(
+          err instanceof Error
+            ? err.message
+            : t("codex.fileError", "Unable to read Codex configuration")
+        );
+      } finally {
+        setLoading(false);
+      }
+    },
+    [t]
+  );
 
   useEffect(() => {
-    void refresh();
+    void refresh(false);
   }, [refresh]);
   useEffect(
     () =>
@@ -514,33 +550,29 @@ export function CodexConfigExplorer() {
   );
 
   return (
-    <section className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-border bg-surface-1 px-4 py-3">
-        <div>
-          <p className="text-sm font-medium text-gray-100">
-            {t("codex.title", "Codex configuration")}
-          </p>
-          <p className="mt-0.5 text-xs text-gray-500">
-            {t("codex.description", "Local settings, models, tools, and instructions.")}
-          </p>
+    <section className="space-y-5">
+      {renderToolbar(tab, setTab, data ? { ...counts, settings: Number(data.config.exists) } : {})}
+
+      <div className="config-panel">
+        <div className="config-panel-header justify-between">
+          <h2 className="min-w-0 truncate text-sm text-gray-300">{t("codex.title")}</h2>
+          <button
+            onClick={() => void refresh()}
+            disabled={loading}
+            className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-md border border-border bg-surface-2 px-2.5 text-[11px] font-medium text-gray-200 hover:bg-surface-3 disabled:opacity-60"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
+            {loading ? t("refreshing", "Refreshing…") : t("refresh", "Refresh")}
+          </button>
         </div>
-        <button
-          onClick={() => void refresh()}
-          disabled={loading}
-          className="inline-flex items-center gap-2 rounded-lg border border-border bg-surface-2 px-3 py-1.5 text-xs font-medium text-gray-200 transition-colors hover:bg-surface-3 disabled:opacity-60"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? "animate-spin" : ""}`} />
-          {loading ? t("refreshing", "Refreshing…") : t("refresh", "Refresh")}
-        </button>
-      </div>
-
-      {error && <StatusNotice kind="error" message={error} onDismiss={() => setError(null)} />}
-      {notice && <StatusNotice kind="success" message={notice} onDismiss={() => setNotice(null)} />}
-
-      <CodexTabs current={tab} onSelect={setTab} counts={counts} t={t} />
-      <div className="rounded-xl border border-border bg-surface-1">
-        <div className="p-4">
-          {!data && loading ? (
+        <div className="config-panel-body">
+          {error && <StatusNotice kind="error" message={error} onDismiss={() => setError(null)} />}
+          {notice && (
+            <StatusNotice kind="success" message={notice} onDismiss={() => setNotice(null)} />
+          )}
+          {tab === "commands" ? (
+            renderCommands()
+          ) : !data && loading ? (
             <p className="text-sm text-gray-500">{t("loading", "Loading…")}</p>
           ) : (
             data && (
@@ -644,137 +676,6 @@ export function CodexConfigExplorer() {
 }
 
 /**
- * Horizontally scrollable tab bar with per-section count badges and scroll arrows that appear only
- * when tabs overflow in that direction.
- */
-function CodexTabs({
-  current,
-  onSelect,
-  counts,
-  t,
-}: {
-  /** Selected tab. */
-  current: Tab;
-  /** Called with the tab the user picks. */
-  onSelect: (tab: Tab) => void;
-  /** Item count per section, shown as badges. */
-  counts: Record<string, number>;
-  /** Translation function for the `ccConfig` namespace, passed down from the explorer. */
-  t: TFunction;
-}) {
-  const scrollRef = useRef<HTMLDivElement | null>(null);
-  const [canScrollLeft, setCanScrollLeft] = useState(false);
-  const [canScrollRight, setCanScrollRight] = useState(false);
-
-  /** Show the scroll arrows only when tabs are hidden on that side. */
-  const updateAffordances = useCallback(() => {
-    const element = scrollRef.current;
-    if (!element) return;
-    setCanScrollLeft(element.scrollLeft > 1);
-    setCanScrollRight(element.scrollLeft + element.clientWidth < element.scrollWidth - 1);
-  }, []);
-
-  useEffect(() => {
-    updateAffordances();
-    const element = scrollRef.current;
-    if (!element) return;
-    element.addEventListener("scroll", updateAffordances, { passive: true });
-    const observer = new ResizeObserver(updateAffordances);
-    observer.observe(element);
-    return () => {
-      element.removeEventListener("scroll", updateAffordances);
-      observer.disconnect();
-    };
-  }, [updateAffordances]);
-
-  useEffect(() => {
-    const element = scrollRef.current;
-    const active = element?.querySelector<HTMLElement>('[data-tab-active="true"]');
-    if (!element || !active) return;
-    const bounds = element.getBoundingClientRect();
-    const activeBounds = active.getBoundingClientRect();
-    if (activeBounds.left < bounds.left + 8) {
-      element.scrollBy({ left: activeBounds.left - bounds.left - 16, behavior: "smooth" });
-    } else if (activeBounds.right > bounds.right - 8) {
-      element.scrollBy({ left: activeBounds.right - bounds.right + 16, behavior: "smooth" });
-    }
-  }, [current]);
-
-  /** Scroll the tab bar by most of its visible width, at least 200px. */
-  const move = (direction: 1 | -1) => {
-    const element = scrollRef.current;
-    if (!element) return;
-    element.scrollBy({
-      left: direction * Math.max(200, element.clientWidth * 0.6),
-      behavior: "smooth",
-    });
-  };
-
-  return (
-    <div className="relative rounded-xl border border-border bg-surface-1">
-      <div
-        className={`pointer-events-none absolute bottom-0 left-0 top-0 z-10 w-12 rounded-l-xl bg-gradient-to-r from-surface-1 to-transparent transition-opacity ${canScrollLeft ? "opacity-100" : "opacity-0"}`}
-      />
-      {canScrollLeft && (
-        <button
-          onClick={() => move(-1)}
-          aria-label={t("codex.scrollLeft", "Scroll configuration tabs left")}
-          className="absolute left-1 top-1/2 z-20 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md border border-border bg-surface-2 text-gray-300 hover:bg-surface-3 hover:text-gray-100"
-        >
-          <ChevronLeft className="h-4 w-4" />
-        </button>
-      )}
-      <div
-        ref={scrollRef}
-        className="flex gap-1 overflow-x-auto scroll-smooth p-1 [&::-webkit-scrollbar]:hidden"
-        style={{ scrollbarWidth: "none" }}
-      >
-        {TABS.map(({ id, icon: Icon }) => {
-          const active = current === id;
-          const count = id === "overview" || id === "settings" ? null : counts[id];
-          return (
-            <button
-              key={id}
-              data-tab-active={active ? "true" : undefined}
-              onClick={() => onSelect(id)}
-              className={`flex flex-shrink-0 items-center gap-2 whitespace-nowrap rounded-lg border px-3 py-1.5 text-xs font-medium transition-colors ${
-                active
-                  ? "border-accent/30 bg-accent/15 text-accent"
-                  : "border-transparent text-gray-400 hover:bg-surface-3 hover:text-gray-200"
-              }`}
-            >
-              <Icon className="h-3.5 w-3.5" />
-              <span>{t(`codex.tabs.${id}`, id)}</span>
-              {count !== null && (
-                <span
-                  className={`rounded-full px-1.5 py-0.5 text-[10px] font-semibold ${
-                    active ? "bg-accent/20 text-accent" : "bg-surface-3 text-gray-400"
-                  }`}
-                >
-                  {count || 0}
-                </span>
-              )}
-            </button>
-          );
-        })}
-      </div>
-      <div
-        className={`pointer-events-none absolute bottom-0 right-0 top-0 z-10 w-12 rounded-r-xl bg-gradient-to-l from-surface-1 to-transparent transition-opacity ${canScrollRight ? "opacity-100" : "opacity-0"}`}
-      />
-      {canScrollRight && (
-        <button
-          onClick={() => move(1)}
-          aria-label={t("codex.scrollRight", "Scroll configuration tabs right")}
-          className="absolute right-1 top-1/2 z-20 flex h-7 w-7 -translate-y-1/2 items-center justify-center rounded-md border border-border bg-surface-2 text-gray-300 hover:bg-surface-3 hover:text-gray-100"
-        >
-          <ChevronRight className="h-4 w-4" />
-        </button>
-      )}
-    </div>
-  );
-}
-
-/**
  * Body of the selected Codex tab. The overview shows the Codex home, the default model, effort, and
  * personality, and clickable summary tiles; each section tab lists its items with the actions its
  * files allow (view, edit, delete) and, on the profiles tab, a button to create a profile.
@@ -819,7 +720,7 @@ function CodexTab({
           <h2 className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-gray-500">
             {t("codex.overviewTitle", "Configuration overview")}
           </h2>
-          <div className="grid gap-2 xl:grid-cols-5">
+          <div className="grid grid-cols-1 gap-2 md:grid-cols-2">
             <CodexRootCard home={data.home} t={t} />
             <CodexDefaultStat
               icon={Code2}
@@ -910,15 +811,13 @@ function CodexTab({
             )}
           </p>
         ) : (
-          <div className="grid gap-2 md:grid-cols-2">
+          <div className="config-item-list">
             {data.models.items.map((item) => (
-              <div key={item.id} className="rounded-xl border border-border bg-surface-2 p-3">
+              <div key={item.id} className="config-item-row">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="truncate font-mono text-sm text-gray-100">{item.name}</p>
-                    <p className="mt-1 line-clamp-2 text-xs leading-relaxed text-gray-500">
-                      {item.description || item.id}
-                    </p>
+                    <p className="config-item-title">{item.name}</p>
+                    <p className="config-item-description">{item.description || item.id}</p>
                   </div>
                   {!item.visible && (
                     <span className="flex-shrink-0 text-[10px] text-gray-500">
@@ -1002,14 +901,12 @@ function CodexTab({
             )}
           </p>
         ) : (
-          <div className="grid gap-2 md:grid-cols-2">
+          <div className="config-item-list">
             {data.profiles.map((item) => (
-              <div key={item.path} className="rounded-xl border border-border bg-surface-2 p-3">
+              <div key={item.path} className="config-item-row">
                 <div className="flex items-start justify-between gap-3">
                   <div className="min-w-0">
-                    <p className="truncate font-mono text-sm font-medium text-gray-100">
-                      {item.name}
-                    </p>
+                    <p className="config-item-title">{item.name}</p>
                     <p className="mt-1 text-[11px] text-gray-500">
                       {item.size.toLocaleString()} bytes
                     </p>
@@ -1064,20 +961,18 @@ function CodexTab({
   if (tab === "mcp") {
     if (!data.mcp.length) return <EmptyState t={t} />;
     return (
-      <div className="grid gap-2 md:grid-cols-2">
+      <div className="config-item-list">
         {data.mcp.map((item) => (
-          <div key={item.name} className="rounded-xl border border-border bg-surface-2 p-3">
+          <div key={item.name} className="config-item-row config-detail-row">
             <div className="flex items-center justify-between gap-3">
-              <b className="font-mono text-sm text-gray-100">{item.name}</b>
+              <b className="config-item-title">{item.name}</b>
               <span className={item.enabled ? "text-xs text-emerald-400" : "text-xs text-gray-500"}>
                 {item.enabled ? t("codex.enabled", "Enabled") : t("codex.disabled", "Disabled")}
               </span>
             </div>
-            <p className="mt-2 break-all font-mono text-xs text-gray-500">
-              {item.url || item.command || "—"}
-            </p>
+            <p className="config-item-description font-mono">{item.url || item.command || "—"}</p>
             {item.envNames.length > 0 && (
-              <p className="mt-2 text-[11px] text-gray-500">
+              <p className="mt-2 break-words text-[11px] text-gray-500">
                 {t("codex.envNames", "Environment names")}: {item.envNames.join(", ")}
               </p>
             )}
@@ -1089,11 +984,13 @@ function CodexTab({
   if (tab === "projects") {
     if (!data.projects.length) return <EmptyState t={t} />;
     return (
-      <div className="space-y-2">
+      <div className="config-item-list">
         {data.projects.map((item) => (
-          <div key={item.path} className="rounded-xl border border-border bg-surface-2 px-3 py-2.5">
-            <p className="text-sm font-medium text-gray-100">{item.name}</p>
-            <p className="mt-1 break-all font-mono text-[11px] text-gray-500">{item.path}</p>
+          <div key={item.path} className="config-item-row">
+            <p className="config-item-title">{item.name}</p>
+            <p className="config-item-path" title={item.path}>
+              {item.path}
+            </p>
           </div>
         ))}
       </div>
@@ -1151,12 +1048,33 @@ function CodexTab({
       />
     );
   }
+  if (tab === "agents") {
+    if (!data.agents?.length) return <EmptyState t={t} />;
+    return (
+      <ul className="config-item-list">
+        {data.agents.map((definition) => (
+          <li key={definition.file} className="config-item-row config-detail-row">
+            <p className="config-item-title">{definition.name}</p>
+            {definition.description && (
+              <p className="config-item-description">{definition.description}</p>
+            )}
+            {definition.model && (
+              <p className="mt-1 font-mono text-xs text-violet-200">{definition.model}</p>
+            )}
+            <p className="config-item-path" title={definition.file}>
+              {definition.file}
+            </p>
+          </li>
+        ))}
+      </ul>
+    );
+  }
   if (tab === "plugins") {
     if (!data.plugins.length) return <EmptyState t={t} />;
     return (
-      <div className="grid gap-2 md:grid-cols-2">
+      <div className="config-item-list">
         {data.plugins.map((item) => (
-          <div key={item.id} className="rounded-xl border border-border bg-surface-2 p-3">
+          <div key={item.id} className="config-item-row">
             <div className="flex items-start justify-between gap-3">
               <div className="min-w-0">
                 <p className="truncate text-sm font-medium text-gray-100">{item.displayName}</p>
@@ -1172,7 +1090,7 @@ function CodexTab({
                 {item.enabled ? t("codex.enabled", "Enabled") : t("codex.disabled", "Disabled")}
               </span>
             </div>
-            <p className="mt-2 line-clamp-2 text-xs leading-relaxed text-gray-500">
+            <p className="config-item-description">
               {item.description || t("codex.noDescription", "No description provided.")}
             </p>
             {item.version && (
@@ -1294,7 +1212,7 @@ const CODEX_SUMMARY_TONES: Record<SummaryTab, CodexTone> = {
 function CodexRootCard({ home, t }: { home: string; t: TFunction }) {
   const tone = CODEX_TONES.sky;
   return (
-    <div className="relative overflow-hidden rounded-lg border border-border bg-surface-2 xl:col-span-2">
+    <div className="relative overflow-hidden rounded-lg border border-border bg-surface-2">
       <div className={`absolute bottom-0 left-0 top-0 w-1 ${tone.bar}`} aria-hidden />
       <div className="flex min-h-[84px] items-center gap-3 px-4 py-3 pl-5">
         <span
@@ -1435,7 +1353,7 @@ function Rows({
 }) {
   if (!rows.length) return <EmptyState t={t} />;
   return (
-    <div className="space-y-2">
+    <div className="config-item-list">
       {rows.map((item) => (
         <FileRow
           key={item.path}
@@ -1488,15 +1406,16 @@ function FileRow({
   t: TFunction;
 }) {
   return (
-    <div className="rounded-xl border border-border bg-surface-2 px-4 py-3 transition-colors hover:border-border/80">
+    <div className="config-item-row">
       <div className="flex items-start justify-between gap-3">
         <button
           onClick={() => onOpenFile(path, editable, deletable)}
           className="min-w-0 flex-1 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/40"
         >
-          <p className="truncate text-sm font-medium text-gray-100">{label}</p>
-          <p className="mt-1 line-clamp-2 whitespace-pre-wrap text-xs leading-relaxed text-gray-500">
-            {preview || path}
+          <p className="config-item-title">{label}</p>
+          {preview && <p className="config-item-description whitespace-pre-wrap">{preview}</p>}
+          <p className="config-item-path" title={path}>
+            {path}
           </p>
         </button>
         <FileActions
@@ -1556,25 +1475,25 @@ function FileActions({
   };
 
   return (
-    <div className="flex w-32 flex-shrink-0 flex-col gap-1.5 sm:w-36">
-      <button
-        onClick={onView}
-        className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-1 px-2 py-1 text-[11px] font-medium text-gray-300 transition-colors hover:bg-surface-3 hover:text-gray-100"
-      >
-        <ExternalLink className="h-3 w-3" />
-        {t("common.viewSource", "View source")}
-      </button>
-      <button
-        type="button"
-        onClick={() => void copyPath()}
-        className="inline-flex items-center gap-1.5 rounded-md border border-border bg-surface-1 px-2 py-1 text-[11px] font-medium text-gray-300 transition-colors hover:bg-surface-3 hover:text-gray-100"
-        title={path}
-      >
-        {copied ? <Check className="h-3 w-3 text-emerald-300" /> : <Copy className="h-3 w-3" />}
-        <span aria-live="polite">
-          {copied ? t("common.copied", "Copied") : t("common.copyPath", "Copy path")}
-        </span>
-      </button>
+    <div className="flex shrink-0 flex-col gap-1.5">
+      <div className="flex gap-1.5">
+        <button
+          onClick={onView}
+          className="inline-flex flex-1 items-center gap-1.5 rounded-md border border-border bg-surface-1 px-2 py-1 text-[11px] font-medium text-gray-300 transition-colors hover:bg-surface-3 hover:text-gray-100"
+        >
+          <ExternalLink className="h-3 w-3 shrink-0" />
+          {t("common.viewSource", "View source")}
+        </button>
+        <button
+          type="button"
+          onClick={() => void copyPath()}
+          className="inline-flex items-center rounded-md border border-border bg-surface-1 px-2 py-1 text-gray-300 transition-colors hover:bg-surface-3 hover:text-gray-100"
+          aria-label={copied ? t("common.copied", "Copied") : t("common.copyPath", "Copy path")}
+          title={copied ? t("common.copied", "Copied") : t("common.copyPath", "Copy path")}
+        >
+          {copied ? <Check className="h-3 w-3 text-emerald-300" /> : <Copy className="h-3 w-3" />}
+        </button>
+      </div>
       {editable && (
         <button
           onClick={onEdit}
@@ -1919,13 +1838,14 @@ function PreviewModal({
   t: TFunction;
 }) {
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
-      role="dialog"
-      aria-modal="true"
-    >
-      <div className="flex max-h-[85vh] w-full max-w-4xl flex-col overflow-hidden rounded-xl border border-border bg-surface-1 shadow-2xl">
-        <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
+      <div
+        className="config-file-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("common.viewSource")}
+      >
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-4 py-3">
           <div className="min-w-0">
             <p className="truncate font-mono text-xs text-gray-200">
               {state?.file.path || t("codex.fileError", "Unable to open configuration file")}
@@ -1967,7 +1887,7 @@ function PreviewModal({
         {error ? (
           <p className="p-4 text-sm text-red-300">{error}</p>
         ) : (
-          <pre className="overflow-auto p-4 text-xs leading-5 text-gray-300">
+          <pre className="config-source-text min-h-0 overflow-auto p-4 text-gray-300">
             {state?.file.text}
           </pre>
         )}
@@ -2005,13 +1925,14 @@ function EditorModal({
   t: TFunction;
 }) {
   return (
-    <div
-      className="fixed inset-0 z-[60] flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm"
-      role="dialog"
-      aria-modal="true"
-    >
-      <div className="flex max-h-[90vh] w-full max-w-5xl flex-col overflow-hidden rounded-xl border border-border bg-surface-1 shadow-2xl">
-        <div className="flex items-center justify-between gap-3 border-b border-border px-4 py-3">
+    <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/65 p-4 backdrop-blur-sm">
+      <div
+        className="config-file-dialog config-file-editor"
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("codex.editTitle")}
+      >
+        <div className="flex shrink-0 items-center justify-between gap-3 border-b border-border px-4 py-3">
           <div className="min-w-0">
             <p className="text-sm font-medium text-gray-100">
               {t("codex.editTitle", "Edit configuration file")}
@@ -2029,7 +1950,7 @@ function EditorModal({
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="border-b border-amber-400/20 bg-amber-400/5 px-4 py-3 text-xs leading-relaxed text-amber-100/90">
+        <div className="max-h-[24dvh] shrink-0 overflow-auto border-b border-amber-400/20 bg-amber-400/5 px-4 py-3 text-xs leading-relaxed text-amber-100/90">
           <div className="flex gap-2">
             <AlertTriangle className="mt-0.5 h-4 w-4 flex-shrink-0 text-amber-300" />
             <p>
@@ -2041,7 +1962,7 @@ function EditorModal({
           </div>
         </div>
         {error && (
-          <p className="border-b border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">
+          <p className="max-h-[18dvh] shrink-0 overflow-auto border-b border-red-500/30 bg-red-500/10 px-4 py-3 text-sm text-red-200">
             {error}
           </p>
         )}
@@ -2050,10 +1971,11 @@ function EditorModal({
             value={state.text}
             onChange={(event) => onChange(event.target.value)}
             spellCheck={false}
-            className="min-h-[28rem] flex-1 resize-none bg-surface-0 p-4 font-mono text-xs leading-5 text-gray-200 outline-none placeholder:text-gray-600 focus:bg-surface-1"
+            aria-label={t("edit.contentLabel")}
+            className="config-source-text min-h-0 flex-1 resize-none bg-surface-0 p-4 font-mono text-gray-200 outline-none placeholder:text-gray-600 focus:bg-surface-1"
           />
         )}
-        <div className="flex justify-end gap-2 border-t border-border px-4 py-3">
+        <div className="mt-auto flex shrink-0 justify-end gap-2 border-t border-border px-4 py-3">
           <button
             onClick={onClose}
             disabled={saving}

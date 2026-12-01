@@ -427,10 +427,23 @@ export function AgentCard({
             </p>
             {/* Single line; the full subtitle (tool · project · counts) stays
                 available on hover when the column is too narrow for it. */}
-            {subtitle && (
-              <p className="text-[11px] text-gray-500 truncate" title={subtitle}>
-                {subtitle}
-              </p>
+            {!isMain ? (
+              <div className="flex min-w-0 items-center gap-1.5">
+                <span className="shrink-0 text-[10px] font-medium capitalize text-violet-300">
+                  {t("common:subagent")}
+                </span>
+                {subtitle && (
+                  <p className="text-[11px] text-gray-500 truncate" title={subtitle}>
+                    {subtitle}
+                  </p>
+                )}
+              </div>
+            ) : (
+              subtitle && (
+                <p className="text-[11px] text-gray-500 truncate" title={subtitle}>
+                  {subtitle}
+                </p>
+              )
             )}
           </div>
         </div>

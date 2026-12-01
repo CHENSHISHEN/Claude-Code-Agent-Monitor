@@ -44,8 +44,9 @@ const ebadOrigin403 = {
 const schemas = {
   RunProvider: {
     type: "string",
-    enum: ["claude", "codex"],
-    description: "The CLI provider used for the run.",
+    enum: ["claude", "codex", "agy"],
+    description:
+      "The CLI provider used for the run: Claude Code (`claude`), Codex (`codex`), or Antigravity (`agy`).",
     example: "codex",
   },
 
@@ -645,7 +646,7 @@ const paths = {
       tags: ["Run"],
       summary: "Discover models for a provider",
       description:
-        "For Codex, queries the signed-in local `codex app-server` model catalog so newly available models appear without a dashboard release. Claude Code exposes no equivalent model-list command, so Claude returns durable aliases plus models observed in local session history.",
+        "For Codex, queries the signed-in local `codex app-server` model catalog so newly available models appear without a dashboard release. For Antigravity, parses the signed-in `agy models` CLI output (tab-separated id and display name) and prepends a curated default entry. Claude Code exposes no equivalent model-list command, so Claude returns durable aliases plus models observed in local session history.",
       operationId: "runModels",
       parameters: [
         {
@@ -1017,7 +1018,7 @@ const paths = {
       tags: ["Run"],
       summary: "Check whether the selected agent binary is on PATH",
       description:
-        "Probes PATH (via which/where) for the selected `claude` or `codex` binary so the UI can warn before the user clicks Run. The binary is NOT invoked — only resolved. Read-only — no process is spawned beyond the lookup. The loopback same-origin guard applies.",
+        "Probes PATH (via which/where) for the selected `claude`, `codex`, or `agy` binary so the UI can warn before the user clicks Run. The binary is NOT invoked — only resolved. Read-only — no process is spawned beyond the lookup. The loopback same-origin guard applies.",
       operationId: "runBinary",
       parameters: [
         {

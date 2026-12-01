@@ -57,10 +57,13 @@ function serialize(row, sessionCount = 0) {
     identity_file: row.identity_file,
     remote_home: row.remote_home,
     remote_codex_home: row.remote_codex_home,
+    remote_agy_home: row.remote_agy_home,
+    remote_agy_home_alt: row.remote_agy_home_alt,
     enabled: !!row.enabled,
     status: row.status,
     claude_status: row.claude_status,
     codex_status: row.codex_status,
+    agy_status: row.agy_status,
     last_error: row.last_error,
     last_sync_at: row.last_sync_at,
     last_sync_counts: lastCounts,
@@ -112,6 +115,8 @@ router.post("/", (req, res) => {
     v.identityFile ?? null,
     v.remoteHome ?? null,
     v.remoteCodexHome ?? null,
+    v.remoteAgyHome ?? null,
+    v.remoteAgyHomeAlt ?? null,
     enabled
   );
   const row = stmts.getRemoteSource.get(id);
@@ -153,6 +158,8 @@ router.patch("/:id", (req, res) => {
     v.identityFile !== undefined ? v.identityFile : existing.identity_file,
     v.remoteHome !== undefined ? v.remoteHome : existing.remote_home,
     v.remoteCodexHome !== undefined ? v.remoteCodexHome : existing.remote_codex_home,
+    v.remoteAgyHome !== undefined ? v.remoteAgyHome : existing.remote_agy_home,
+    v.remoteAgyHomeAlt !== undefined ? v.remoteAgyHomeAlt : existing.remote_agy_home_alt,
     v.enabled === undefined ? null : v.enabled,
     req.params.id
   );
@@ -163,12 +170,14 @@ router.patch("/:id", (req, res) => {
     "identity_file",
     "remote_home",
     "remote_codex_home",
+    "remote_agy_home",
+    "remote_agy_home_alt",
     "enabled",
   ].some((key) => (existing[key] ?? null) !== (row[key] ?? null));
   if (connectionChanged && existing.status === "syncing") {
     // The old transfer cannot publish status for these registration settings.
     // Keep its last successful receipt, but stop reporting it as still active.
-    stmts.setRemoteSourceProviderStatus.run("idle", null, null, null, row.id);
+    stmts.setRemoteSourceProviderStatus.run("idle", null, null, null, null, row.id);
     row = stmts.getRemoteSource.get(row.id);
   }
   broadcast("remote_source.status", { id: row.id, status: row.status });

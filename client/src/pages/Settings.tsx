@@ -330,6 +330,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Cloud,
+  Languages,
   Volume2,
   VolumeX,
 } from "lucide-react";
@@ -357,14 +358,20 @@ import { Skeleton } from "../components/Skeleton";
 import { AlertsNotifications } from "../components/AlertsNotifications";
 import { SnapshotStorage, formatStorageBytes } from "../components/SnapshotStorage";
 import { EditorSettings } from "../components/EditorSettings";
+import { Select } from "../components/Select";
+import {
+  SUPPORTED_LANGUAGES,
+  normalizeLanguage,
+  type SupportedLanguage,
+} from "../components/Sidebar";
 import type { CursorModelPricing, GptModelPricing, ModelPricing, WSMessage } from "../lib/types";
 import { useDataScope, type ProviderScope } from "../lib/dataScope";
 
 /**
  * In-page navigation for the dense Settings screen. Each entry maps to a `<section id>` rendered
- * below, in page order (data display, the three pricing tables, hooks, session homes, import,
- * remote sources, Tabby, sound, notifications, alerts, data, and about); the table of contents
- * scroll-spies the active one.
+ * below, in page order (data display, language, the three pricing tables, hooks, session homes,
+ * import, remote sources, Tabby, sound, notifications, alerts, data, and about); the table of
+ * contents scroll-spies the active one.
  */
 const SETTINGS_SECTIONS: {
   id: string;
@@ -373,6 +380,7 @@ const SETTINGS_SECTIONS: {
   Icon: typeof DollarSign;
 }[] = [
   { id: "data-display", labelKey: "display.title", Icon: Layers },
+  { id: "language", labelKey: "language.title", Icon: Languages },
   { id: "editors", labelKey: "editors.title", Icon: FolderOpen },
   { id: "claude-pricing", labelKey: "pricing.navClaude", Icon: DollarSign },
   { id: "cursor-pricing", labelKey: "pricing.navCursor", Icon: DollarSign },
@@ -571,7 +579,17 @@ interface SystemInfo {
     installed: boolean;
     path: string;
     hooks: Record<string, boolean>;
-    providers?: Record<"claude" | "codex", HookProviderStatus>;
+    /** `agy` carries read-only mirror health instead of hook installation. */
+    providers?: Record<
+      "claude" | "codex" | "agy",
+      HookProviderStatus & {
+        home?: string;
+        dbExists?: boolean;
+        sessions?: number;
+        lastSyncAt?: string | null;
+        lastError?: string | null;
+      }
+    >;
   };
   /**
    * Dashboard version, uptime in seconds, Node.js version, platform, and the number of open
@@ -1685,7 +1703,23 @@ function HookInstallModal({
  * confirming click.
  */
 export function Settings() {
-  const { t } = useTranslation("settings");
+  const { t, i18n } = useTranslation("settings");
+  const currentLanguage = normalizeLanguage(i18n.resolvedLanguage ?? i18n.language);
+  const languageOptions = SUPPORTED_LANGUAGES.map((language) => ({
+    value: language,
+    label: t(`nav:languageNames.${language}`),
+    hint: t(`nav:languageShort.${language}`),
+  }));
+  /**
+   * Switch the UI language, skipping the change when it is already active.
+   *
+   * @param language - Language to switch to.
+   */
+  const changeLanguage = (language: SupportedLanguage) => {
+    if (language !== currentLanguage) {
+      i18n.changeLanguage(language);
+    }
+  };
   const [pricing, setPricing] = useState<ModelPricing[]>([]);
   const [loading, setLoading] = useState(true);
   const [editingPattern, setEditingPattern] = useState<string | null>(null);
@@ -1780,6 +1814,10 @@ export function Settings() {
   const [codexHomeInput, setCodexHomeInput] = useState("");
   const [codexHomeSaving, setCodexHomeSaving] = useState(false);
   const [codexHomeError, setCodexHomeError] = useState<string | null>(null);
+  const [agyHome, setAgyHomeState] = useState("");
+  const [agyHomeInput, setAgyHomeInput] = useState("");
+  const [agyHomeSaving, setAgyHomeSaving] = useState(false);
+  const [agyHomeError, setAgyHomeError] = useState<string | null>(null);
   const [hookModalOpen, setHookModalOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<string>("data-display");
   const tocRef = useRef<HTMLDivElement | null>(null);
@@ -1903,10 +1941,11 @@ export function Settings() {
               setCostError(err instanceof Error ? err.message : t("messages.failedLoad"));
           }
         );
-        const [pricingRes, claudeHomeRes, codexHomeRes] = await Promise.all([
+        const [pricingRes, claudeHomeRes, codexHomeRes, agyHomeRes] = await Promise.all([
           api.pricing.list(),
           api.settings.claudeHome.get(),
           api.settings.codexHome.get(),
+          api.settings.agyHome.get(),
         ]);
         if (!isCurrent()) return;
         setPricing(pricingRes.pricing);
@@ -1914,6 +1953,8 @@ export function Settings() {
         setClaudeHomeInput(claudeHomeRes.claude_home);
         setCodexHomeState(codexHomeRes.codex_home);
         setCodexHomeInput(codexHomeRes.codex_home);
+        setAgyHomeState(agyHomeRes.agy_home);
+        setAgyHomeInput(agyHomeRes.agy_home);
         setError(null);
       } catch (err) {
         if (isCurrent()) setError(err instanceof Error ? err.message : t("messages.failedLoad"));
@@ -2242,6 +2283,25 @@ export function Settings() {
       setCodexHomeError(err instanceof Error ? err.message : t("codexHome.saveFailed"));
     } finally {
       setCodexHomeSaving(false);
+    }
+  };
+
+  /**
+   * Save the Antigravity home directory override; the 5s summary poller picks
+   * the new directory up on its next tick — no restart needed.
+   */
+  const handleSaveAgyHome = async () => {
+    if (agyHomeInput === agyHome) return;
+    setAgyHomeSaving(true);
+    setAgyHomeError(null);
+    try {
+      const res = await api.settings.agyHome.set(agyHomeInput);
+      setAgyHomeState(res.agy_home);
+      setAgyHomeInput(res.agy_home);
+    } catch (err) {
+      setAgyHomeError(err instanceof Error ? err.message : t("agyHome.saveFailed"));
+    } finally {
+      setAgyHomeSaving(false);
     }
   };
 
@@ -2611,18 +2671,20 @@ export function Settings() {
         </div>
         <div className="card p-4">
           <div
-            className="grid grid-cols-1 gap-2 sm:grid-cols-3"
+            className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4"
             role="radiogroup"
             aria-label={t("display.title")}
           >
-            {(["claude", "codex", "both"] as ProviderScope[]).map((provider) => {
+            {(["claude", "codex", "agy", "both"] as ProviderScope[]).map((provider) => {
               const selected = (dataScope.provider || "claude") === provider;
               const title =
                 provider === "claude"
                   ? "Claude Code"
                   : provider === "codex"
                     ? "Codex"
-                    : t("display.both");
+                    : provider === "agy"
+                      ? "Antigravity"
+                      : t("display.both");
               return (
                 <button
                   key={provider}
@@ -2639,11 +2701,6 @@ export function Settings() {
                   <span className="flex items-center justify-between gap-2">
                     <span className="flex min-w-0 items-center gap-1.5">
                       <span className="text-sm font-medium text-gray-200">{title}</span>
-                      {provider === "codex" && (
-                        <span className="rounded bg-amber-400/10 px-1.5 py-0.5 text-[10px] text-amber-300">
-                          {t("display.beta")}
-                        </span>
-                      )}
                     </span>
                     {selected && <Check className="h-4 w-4 flex-none text-accent" />}
                   </span>
@@ -2654,6 +2711,24 @@ export function Settings() {
               );
             })}
           </div>
+        </div>
+      </section>
+
+      {/* ─── LANGUAGE ─── */}
+      <section id="language" className="scroll-mt-24">
+        <div className="mb-4">
+          <h3 className="flex items-center gap-2 text-sm font-medium text-gray-300">
+            <Languages className="h-4 w-4 text-gray-500" />
+            {t("language.title")}
+          </h3>
+          <p className="mt-0.5 text-xs text-gray-500">{t("language.description")}</p>
+        </div>
+        <div className="card p-4 max-w-sm">
+          <Select<SupportedLanguage>
+            value={currentLanguage}
+            onChange={changeLanguage}
+            options={languageOptions}
+          />
         </div>
       </section>
 
@@ -2921,8 +2996,8 @@ export function Settings() {
 
           {sysInfo && (
             <>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-                {(["claude", "codex"] as const).map((provider) => {
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {(["claude", "codex", "agy"] as const).map((provider) => {
                   const providerStatus = sysInfo.hooks.providers?.[provider];
                   const active =
                     providerStatus?.installed ?? (provider === "claude" && sysInfo.hooks.installed);
@@ -2935,15 +3010,29 @@ export function Settings() {
                           <XCircle className="w-3 h-3 text-red-400" />
                         )}
                         <span className="font-medium text-gray-300">
-                          {provider === "claude" ? "Claude Code" : "Codex"}
+                          {provider === "claude"
+                            ? "Claude Code"
+                            : provider === "codex"
+                              ? "Codex"
+                              : "Antigravity"}
                         </span>
                         {provider === "codex" && (
                           <span className="text-[10px] text-amber-300">Beta</span>
                         )}
+                        {provider === "agy" && (
+                          <span className="text-[10px] text-gray-500">{t("hooks.agyPoll")}</span>
+                        )}
                       </div>
                       <p className="mt-1 truncate text-[10px] text-gray-600">
-                        {providerStatus?.path || "Not configured"}
+                        {provider === "agy"
+                          ? providerStatus?.home || providerStatus?.path || "Not configured"
+                          : providerStatus?.path || "Not configured"}
                       </p>
+                      {provider === "agy" && providerStatus?.lastSyncAt && (
+                        <p className="mt-0.5 truncate text-[10px] text-gray-600">
+                          {providerStatus.sessions ?? 0} sessions · {providerStatus.lastSyncAt}
+                        </p>
+                      )}
                     </div>
                   );
                 })}
@@ -3030,6 +3119,41 @@ export function Settings() {
               <p className="mt-2 text-xs text-gray-500">
                 {t("codexHome.current")}
                 <code className="ml-1 text-gray-400">{codexHome}</code>
+              </p>
+            )}
+          </div>
+          <div className="border-t border-border pt-5">
+            <div className="mb-2 flex items-center gap-2">
+              <p className="text-sm font-medium text-gray-200">{t("agyHome.title")}</p>
+              <code className="rounded bg-surface-3 px-1.5 py-0.5 text-[10px] text-gray-500">
+                DASHBOARD_AGY_HOME
+              </code>
+            </div>
+            <p className="mb-3 text-xs text-gray-500">{t("agyHome.description")}</p>
+            <div className="flex items-center gap-3">
+              <input
+                type="text"
+                value={agyHomeInput}
+                onChange={(e) => {
+                  setAgyHomeInput(e.target.value);
+                  setAgyHomeError(null);
+                }}
+                className="flex-1 bg-surface-4 border border-surface-3 rounded-lg px-3 py-2 text-sm text-gray-200 font-mono focus:outline-none focus:border-violet-500/50"
+                placeholder={t("agyHome.placeholder")}
+              />
+              <button
+                onClick={handleSaveAgyHome}
+                disabled={agyHomeSaving || agyHomeInput === agyHome}
+                className="btn-primary px-4 py-2 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
+              >
+                {agyHomeSaving ? t("agyHome.saving") : t("agyHome.save")}
+              </button>
+            </div>
+            {agyHomeError && <p className="mt-2 text-xs text-red-400">{agyHomeError}</p>}
+            {agyHome && (
+              <p className="mt-2 text-xs text-gray-500">
+                {t("agyHome.current")}
+                <code className="ml-1 text-gray-400">{agyHome}</code>
               </p>
             )}
           </div>

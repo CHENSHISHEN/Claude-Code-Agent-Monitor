@@ -53,6 +53,8 @@
  *   changing assumptions here.
  *
  * ## Package dependency edges
+ * - `d3` — external package boundary; keep usage within the installed version and the repository's
+ *   existing adapter patterns.
  * - `lucide-react` — external package boundary; keep usage within the installed version and the
  *   repository's existing adapter patterns.
  * - `react` — external package boundary; keep usage within the installed version and the
@@ -89,15 +91,37 @@
  *   selection.
  * - `Heatmap` (function) — top-level declaration that helps orient code review and focused test
  *   selection.
+ * - `RANGE_PRESETS` (variable) — top-level declaration that helps orient code review and focused
+ *   test selection.
+ * - `RangePreset` (type) — top-level declaration that helps orient code review and focused test
+ *   selection.
  * - `Sparkline` (function) — top-level declaration that helps orient code review and focused test
  *   selection.
  * - `StatPill` (function) — top-level declaration that helps orient code review and focused test
  *   selection.
+ * - `TOKEN_COLORS` (variable) — top-level declaration that helps orient code review and focused
+ *   test selection.
+ * - `TOKEN_METRICS` (variable) — top-level declaration that helps orient code review and focused
+ *   test selection.
+ * - `tokenColor` (variable) — top-level declaration that helps orient code review and focused test
+ *   selection.
+ * - `tokenKey` (variable) — top-level declaration that helps orient code review and focused test
+ *   selection.
+ * - `TokenMetric` (type) — top-level declaration that helps orient code review and focused test
+ *   selection.
+ * - `tokenValue` (variable) — top-level declaration that helps orient code review and focused test
+ *   selection.
+ * - `TokenWorkbench` (function) — top-level declaration that helps orient code review and focused
+ *   test selection.
+ * - `useChartWidth` (function) — top-level declaration that helps orient code review and focused
+ *   test selection.
  * - `useTooltip` (function) — top-level declaration that helps orient code review and focused test
  *   selection.
  *
  * ## React and framework hooks
  * - `useCallback` — lifecycle/state dependency detected in this module; preserve dependency
+ *   freshness and cleanup semantics.
+ * - `useChartWidth` — lifecycle/state dependency detected in this module; preserve dependency
  *   freshness and cleanup semantics.
  * - `useDataScope` — lifecycle/state dependency detected in this module; preserve dependency
  *   freshness and cleanup semantics.
@@ -261,11 +285,19 @@ import {
   DollarSign,
   Clock,
   BarChart3,
+  ChartColumn,
+  ChartLine,
 } from "lucide-react";
+import { hierarchy, treemap } from "d3";
 import { api } from "../lib/api";
 import { eventBus } from "../lib/eventBus";
 import { isRemoteDataRefreshMessage } from "../lib/remoteDataEvents";
-import { useDataScope } from "../lib/dataScope";
+import {
+  setProviderScope,
+  useDataScope,
+  type ProviderScope,
+  type DataScope,
+} from "../lib/dataScope";
 import { fmt, fmtCost, fmtCostFull, formatModelName } from "../lib/format";
 import { Tip } from "../components/Tip";
 import { CostEstimateInfo } from "../components/CostCoverage";
@@ -273,7 +305,12 @@ import { PaginatedLegend } from "../components/PaginatedLegend";
 import { Skeleton, StatValueSkeleton, TextSkeleton } from "../components/Skeleton";
 import { useUrlTab } from "../hooks/usePageShortcuts";
 import { usePaletteAction } from "../components/PaletteActionProvider";
-import type { Analytics as AnalyticsData, CostResult } from "../lib/types";
+import type {
+  Analytics as AnalyticsData,
+  CostResult,
+  TokenUsageSlice,
+  TokenUsagePoint,
+} from "../lib/types";
 
 // ── Tooltip ───────────────────────────────────────────────────────────────────
 
@@ -366,7 +403,14 @@ function cellColor(count: number, max: number) {
  * GitHub-style activity heatmap: one column per week and one row per weekday, with localized month
  * and weekday labels and a tooltip per day.
  */
-function Heatmap({ weeks }: { weeks: Array<Array<{ date: string; count: number }>> }) {
+function Heatmap({
+  weeks,
+  cellLabel,
+}: {
+  weeks: Array<Array<{ date: string; count: number }>>;
+  /** Tooltip value renderer; defaults to the localized event-count label. */
+  cellLabel?: (count: number) => React.ReactNode;
+}) {
   const { show, move, hide, node } = useTooltip();
   const { t, i18n } = useTranslation(["analytics", "common"]);
   const locale = i18n.resolvedLanguage ?? i18n.language;
@@ -473,7 +517,9 @@ function Heatmap({ weeks }: { weeks: Array<Array<{ date: string; count: number }
                         {dayNames[dow] ?? ""}, {cell.date}
                       </span>
                       <span className="ml-2 font-medium">
-                        {t("eventCountLabel", { count: cell.count })}
+                        {cellLabel
+                          ? cellLabel(cell.count)
+                          : t("eventCountLabel", { count: cell.count })}
                       </span>
                     </>
                   );
@@ -520,15 +566,18 @@ function Heatmap({ weeks }: { weeks: Array<Array<{ date: string; count: number }
 
 // ── Sparkline bar chart ───────────────────────────────────────────────────────
 
-/** Small area sparkline of daily counts. */
+/** Small bar chart for the caller-selected time buckets. */
 function Sparkline({
   data,
   color = "#6366f1",
+  labelFor,
 }: {
-  /** Daily counts, oldest first. */
+  /** Time buckets, oldest first. */
   data: Array<{ date: string; count: number }>;
   /** Line and fill color; defaults to the accent indigo. */
   color?: string;
+  /** Tooltip value renderer; defaults to the localized event-count label. */
+  labelFor?: (count: number) => React.ReactNode;
 }) {
   const { t } = useTranslation("analytics");
   const { show, move, hide, node } = useTooltip();
@@ -550,7 +599,9 @@ function Sparkline({
               e,
               <>
                 <span className="text-gray-400">{date}</span>
-                <span className="ml-2 font-medium">{t("eventCountLabel", { count })}</span>
+                <span className="ml-2 font-medium">
+                  {labelFor ? labelFor(count) : t("eventCountLabel", { count })}
+                </span>
               </>
             )
           }
@@ -929,7 +980,7 @@ function AnalyticsChartsSkeleton() {
 }
 
 /** Tab keys in render order — also the order `1`…`4` and `[`/`]` address them. */
-const ANALYTICS_TABS = ["cost", "tokens", "productivity", "workflow"] as const;
+const ANALYTICS_TABS = ["tokens", "cost", "productivity", "workflow"] as const;
 
 /** Label key per tab, kept beside the order so the two cannot drift. */
 const ANALYTICS_TAB_LABEL_KEYS: Record<(typeof ANALYTICS_TABS)[number], string> = {
@@ -939,6 +990,945 @@ const ANALYTICS_TAB_LABEL_KEYS: Record<(typeof ANALYTICS_TABS)[number], string> 
   workflow: "tabs.workflowIntelligence",
 };
 
+/** Selectable time windows for the range bar; "today" is the default view. */
+type RangePreset = "today" | "24h" | "7d" | "30d" | "all" | "custom";
+
+/** Preset buttons in display order, labels resolved through the analytics ns. */
+const RANGE_PRESETS: { value: RangePreset; labelKey: string }[] = [
+  { value: "today", labelKey: "rangeToday" },
+  { value: "24h", labelKey: "range24h" },
+  { value: "7d", labelKey: "range7d" },
+  { value: "30d", labelKey: "range30d" },
+  { value: "all", labelKey: "rangeAll" },
+  { value: "custom", labelKey: "rangeCustom" },
+];
+
+/** Measure SVG coordinates in CSS pixels so widening a card does not enlarge its typography. */
+function useChartWidth(initialWidth: number) {
+  const ref = useRef<HTMLDivElement>(null);
+  const [width, setWidth] = useState(initialWidth);
+  useLayoutEffect(() => {
+    const element = ref.current;
+    if (!element) return;
+    const style = getComputedStyle(element);
+    const padding = (parseFloat(style.paddingLeft) || 0) + (parseFloat(style.paddingRight) || 0);
+    if (element.clientWidth > padding) setWidth(Math.floor(element.clientWidth - padding));
+    const observer = new ResizeObserver((entries) => {
+      const measured = entries[0]?.contentRect.width;
+      if (measured && measured > 0) setWidth(Math.floor(measured));
+    });
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+  return { ref, width };
+}
+
+const TOKEN_COLORS = [
+  "#a99af7",
+  "#65cae8",
+  "#68d6b0",
+  "#eec56c",
+  "#ee94a4",
+  "#bd9fea",
+  "#7ea8ee",
+  "#c2d77b",
+];
+const TOKEN_METRICS = [
+  "tokens",
+  "input_tokens",
+  "output_tokens",
+  "cache_read_tokens",
+  "cache_write_tokens",
+] as const;
+type TokenMetric = (typeof TOKEN_METRICS)[number];
+const tokenColor = (key: string) =>
+  TOKEN_COLORS[
+    [...key].reduce((hash, letter) => (hash * 31 + letter.charCodeAt(0)) >>> 0, 0) %
+      TOKEN_COLORS.length
+  ]!;
+const tokenKey = (row: TokenUsageSlice) => JSON.stringify([row.provider, row.model]);
+const tokenValue = (row: TokenUsageSlice, metric: TokenMetric) => row[metric] ?? 0;
+
+/** Token-only exploration with shared model selection across every visualization. */
+function TokenWorkbench({
+  data,
+  calendarData,
+  granularity,
+  range,
+  preset,
+}: {
+  data: AnalyticsData;
+  calendarData?: AnalyticsData;
+  granularity: "hour" | "day" | "week" | "month";
+  range: { from?: string; to?: string };
+  preset: RangePreset;
+}) {
+  const { t, i18n } = useTranslation("analytics");
+  const trendSize = useChartWidth(1000);
+  const treeSize = useChartWidth(720);
+  const calendarSize = useChartWidth(1100);
+  const [metric, setMetric] = useState<TokenMetric>("tokens");
+  const [dimension, setDimension] = useState<"model" | "agent" | "mix">("model");
+  const [chart, setChart] = useState<"bar" | "line">("bar");
+  const [model, setModel] = useState("all");
+  const [query, setQuery] = useState("");
+  const [selectedDay, setSelectedDay] = useState<string>();
+  const { show, move, hide, node: tooltip } = useTooltip();
+  const locale = i18n.resolvedLanguage || i18n.language;
+  const modelRows = data.tokens_by_model ?? [];
+  const availableModels = [
+    ...new Map(
+      [...(calendarData?.tokens_by_model ?? []), ...modelRows].map((row) => [tokenKey(row), row])
+    ).values(),
+  ];
+  const selectedModel = availableModels.some((row) => tokenKey(row) === model) ? model : "all";
+  const filteredModels = modelRows.filter(
+    (row) => selectedModel === "all" || tokenKey(row) === selectedModel
+  );
+  const metricLabel = (key: TokenMetric) => t(`explorer.metrics.${key}`);
+  const labelFor = (key: string) => {
+    if (dimension === "mix") return metricLabel(key as TokenMetric);
+    if (dimension === "agent") return key;
+    const row = availableModels.find((row) => tokenKey(row) === key);
+    return row ? formatModelName(row.model) || row.model : t("explorer.unassigned");
+  };
+  const groupValue = (rows: TokenUsageSlice[]) => {
+    const groups = new Map<string, number>();
+    for (const row of rows) {
+      if (selectedModel !== "all" && tokenKey(row) !== selectedModel) continue;
+      if (dimension === "mix") {
+        for (const field of TOKEN_METRICS.slice(1)) {
+          if (metric !== "tokens" && metric !== field) continue;
+          groups.set(field, (groups.get(field) || 0) + tokenValue(row, field));
+        }
+      } else {
+        const key = dimension === "model" ? tokenKey(row) : row.provider;
+        groups.set(key, (groups.get(key) || 0) + tokenValue(row, metric));
+      }
+    }
+    return groups;
+  };
+  const totals = {
+    tokens: filteredModels.reduce((sum, row) => sum + row.tokens, 0),
+    input_tokens: filteredModels.reduce((sum, row) => sum + (row.input_tokens ?? 0), 0),
+    output_tokens: filteredModels.reduce((sum, row) => sum + (row.output_tokens ?? 0), 0),
+    cache_read_tokens: filteredModels.reduce((sum, row) => sum + (row.cache_read_tokens ?? 0), 0),
+    cache_write_tokens: filteredModels.reduce((sum, row) => sum + (row.cache_write_tokens ?? 0), 0),
+  };
+  if (selectedModel === "all") {
+    totals.input_tokens = data.tokens.total_input;
+    totals.output_tokens = data.tokens.total_output;
+    totals.cache_read_tokens = data.tokens.total_cache_read;
+    totals.cache_write_tokens = data.tokens.total_cache_write;
+    totals.tokens =
+      totals.input_tokens +
+      totals.output_tokens +
+      totals.cache_read_tokens +
+      totals.cache_write_tokens;
+  }
+  const cacheRate =
+    totals.input_tokens + totals.cache_read_tokens > 0
+      ? (totals.cache_read_tokens / (totals.input_tokens + totals.cache_read_tokens)) * 100
+      : 0;
+  const summaries = groupValue(filteredModels);
+  const keys = [...summaries]
+    .filter(([, value]) => value > 0)
+    .sort((a, b) => b[1] - a[1])
+    .map(([key]) => key);
+  const points = useMemo(() => {
+    const rows = data.series?.tokens ?? data.daily_tokens;
+    const byDate = new Map(rows.map((row) => [row.date, row]));
+    const now = new Date();
+    let start = range.from
+      ? new Date(range.from)
+      : rows[0]
+        ? new Date(
+            rows[0].date.length === 7
+              ? `${rows[0].date}-01T12:00:00`
+              : rows[0].date.length === 10
+                ? `${rows[0].date}T12:00:00`
+                : rows[0].date
+          )
+        : new Date(now);
+    let end = range.to ? new Date(range.to) : new Date(now);
+    if (preset === "today") {
+      start = new Date(now);
+      start.setHours(0, 0, 0, 0);
+      end = new Date(start);
+      end.setDate(end.getDate() + 1);
+    }
+    if (granularity === "month") {
+      start.setDate(1);
+      start.setHours(0, 0, 0, 0);
+    }
+    if (granularity === "week") {
+      start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+      start.setHours(0, 0, 0, 0);
+    }
+    if (granularity === "day") start.setHours(0, 0, 0, 0);
+    if (granularity === "hour") start.setMinutes(0, 0, 0);
+    const label = (date: Date) => {
+      const day = [
+        date.getFullYear(),
+        String(date.getMonth() + 1).padStart(2, "0"),
+        String(date.getDate()).padStart(2, "0"),
+      ].join("-");
+      return granularity === "hour"
+        ? `${day}T${String(date.getHours()).padStart(2, "0")}:00`
+        : granularity === "month"
+          ? day.slice(0, 7)
+          : day;
+    };
+    const result: TokenUsagePoint[] = [];
+    for (const cursor = new Date(start); cursor < end; ) {
+      const date = label(cursor);
+      result.push(byDate.get(date) ?? { date, tokens: 0, breakdown: [] });
+      if (granularity === "hour") cursor.setHours(cursor.getHours() + 1);
+      else if (granularity === "month") cursor.setMonth(cursor.getMonth() + 1);
+      else cursor.setDate(cursor.getDate() + (granularity === "week" ? 7 : 1));
+    }
+    // Retain a final partial current bucket and older callers' daily series.
+    for (const row of rows) if (!result.some((point) => point.date === row.date)) result.push(row);
+    return result.sort((a, b) => a.date.localeCompare(b.date));
+  }, [data.series, data.daily_tokens, range.from, range.to, granularity, preset]);
+  const plotted = points.map((point) => {
+    const fallback =
+      filteredModels.length === 1
+        ? { ...filteredModels[0]!, tokens: point.tokens }
+        : { provider: "unknown", model: "unassigned", tokens: point.tokens };
+    const groups = groupValue(point.breakdown ?? [fallback]);
+    return { ...point, groups, total: [...groups.values()].reduce((sum, value) => sum + value, 0) };
+  });
+  const chartKeys = keys.length
+    ? keys
+    : [...new Set(plotted.flatMap((point) => [...point.groups.keys()]))];
+  const maxValue = Math.max(
+    1,
+    ...plotted.map((point) =>
+      chart === "bar" ? point.total : Math.max(0, ...point.groups.values())
+    )
+  );
+  const chartHeight = 300;
+  const left = 62;
+  const top = 14;
+  const barWidth = 28;
+  const step = Math.max(
+    36,
+    (Math.max(560, trendSize.width) - left - 20) / Math.max(1, plotted.length)
+  );
+  const plotWidth = step * Math.max(1, plotted.length);
+  const chartWidth = left + plotWidth + 20;
+  const plotHeight = chartHeight - top - 30;
+  const tickEvery = Math.max(1, Math.ceil(90 / step));
+  const xFor = (index: number) => left + (index + 0.5) * step;
+  const yFor = (value: number) => top + plotHeight - (value / maxValue) * plotHeight;
+  const shortDate = (date: string) =>
+    granularity === "hour" ? date.slice(11, 16) : granularity === "month" ? date : date.slice(5);
+  const showPoint = (event: React.MouseEvent, point: (typeof plotted)[number]) =>
+    show(
+      event,
+      <div className="min-w-52 space-y-2">
+        <p className="text-sm font-medium text-gray-100">{point.date.replace("T", " ")}</p>
+        {[...point.groups]
+          .filter(([, value]) => value > 0)
+          .sort((a, b) => b[1] - a[1])
+          .slice(0, 10)
+          .map(([key, value]) => (
+            <div key={key} className="flex items-center justify-between gap-6">
+              <span className="flex items-center gap-2">
+                <i className="size-2 rounded-sm" style={{ background: tokenColor(key) }} />
+                {labelFor(key)}
+              </span>
+              <span className="font-mono text-gray-100">{value.toLocaleString()}</span>
+            </div>
+          ))}
+        <div className="flex justify-between border-t border-white/10 pt-2 text-gray-300">
+          <span>{t("common:total")}</span>
+          <span>{point.total.toLocaleString()} tokens</span>
+        </div>
+      </div>
+    );
+  type Tile = { name: string; value?: number; row?: TokenUsageSlice; children?: Tile[] };
+  const providers = [...new Set(filteredModels.map((row) => row.provider))];
+  const tree = hierarchy<Tile>({
+    name: "tokens",
+    children: providers.map((provider) => ({
+      name: provider,
+      children: filteredModels
+        .filter((row) => row.provider === provider && tokenValue(row, metric) > 0)
+        .map((row) => ({
+          name: formatModelName(row.model) || row.model,
+          value: tokenValue(row, metric),
+          row,
+        })),
+    })),
+  })
+    .sum((row) => row.value || 0)
+    .sort((a, b) => (b.value || 0) - (a.value || 0));
+  const tiles = treemap<Tile>()
+    .size([Math.max(320, treeSize.width), 200])
+    .paddingOuter(4)
+    .paddingInner(5)
+    .paddingTop((node) => (node.depth === 1 ? 24 : 4))
+    .round(true)(tree);
+  const calendar = calendarData ?? data;
+  const daily = new Map<string, number>();
+  if (calendar.daily_token_breakdown)
+    for (const row of calendar.daily_token_breakdown) {
+      if (selectedModel !== "all" && tokenKey(row) !== selectedModel) continue;
+      daily.set(row.date, (daily.get(row.date) || 0) + tokenValue(row, metric));
+    }
+  else if (selectedModel === "all" && metric === "tokens")
+    for (const row of calendar.daily_tokens) daily.set(row.date, row.tokens);
+  const today = new Date();
+  today.setHours(12, 0, 0, 0);
+  const calendarStart = new Date(today);
+  calendarStart.setDate(today.getDate() - 364);
+  calendarStart.setDate(calendarStart.getDate() - ((calendarStart.getDay() + 6) % 7));
+  const calendarDays = Array.from({ length: 371 }, (_, index) => {
+    const date = new Date(calendarStart);
+    date.setDate(date.getDate() + index);
+    const key = [
+      date.getFullYear(),
+      String(date.getMonth() + 1).padStart(2, "0"),
+      String(date.getDate()).padStart(2, "0"),
+    ].join("-");
+    return { date, key, value: daily.get(key) || 0 };
+  });
+  const calendarColors = ["#252533", "#494763", "#686494", "#8881be", "#a8a0e8", "#c9c2ff"];
+  const calendarWidth = Math.min(1240, Math.max(940, calendarSize.width));
+  const historyDays = calendarDays.filter((day) => day.date <= today);
+  const activeDays = historyDays.filter((day) => day.value > 0);
+  const rankedValues = activeDays.map((day) => day.value).sort((a, b) => a - b);
+  const thresholds = [0.2, 0.4, 0.6, 0.8].map(
+    (quantile) => rankedValues[Math.ceil(rankedValues.length * quantile) - 1] ?? 0
+  );
+  const colorLevel = (value: number) => {
+    if (value <= 0) return 0;
+    if (rankedValues[0] === rankedValues[rankedValues.length - 1]) return 3;
+    const band = thresholds.findIndex((threshold) => value <= threshold);
+    return band < 0 ? 5 : band + 1;
+  };
+  const historyTotal = historyDays.reduce((sum, day) => sum + day.value, 0);
+  const peakDay = activeDays.reduce((peak, day) => (day.value > peak.value ? day : peak), {
+    key: "—",
+    value: 0,
+  });
+
+  const weekDays = Array.from({ length: 7 }, (_, index) =>
+    new Intl.DateTimeFormat(locale, { weekday: "short" }).format(new Date(2026, 0, 5 + index))
+  );
+  const selectedDayRows = selectedDay
+    ? calendar.daily_token_breakdown?.filter(
+        (row) =>
+          row.date === selectedDay && (selectedModel === "all" || tokenKey(row) === selectedModel)
+      )
+    : undefined;
+  const chartHeader = (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <h3 className="text-sm font-medium text-gray-100">{t("explorer.trend")}</h3>
+      <div className="flex flex-wrap items-center gap-3">
+        <div
+          role="group"
+          aria-label={t("explorer.chartType")}
+          className="flex rounded-lg bg-black/20 p-1"
+        >
+          {(["bar", "line"] as const).map((view) => (
+            <button
+              key={view}
+              type="button"
+              aria-pressed={chart === view}
+              onClick={() => setChart(view)}
+              className={`flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs ${chart === view ? "bg-surface-4 text-gray-100" : "text-gray-500"}`}
+            >
+              {view === "bar" ? <ChartColumn size={14} /> : <ChartLine size={14} />}
+              {t(`explorer.${view}`)}
+            </button>
+          ))}
+        </div>
+        <label className="flex items-center gap-2 text-xs text-gray-400">
+          {t("explorer.split")}
+          <select
+            className="rounded-lg border border-border bg-surface-2 px-2 py-1.5 text-gray-200"
+            value={dimension}
+            onChange={(event) => setDimension(event.target.value as typeof dimension)}
+          >
+            {(["model", "agent", "mix"] as const).map((value) => (
+              <option key={value} value={value}>
+                {t(`explorer.${value}`)}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+    </div>
+  );
+  return (
+    <section className="space-y-3" aria-label={t("explorer.title")}>
+      {tooltip}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+        <div className="card p-3">
+          <p className="text-[11px] text-gray-500">{t("totalTokens")}</p>
+          <p className="mt-1 text-2xl font-semibold leading-tight text-gray-100 tabular-nums">
+            <Tip raw={totals.tokens.toLocaleString()}>{fmt(totals.tokens)}</Tip>
+          </p>
+        </div>
+        {TOKEN_METRICS.slice(1).map((field) => (
+          <div key={field} className="card p-3">
+            <p className="text-[11px] text-gray-500">{metricLabel(field)}</p>
+            <p className="mt-1 text-xl font-medium leading-tight text-gray-200 tabular-nums">
+              <Tip raw={totals[field].toLocaleString()}>{fmt(totals[field])}</Tip>
+            </p>
+          </div>
+        ))}
+        <div className="card p-3">
+          <p className="text-[11px] text-gray-500">{t("cacheEfficiency")}</p>
+          <p className="mt-1 text-xl font-medium leading-tight text-emerald-300 tabular-nums">
+            {cacheRate.toFixed(2)}%
+          </p>
+          <div className="mt-1.5 h-1 overflow-hidden rounded-full bg-white/5">
+            <div
+              className="h-full rounded-full bg-emerald-300/70"
+              style={{ width: `${cacheRate}%` }}
+            />
+          </div>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div
+          className="flex flex-wrap gap-1 rounded-xl border border-border bg-surface-2 p-1"
+          role="group"
+          aria-label={t("explorer.metric")}
+        >
+          {TOKEN_METRICS.map((value) => (
+            <button
+              type="button"
+              key={value}
+              aria-pressed={metric === value}
+              onClick={() => setMetric(value)}
+              className={`rounded-md px-2.5 py-1.5 text-xs ${metric === value ? "bg-violet-400/15 text-violet-200" : "text-gray-500 hover:text-gray-200"}`}
+            >
+              {metricLabel(value)}
+            </button>
+          ))}
+        </div>
+        <label className="flex items-center gap-2 text-xs text-gray-400">
+          {t("explorer.modelFilter")}
+          <select
+            value={selectedModel}
+            onChange={(event) => setModel(event.target.value)}
+            className="max-w-64 rounded-lg border border-border bg-surface-2 px-2.5 py-1.5 text-gray-200"
+          >
+            <option value="all">{t("explorer.allModels")}</option>
+            {availableModels.map((row) => (
+              <option key={tokenKey(row)} value={tokenKey(row)}>
+                {formatModelName(row.model)} · {row.provider}
+              </option>
+            ))}
+          </select>
+        </label>
+      </div>
+      <div className="card min-w-0 p-4">
+        {chartHeader}
+        <div className="mt-3 grid gap-4 xl:grid-cols-[minmax(0,1fr)_210px]">
+          <div
+            ref={trendSize.ref}
+            className="min-w-0 overflow-x-auto"
+            role="region"
+            aria-label={t("explorer.trend")}
+          >
+            <svg
+              viewBox={`0 0 ${chartWidth} ${chartHeight}`}
+              width={chartWidth}
+              height={chartHeight}
+              className="block"
+              role="img"
+              aria-label={`${metricLabel(metric)} · ${t(`grain.${granularity}`)}`}
+            >
+              {[0, 1, 2, 3, 4].map((tick) => {
+                const value = (maxValue * tick) / 4;
+                const y = yFor(value);
+                return (
+                  <g key={tick}>
+                    <line
+                      x1={left}
+                      x2={left + plotWidth}
+                      y1={y}
+                      y2={y}
+                      stroke="#ffffff"
+                      strokeOpacity="0.07"
+                      strokeDasharray="3 5"
+                    />
+                    <text x={left - 10} y={y + 4} textAnchor="end" fill="#737486" fontSize="11">
+                      {fmt(value)}
+                    </text>
+                  </g>
+                );
+              })}
+              {chart === "bar" &&
+                plotted.map((point, index) => {
+                  let sum = 0;
+                  return (
+                    <g key={point.date} data-period={point.date}>
+                      {chartKeys.map((key) => {
+                        const value = point.groups.get(key) || 0;
+                        const y = yFor(sum + value);
+                        sum += value;
+                        return (
+                          <rect
+                            key={key}
+                            x={xFor(index) - barWidth / 2}
+                            y={y}
+                            width={barWidth}
+                            height={(value / maxValue) * plotHeight}
+                            rx="2"
+                            fill={tokenColor(key)}
+                          />
+                        );
+                      })}
+                    </g>
+                  );
+                })}
+              {chart === "line" &&
+                chartKeys.map((key) => (
+                  <polyline
+                    key={key}
+                    data-line={key}
+                    fill="none"
+                    stroke={tokenColor(key)}
+                    strokeWidth="2.2"
+                    strokeLinejoin="round"
+                    points={plotted
+                      .map((point, index) => `${xFor(index)},${yFor(point.groups.get(key) || 0)}`)
+                      .join(" ")}
+                  />
+                ))}
+              {plotted.map((point, index) => (
+                <g key={point.date}>
+                  <rect
+                    data-token-period={point.date}
+                    x={left + index * step}
+                    y={top}
+                    width={Math.max(1, step)}
+                    height={plotHeight}
+                    fill="transparent"
+                    onMouseEnter={(event) => showPoint(event, point)}
+                    onMouseMove={move}
+                    onMouseLeave={hide}
+                  />
+                  {(index === 0 || index === plotted.length - 1 || index % tickEvery === 0) && (
+                    <text
+                      x={xFor(index)}
+                      y={top + plotHeight + 25}
+                      textAnchor="middle"
+                      fill="#89899b"
+                      fontSize="11"
+                    >
+                      {shortDate(point.date)}
+                    </text>
+                  )}
+                </g>
+              ))}
+            </svg>
+          </div>
+          <div className="grid max-h-[300px] grid-cols-2 gap-x-4 overflow-y-auto border-t border-border pt-3 xl:block xl:border-t-0 xl:border-l xl:pl-4 xl:pt-0">
+            <p className="col-span-full mb-2 text-[11px] text-gray-500">
+              {t(`explorer.${dimension}`)}
+            </p>
+            {keys.length ? (
+              keys.map((key) => {
+                const value = summaries.get(key) || 0;
+                const total = [...summaries.values()].reduce((sum, n) => sum + n, 0);
+                return (
+                  <button
+                    type="button"
+                    key={key}
+                    onClick={() => {
+                      if (dimension === "model") setModel(key);
+                    }}
+                    className="mb-2.5 block w-full text-left"
+                  >
+                    <span className="flex items-start justify-between gap-2 text-xs">
+                      <span className="flex min-w-0 items-start gap-2 text-gray-300">
+                        <i
+                          className="mt-1 size-2 shrink-0 rounded-sm"
+                          style={{ background: tokenColor(key) }}
+                        />
+                        <span className="break-words">{labelFor(key)}</span>
+                      </span>
+                      <span className="font-mono text-gray-200">{fmt(value)}</span>
+                    </span>
+                    <span className="mt-2 block h-1 rounded-full bg-white/5">
+                      <span
+                        className="block h-full rounded-full"
+                        style={{
+                          width: `${total ? (value / total) * 100 : 0}%`,
+                          background: tokenColor(key),
+                        }}
+                      />
+                    </span>
+                    <span className="mt-1 block text-right text-[10px] text-gray-500">
+                      {total ? ((value / total) * 100).toFixed(1) : 0}%
+                    </span>
+                  </button>
+                );
+              })
+            ) : (
+              <p className="text-sm text-gray-500">{t("common:noData")}</p>
+            )}
+          </div>
+        </div>
+      </div>
+      <div className="grid items-start gap-3 lg:grid-cols-[minmax(0,1.6fr)_minmax(240px,1fr)]">
+        <div ref={treeSize.ref} className="card min-w-0 p-4">
+          <div className="mb-2 flex items-center justify-between gap-3">
+            <h3 className="text-sm font-medium text-gray-100">{t("explorer.tree")}</h3>
+            {selectedModel !== "all" && (
+              <button
+                type="button"
+                className="text-xs text-violet-300"
+                onClick={() => setModel("all")}
+              >
+                {t("explorer.reset")}
+              </button>
+            )}
+          </div>
+          <p className="mb-2 text-[11px] text-gray-500">{t("explorer.hierarchy")}</p>
+          {tiles.value ? (
+            <svg
+              viewBox={`0 0 ${Math.max(320, treeSize.width)} 200`}
+              width={Math.max(320, treeSize.width)}
+              height={200}
+              className="block max-w-full"
+              role="img"
+              aria-label={t("explorer.tree")}
+            >
+              {tiles
+                .descendants()
+                .filter((tile) => tile.depth === 1)
+                .map((tile) => (
+                  <g key={tile.data.name}>
+                    <rect
+                      x={tile.x0}
+                      y={tile.y0}
+                      width={tile.x1 - tile.x0}
+                      height={tile.y1 - tile.y0}
+                      rx="9"
+                      fill="none"
+                      stroke="#ffffff"
+                      strokeOpacity=".08"
+                    />
+                    <text x={tile.x0 + 9} y={tile.y0 + 16} fontSize="12" fill="#9696aa">
+                      {tile.data.name}
+                    </text>
+                  </g>
+                ))}
+              {tiles
+                .leaves()
+                .filter((tile) => tile.data.row)
+                .map((tile) => {
+                  const row = tile.data.row!;
+                  const width = tile.x1 - tile.x0;
+                  const height = tile.y1 - tile.y0;
+                  return (
+                    <g
+                      key={tokenKey(row)}
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`${tile.data.name}: ${row.tokens.toLocaleString()} tokens`}
+                      onClick={() => setModel(tokenKey(row))}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          setModel(tokenKey(row));
+                        }
+                      }}
+                      onMouseEnter={(event) =>
+                        show(
+                          event,
+                          <div className="space-y-1">
+                            <p className="text-gray-100">{tile.data.name}</p>
+                            <p>
+                              {metricLabel(metric)} · {tokenValue(row, metric).toLocaleString()}
+                            </p>
+                            <p>{(((tile.value || 0) / (tiles.value || 1)) * 100).toFixed(2)}%</p>
+                          </div>
+                        )
+                      }
+                      onMouseMove={move}
+                      onMouseLeave={hide}
+                      className="cursor-pointer outline-none focus:opacity-70 hover:opacity-80"
+                    >
+                      <rect
+                        data-token-tile={tokenKey(row)}
+                        x={tile.x0}
+                        y={tile.y0}
+                        width={Math.max(0, width)}
+                        height={Math.max(0, height)}
+                        rx="5"
+                        fill={tokenColor(tokenKey(row))}
+                        fillOpacity=".82"
+                      />
+                      {width > 70 && height > 35 && (
+                        <text
+                          x={tile.x0 + 12}
+                          y={tile.y0 + 22}
+                          fill="#17151f"
+                          fontSize="12"
+                          fontWeight="600"
+                        >
+                          {tile.data.name.slice(0, Math.floor(width / 8) - 2)}
+                        </text>
+                      )}
+                      {width > 80 && height > 60 && (
+                        <text x={tile.x0 + 12} y={tile.y0 + 44} fill="#201d2e" fontSize="11">
+                          {fmt(tile.value || 0)} ·{" "}
+                          {(((tile.value || 0) / (tiles.value || 1)) * 100).toFixed(1)}%
+                        </text>
+                      )}
+                    </g>
+                  );
+                })}
+            </svg>
+          ) : (
+            <p className="py-10 text-sm text-gray-500">{t("common:noData")}</p>
+          )}
+        </div>
+        <div className="card min-w-0 p-4">
+          <h3 className="text-sm font-medium text-gray-100">{t("tokensByModel")}</h3>
+          <input
+            type="search"
+            aria-label={t("explorer.searchModels")}
+            placeholder={t("explorer.searchModels")}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+            className="mt-3 mb-2 w-full rounded-lg border border-border bg-black/10 px-3 py-2 text-xs text-gray-200 outline-none focus:border-violet-400/50"
+          />
+          <div className="max-h-[200px] overflow-auto">
+            {filteredModels
+              .filter((row) =>
+                `${row.model} ${row.provider}`.toLowerCase().includes(query.toLowerCase())
+              )
+              .map((row) => (
+                <button
+                  type="button"
+                  key={tokenKey(row)}
+                  onClick={() => setModel(tokenKey(row))}
+                  className="flex w-full items-start justify-between gap-3 border-b border-white/5 py-2 text-left last:border-0"
+                >
+                  <span className="flex min-w-0 items-start gap-2">
+                    <i
+                      className="mt-1 size-2 shrink-0 rounded-sm"
+                      style={{ background: tokenColor(tokenKey(row)) }}
+                    />
+                    <span>
+                      <span className="block text-xs text-gray-200">
+                        {formatModelName(row.model)}
+                      </span>
+                      <span className="mt-1 block text-[10px] text-gray-500">{row.provider}</span>
+                    </span>
+                  </span>
+                  <span className="font-mono text-xs text-gray-200">
+                    {fmt(tokenValue(row, metric))}
+                  </span>
+                </button>
+              ))}
+          </div>
+        </div>
+      </div>
+      <div className="card min-w-0 p-4">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-medium text-gray-100">{t("explorer.heatmap")}</h3>
+          <p className="text-xs text-gray-500">{t("explorer.calendarScope")}</p>
+        </div>
+        <div className="grid items-start gap-5 xl:grid-cols-[minmax(0,1fr)_220px]">
+          <div ref={calendarSize.ref} className="min-w-0 overflow-x-auto">
+            <svg
+              viewBox="0 0 1050 180"
+              width={calendarWidth}
+              height={Math.round((calendarWidth * 180) / 1050)}
+              className="mr-auto block max-w-none"
+              role="img"
+              aria-label={t("explorer.heatmap")}
+            >
+              {weekDays.map(
+                (day, index) =>
+                  index % 2 === 0 && (
+                    <text key={day} x="0" y={37 + index * 19} fontSize="10" fill="#75758a">
+                      {day}
+                    </text>
+                  )
+              )}
+              {calendarDays
+                .filter(
+                  (day, index) =>
+                    index % 7 === 0 &&
+                    (index === 0 ||
+                      day.date.getMonth() !== calendarDays[index - 7]!.date.getMonth())
+                )
+                .map((day) => (
+                  <text
+                    key={day.key}
+                    x={38 + Math.floor(calendarDays.indexOf(day) / 7) * 19}
+                    y="15"
+                    fontSize="10"
+                    fill="#89899b"
+                  >
+                    {new Intl.DateTimeFormat(locale, { month: "short" }).format(day.date)}
+                  </text>
+                ))}
+              {calendarDays.map(
+                (day, index) =>
+                  day.date <= today && (
+                    <rect
+                      key={day.key}
+                      data-token-date={day.key}
+                      data-usage-level={colorLevel(day.value)}
+                      x={38 + Math.floor(index / 7) * 19}
+                      y={24 + (index % 7) * 19}
+                      width="17"
+                      height="17"
+                      rx="3"
+                      fill={calendarColors[colorLevel(day.value)]}
+                      stroke={selectedDay === day.key ? "#f3edff" : "none"}
+                      strokeWidth="2"
+                      className="cursor-pointer"
+                      role="button"
+                      tabIndex={0}
+                      aria-label={`${day.key}: ${day.value.toLocaleString()} tokens`}
+                      onClick={() => setSelectedDay(day.key)}
+                      onKeyDown={(event) => {
+                        if (event.key === "Enter" || event.key === " ") {
+                          event.preventDefault();
+                          setSelectedDay(day.key);
+                        }
+                      }}
+                      onMouseEnter={(event) =>
+                        show(
+                          event,
+                          <div className="space-y-1">
+                            <p className="text-gray-100">{day.key}</p>
+                            <p>
+                              {metricLabel(metric)} · {day.value.toLocaleString()}
+                            </p>
+                          </div>
+                        )
+                      }
+                      onMouseMove={move}
+                      onMouseLeave={hide}
+                    />
+                  )
+              )}
+            </svg>
+            <div
+              className="flex items-center justify-end gap-1.5 text-[11px] text-gray-400"
+              style={{ width: calendarWidth }}
+            >
+              <span>{t("less")}</span>
+              {calendarColors.map((color) => (
+                <span
+                  key={color}
+                  aria-hidden="true"
+                  className="h-3 w-3 rounded-sm"
+                  style={{ backgroundColor: color }}
+                />
+              ))}
+              <span>{t("more")}</span>
+            </div>
+          </div>
+          <dl className="grid grid-cols-2 gap-x-5 gap-y-3 border-t border-border pt-3 xl:grid-cols-1 xl:border-t-0 xl:border-l xl:pl-5 xl:pt-0">
+            <div>
+              <dt className="text-[11px] text-gray-500">{t("explorer.historyTotal")}</dt>
+              <dd className="mt-1 font-mono text-sm text-gray-200">
+                {historyTotal.toLocaleString()}
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[11px] text-gray-500">{t("explorer.activeDays")}</dt>
+              <dd className="mt-1 font-mono text-sm text-gray-200">{activeDays.length}</dd>
+            </div>
+            <div>
+              <dt className="text-[11px] text-gray-500">{t("explorer.peakDate")}</dt>
+              <dd className="mt-1 flex justify-between gap-2 text-xs text-gray-300">
+                <span>{peakDay.key}</span>
+                <span className="font-mono">{fmt(peakDay.value)}</span>
+              </dd>
+            </div>
+            <div>
+              <dt className="text-[11px] text-gray-500">{t("explorer.activeAverage")}</dt>
+              <dd className="mt-1 font-mono text-sm text-gray-200">
+                {Math.round(historyTotal / Math.max(1, activeDays.length)).toLocaleString()}
+              </dd>
+            </div>
+          </dl>
+        </div>
+        {selectedDay && (
+          <div className="mt-2 border-t border-border pt-4">
+            <div className="flex justify-between text-xs text-gray-300">
+              <span>
+                {selectedDay} · {(daily.get(selectedDay) || 0).toLocaleString()} tokens
+              </span>
+              <button onClick={() => setSelectedDay(undefined)} className="text-gray-500">
+                {t("explorer.closeDay")}
+              </button>
+            </div>
+            <div className="mt-3 flex flex-wrap gap-3">
+              {selectedDayRows?.map((row) => (
+                <button
+                  key={tokenKey(row)}
+                  onClick={() => setModel(tokenKey(row))}
+                  className="rounded-lg bg-white/5 px-3 py-2 text-xs text-gray-400"
+                >
+                  {formatModelName(row.model)} · {fmt(tokenValue(row, metric))}
+                </button>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+      <details className="card p-3">
+        <summary className="cursor-pointer text-sm text-gray-400">
+          {t("explorer.periodDetails")}
+        </summary>
+        <div className="mt-4 max-h-64 overflow-auto">
+          <table className="w-full text-sm">
+            <thead>
+              <tr className="text-xs text-gray-500">
+                <th className="py-2 text-left">{t("usageDate")}</th>
+                <th className="text-right">{metricLabel(metric)}</th>
+                <th className="text-right">{t("estimatedDateTokens")}</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-white/5">
+              {[...plotted].reverse().map((point) => (
+                <tr key={point.date}>
+                  <th scope="row" className="py-2 text-left font-normal text-gray-400">
+                    {point.date.replace("T", " ")}
+                  </th>
+                  <td className="text-right font-mono text-gray-200">
+                    {point.total.toLocaleString()}
+                  </td>
+                  <td className="text-right font-mono text-gray-500">
+                    {(
+                      point.breakdown
+                        ?.filter(
+                          (row) => selectedModel === "all" || tokenKey(row) === selectedModel
+                        )
+                        .reduce((sum, row) => sum + (row.estimated_tokens || 0), 0) ??
+                      point.estimated_tokens ??
+                      0
+                    ).toLocaleString()}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </details>
+    </section>
+  );
+}
+
 // ── Main page ─────────────────────────────────────────────────────────────────
 
 /**
@@ -947,13 +1937,17 @@ const ANALYTICS_TAB_LABEL_KEYS: Record<(typeof ANALYTICS_TABS)[number], string> 
  * data scope and refreshes every 15 seconds and on live WebSocket updates.
  */
 export function Analytics() {
-  const { t, i18n } = useTranslation("analytics");
+  const { t, i18n } = useTranslation(["analytics", "nav"]);
   const [data, setData] = useState<AnalyticsData | null>(null);
+  const [calendarData, setCalendarData] = useState<{ scope: DataScope; data: AnalyticsData }>();
   const [costData, setCostData] = useState<CostResult | null>(null);
   const [lastUpdate, setLastUpdate] = useState<Date>(new Date());
   const [loading, setLoading] = useState(true);
   // URL-backed so the palette can jump straight to a specific analytics view.
-  const [activeTab, setActiveTab] = useUrlTab(ANALYTICS_TABS, "cost");
+  const [activeTab, setActiveTab] = useUrlTab(ANALYTICS_TABS, "tokens");
+  // Activity-chart dimension: event counts per day, or token consumption per
+  // day (the user's primary interest) — same heatmap geometry either way.
+  const [heatMode, setHeatMode] = useState<"events" | "tokens">("tokens");
   const wsConnected = useSyncExternalStore(eventBus.onConnection, () => eventBus.connected);
   // Global data scope; a change re-runs `load` (api injects the `sources` param).
   const [scope] = useDataScope();
@@ -961,6 +1955,72 @@ export function Analytics() {
   const loadSequence = useRef(0);
   const highestAppliedSequence = useRef(0);
   const scopeRef = useRef(scope);
+
+  // Time-range selector state: preset buttons plus the custom date pair.
+  // "today" (local midnight → now) is the default analytics view.
+  const [rangePreset, setRangePreset] = useState<RangePreset>("today");
+  const [customFrom, setCustomFrom] = useState("");
+  const [customTo, setCustomTo] = useState("");
+  const [grainChoice, setGrainChoice] = useState<"auto" | "hour" | "day" | "week" | "month">(
+    "auto"
+  );
+  const spanDays = customFrom
+    ? (Date.parse(customTo || localDateStr(new Date())) - Date.parse(customFrom)) / 86400000 + 1
+    : Infinity;
+  let automaticGrain: "hour" | "day" | "week" | "month" = "day";
+  if (
+    rangePreset === "today" ||
+    rangePreset === "24h" ||
+    (rangePreset === "custom" && spanDays <= 2)
+  ) {
+    automaticGrain = "hour";
+  } else if (rangePreset === "all" || (rangePreset === "custom" && spanDays > 90)) {
+    automaticGrain = "month";
+  } else if (rangePreset === "custom" && spanDays > 31) {
+    automaticGrain = "week";
+  }
+  const granularity = grainChoice === "auto" ? automaticGrain : grainChoice;
+
+  /** The window sent to the API: local-boundary UTC ISO instants. */
+  const getRange = useCallback(() => {
+    const now = new Date();
+    switch (rangePreset) {
+      case "today": {
+        const start = new Date(now);
+        start.setHours(0, 0, 0, 0);
+        return { from: start.toISOString() };
+      }
+      case "24h":
+        return { from: new Date(now.getTime() - 86_400_000).toISOString() };
+      case "7d":
+        return { from: new Date(now.getTime() - 7 * 86_400_000).toISOString() };
+      case "30d":
+        return { from: new Date(now.getTime() - 30 * 86_400_000).toISOString() };
+      case "all":
+        return {};
+      case "custom": {
+        const params: { from?: string; to?: string } = {};
+        if (customFrom) {
+          const start = new Date(`${customFrom}T00:00:00`);
+          if (!Number.isNaN(start.getTime())) params.from = start.toISOString();
+        }
+        if (customTo) {
+          const end = new Date(`${customTo}T00:00:00`);
+          if (!Number.isNaN(end.getTime())) {
+            end.setDate(end.getDate() + 1);
+            params.to = end.toISOString();
+          }
+        }
+        return params;
+      }
+    }
+  }, [rangePreset, customFrom, customTo, granularity]);
+
+  const rangeRef = useRef(getRange);
+
+  useLayoutEffect(() => {
+    rangeRef.current = getRange;
+  }, [getRange]);
 
   useLayoutEffect(() => {
     scopeRef.current = scope;
@@ -973,12 +2033,18 @@ export function Analytics() {
   const load = useCallback(async () => {
     const sequence = ++loadSequence.current;
     const requestedScope = scope;
+    const requestedRange = getRange();
     try {
       const [result, cost] = await Promise.all([
-        api.analytics.get(),
-        api.pricing.totalCost().catch(() => null),
+        api.analytics.get({ ...requestedRange, granularity }),
+        api.pricing.totalCost(requestedRange).catch(() => null),
       ]);
-      if (scopeRef.current !== requestedScope || sequence <= highestAppliedSequence.current) return;
+      if (
+        scopeRef.current !== requestedScope ||
+        rangeRef.current !== getRange ||
+        sequence <= highestAppliedSequence.current
+      )
+        return;
       highestAppliedSequence.current = sequence;
       setData(result);
       setCostData(cost);
@@ -990,11 +2056,30 @@ export function Analytics() {
         setLoading(false);
       }
     }
-  }, [scope]);
+  }, [scope, getRange, granularity]);
 
   usePaletteAction("page.refresh", () => {
     void load();
   });
+
+  useEffect(() => {
+    if (activeTab !== "tokens" || !data) return;
+    let disposed = false;
+    const refresh = async () => {
+      try {
+        const result = await api.analytics.get({ granularity: "day" });
+        if (!disposed) setCalendarData({ scope, data: result });
+      } catch {
+        /* The range-specific chart remains available during a calendar refresh failure. */
+      }
+    };
+    void refresh();
+    const timer = setInterval(refresh, 60000);
+    return () => {
+      disposed = true;
+      clearInterval(timer);
+    };
+  }, [scope, activeTab, !!data]);
 
   useEffect(() => {
     load();
@@ -1003,7 +2088,9 @@ export function Analytics() {
   }, [load]);
 
   useEffect(() => {
-    return eventBus.subscribe((msg) => {
+    let refresh: ReturnType<typeof setTimeout> | undefined;
+    let changedDuringRefresh = false;
+    const unsubscribe = eventBus.subscribe((msg) => {
       if (
         msg.type === "session_created" ||
         msg.type === "session_updated" ||
@@ -1011,9 +2098,24 @@ export function Analytics() {
         msg.type === "agent_created" ||
         isRemoteDataRefreshMessage(msg)
       ) {
-        load();
+        if (refresh !== undefined) {
+          changedDuringRefresh = true;
+          return;
+        }
+        void load();
+        refresh = setTimeout(() => {
+          refresh = undefined;
+          if (changedDuringRefresh) {
+            changedDuringRefresh = false;
+            void load();
+          }
+        }, 500);
       }
     });
+    return () => {
+      unsubscribe();
+      clearTimeout(refresh);
+    };
   }, [load]);
 
   function handleExport() {
@@ -1037,10 +2139,15 @@ export function Analytics() {
 
   // Server now returns dates grouped by the user's local timezone (via tz_offset),
   // so we can use them directly without conversion.
-  const dailyMap: Record<string, number> = {};
+  const eventMap: Record<string, number> = {};
   for (const d of data?.daily_events ?? []) {
-    dailyMap[d.date] = (dailyMap[d.date] ?? 0) + d.count;
+    eventMap[d.date] = (eventMap[d.date] ?? 0) + d.count;
   }
+  const tokenMap: Record<string, number> = {};
+  for (const d of data?.daily_tokens ?? []) {
+    tokenMap[d.date] = (tokenMap[d.date] ?? 0) + d.tokens;
+  }
+  const dailyMap: Record<string, number> = heatMode === "tokens" ? tokenMap : eventMap;
 
   // Build heatmap: 52 weeks × 7 days
   // Align start to Sunday (day 0) so row indices match day-of-week labels correctly.
@@ -1066,13 +2173,14 @@ export function Analytics() {
     if (week.length > 0) weeks.push(week);
   }
 
-  // Last 30 days for sparkline
-  const last30 = Array.from({ length: 30 }, (_, i) => {
-    const d = new Date(today);
-    d.setDate(today.getDate() - (29 - i));
-    const dateStr = localDateStr(d);
-    return { date: dateStr, count: dailyMap[dateStr] ?? 0 };
-  });
+  // Sparkline uses the selected time range and grain.
+  const last30 =
+    heatMode === "tokens"
+      ? (data?.series?.tokens ?? data?.daily_tokens ?? []).map((point) => ({
+          date: point.date,
+          count: point.tokens,
+        }))
+      : (data?.series?.events ?? data?.daily_events ?? []);
 
   // Convert daily_sessions - server already returns local dates
   const dailySessionsLocal: Array<{ date: string; count: number }> = [];
@@ -1096,12 +2204,10 @@ export function Analytics() {
   }
   dailyCostsLocal.sort((a, b) => a.date.localeCompare(b.date));
 
-  const dailyCostLast30 = Array.from({ length: 30 }, (_, i) => {
-    const d = new Date(today);
-    d.setDate(today.getDate() - (29 - i));
-    const dateStr = localDateStr(d);
-    return { date: dateStr, cost: costMap[dateStr] ?? 0 };
-  });
+  const dailyCostLast30 =
+    data?.series?.tokens?.map((point) => ({ date: point.date, cost: point.cost ?? 0 })) ??
+    dailyCostsLocal;
+
   const peakCostDay = dailyCostLast30.reduce(
     (max, curr) => (curr.cost > max.cost ? curr : max),
     dailyCostLast30[0] ?? { date: "", cost: 0 }
@@ -1116,7 +2222,7 @@ export function Analytics() {
     const label = new Intl.DateTimeFormat(locale, { weekday: "short" }).format(
       new Date(Date.UTC(2026, 0, 4 + dow))
     );
-    const cost = dailyCostLast30
+    const cost = dailyCostsLocal
       .filter((day) => new Date(day.date + "T12:00:00").getDay() === dow)
       .reduce((sum, day) => sum + day.cost, 0);
     return { label, cost };
@@ -1128,20 +2234,12 @@ export function Analytics() {
     (data?.tokens.total_output ?? 0) +
     (data?.tokens.total_cache_read ?? 0) +
     (data?.tokens.total_cache_write ?? 0);
-  const tokenMixSegments = [
-    { label: t("common:token.input"), value: data?.tokens.total_input ?? 0, color: "#60a5fa" },
-    { label: t("common:token.output"), value: data?.tokens.total_output ?? 0, color: "#34d399" },
-    {
-      label: t("common:token.cacheRead"),
-      value: data?.tokens.total_cache_read ?? 0,
-      color: "#a78bfa",
-    },
-    {
-      label: t("common:token.cacheWrite"),
-      value: data?.tokens.total_cache_write ?? 0,
-      color: "#facc15",
-    },
-  ].filter((s) => s.value > 0);
+  const tokenPeriods = data?.series?.tokens ?? data?.daily_tokens ?? [];
+  const eventPeriods = data?.series?.events ?? data?.daily_events ?? [];
+  const activitySeries =
+    heatMode === "tokens"
+      ? tokenPeriods.map((point) => ({ date: point.date, count: point.tokens }))
+      : eventPeriods;
 
   const maxToolCount = data?.tool_usage[0]?.count ?? 1;
   const maxAgentTypeCount = data?.agent_types[0]?.count ?? 1;
@@ -1205,7 +2303,7 @@ export function Analytics() {
   };
 
   return (
-    <div className="animate-fade-in space-y-8">
+    <div className="animate-fade-in space-y-4">
       {/* Header */}
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div className="min-w-0">
@@ -1250,250 +2348,285 @@ export function Analytics() {
         </div>
       </div>
 
-      {/* Key stats */}
-      <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
-        <StatPill
-          label={t("totalSessions")}
-          value={data ? fmt(data.overview.total_sessions) : ""}
-          raw={data ? data.overview.total_sessions.toLocaleString() : undefined}
-          sub={data ? `${data.overview.active_sessions} ${t("common:active")}` : undefined}
-          icon={FolderOpen}
-          color="text-blue-400"
-          loading={!data}
-        />
-        <StatPill
-          label={t("totalAgents")}
-          value={data ? fmt(data.overview.total_agents) : ""}
-          raw={data ? data.overview.total_agents.toLocaleString() : undefined}
-          sub={data ? `${data.overview.active_agents} ${t("common:active")}` : undefined}
-          icon={Bot}
-          color="text-emerald-400"
-          loading={!data}
-        />
-        <StatPill
-          label={t("totalTokens")}
-          value={data ? fmt(totalTokens) : ""}
-          raw={data ? totalTokens.toLocaleString() : undefined}
-          sub={data ? `${cacheHitPct}${t("cacheHitRate")}` : undefined}
-          icon={Cpu}
-          color="text-violet-400"
-          loading={!data}
-        />
-        <StatPill
-          label={t("totalCost")}
-          labelAccessory={
-            <CostEstimateInfo scope={costScope} unpriced={costData?.unpriced_models || []} />
-          }
-          value={costData ? fmtCost(costData.total_cost) : ""}
-          raw={costData ? fmtCostFull(costData.total_cost) : undefined}
-          sub={
-            costData
-              ? `${costData.breakdown.length} ${t("common:cost.model", { count: costData.breakdown.length })}`
-              : undefined
-          }
-          icon={DollarSign}
-          color="text-emerald-400"
-          loading={!costData}
-        />
-        <StatPill
-          label={t("totalEvents")}
-          value={data ? fmt(data.overview.total_events) : ""}
-          raw={data ? data.overview.total_events.toLocaleString() : undefined}
-          sub={data ? `~${data.avg_events_per_session}${t("perSession")}` : undefined}
-          icon={Zap}
-          color="text-yellow-400"
-          loading={!data}
-        />
+      {/* Product scope and time range apply to every metric on this page. */}
+      <div className="flex flex-wrap items-center gap-2">
+        <label className="flex items-center gap-2 text-xs text-gray-400">
+          {t("providerLabel")}
+          <select
+            className="rounded-md border border-border bg-surface-2 px-2 py-1.5 text-gray-200"
+            value={scope.provider ?? "claude"}
+            onChange={(event) => setProviderScope(event.target.value as ProviderScope)}
+          >
+            {(["both", "claude", "codex", "agy"] as const).map((provider) => (
+              <option key={provider} value={provider}>
+                {t(`nav:palette.provider.${provider}`)}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div
+          role="group"
+          aria-label={t("rangeLabel")}
+          className="flex gap-1 rounded-lg border border-border bg-surface-2 p-1"
+        >
+          {RANGE_PRESETS.map(({ value, labelKey }) => (
+            <button
+              key={value}
+              type="button"
+              onClick={() => setRangePreset(value)}
+              aria-pressed={rangePreset === value}
+              className={`rounded-md px-3 py-1.5 text-xs font-medium transition-colors ${
+                rangePreset === value
+                  ? "bg-surface-4 text-gray-200"
+                  : "text-gray-500 hover:text-gray-300"
+              }`}
+            >
+              {t(labelKey)}
+            </button>
+          ))}
+        </div>
+        <label className="flex items-center gap-2 text-xs text-gray-400">
+          {t("granularity")}
+          <select
+            className="rounded-md border border-border bg-surface-2 px-2 py-1.5 text-gray-200"
+            value={grainChoice}
+            onChange={(event) => setGrainChoice(event.target.value as typeof grainChoice)}
+          >
+            {(["auto", "hour", "day", "week", "month"] as const).map((grain) => (
+              <option key={grain} value={grain}>
+                {t(`grain.${grain}`)}
+              </option>
+            ))}
+          </select>
+        </label>
+        {rangePreset === "custom" && (
+          <div className="flex items-center gap-2">
+            <input
+              type="date"
+              value={customFrom}
+              onChange={(e) => setCustomFrom(e.target.value)}
+              aria-label={t("rangeFrom")}
+              className="input h-9 w-36 text-xs"
+            />
+            <span className="text-xs text-gray-500" aria-hidden>
+              →
+            </span>
+            <input
+              type="date"
+              value={customTo}
+              onChange={(e) => setCustomTo(e.target.value)}
+              aria-label={t("rangeTo")}
+              className="input h-9 w-36 text-xs"
+            />
+          </div>
+        )}
       </div>
+
+      <div
+        className="flex w-fit max-w-full gap-1 overflow-x-auto rounded-lg bg-surface-2 p-1"
+        role="tablist"
+        aria-label={t("title")}
+      >
+        {ANALYTICS_TABS.map((key) => (
+          <button
+            key={key}
+            role="tab"
+            aria-selected={activeTab === key}
+            onClick={() => setActiveTab(key)}
+            className={`px-4 py-1.5 text-xs font-medium rounded-md transition-colors ${
+              activeTab === key ? "bg-surface-4 text-gray-200" : "text-gray-500 hover:text-gray-300"
+            }`}
+          >
+            {t(ANALYTICS_TAB_LABEL_KEYS[key])}
+          </button>
+        ))}
+      </div>
+
+      {/* Key stats */}
+      {activeTab !== "tokens" && (
+        <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4">
+          <StatPill
+            label={t("totalSessions")}
+            value={data ? fmt(data.overview.total_sessions) : ""}
+            raw={data ? data.overview.total_sessions.toLocaleString() : undefined}
+            sub={data ? `${data.overview.active_sessions} ${t("common:active")}` : undefined}
+            icon={FolderOpen}
+            color="text-blue-400"
+            loading={!data}
+          />
+          <StatPill
+            label={t("totalAgents")}
+            value={data ? fmt(data.overview.total_agents) : ""}
+            raw={data ? data.overview.total_agents.toLocaleString() : undefined}
+            sub={data ? `${data.overview.active_agents} ${t("common:active")}` : undefined}
+            icon={Bot}
+            color="text-emerald-400"
+            loading={!data}
+          />
+          <StatPill
+            label={t("totalTokens")}
+            value={data ? fmt(totalTokens) : ""}
+            raw={data ? totalTokens.toLocaleString() : undefined}
+            sub={data ? `${cacheHitPct}${t("cacheHitRate")}` : undefined}
+            icon={Cpu}
+            color="text-violet-400"
+            loading={!data}
+          />
+          <StatPill
+            label={t("totalCost")}
+            labelAccessory={
+              <CostEstimateInfo scope={costScope} unpriced={costData?.unpriced_models || []} />
+            }
+            value={costData ? fmtCost(costData.total_cost) : ""}
+            raw={costData ? fmtCostFull(costData.total_cost) : undefined}
+            sub={
+              costData
+                ? `${costData.breakdown.length} ${t("common:cost.model", { count: costData.breakdown.length })}`
+                : undefined
+            }
+            icon={DollarSign}
+            color="text-emerald-400"
+            loading={!costData}
+          />
+          <StatPill
+            label={t("totalEvents")}
+            value={data ? fmt(data.overview.total_events) : ""}
+            raw={data ? data.overview.total_events.toLocaleString() : undefined}
+            sub={data ? `~${data.avg_events_per_session}${t("perSession")}` : undefined}
+            icon={Zap}
+            color="text-yellow-400"
+            loading={!data}
+          />
+        </div>
+      )}
 
       {!data ? (
         <AnalyticsChartsSkeleton />
       ) : (
         <>
-          {/* Activity heatmap + 30-day sparkline */}
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            <div className="card p-5 lg:col-span-2">
-              <h3 className="text-sm font-medium text-gray-300 mb-4">{t("eventActivity")}</h3>
-              <div className="overflow-x-auto">
-                <div className="w-fit min-w-max mx-auto">
-                  <Heatmap weeks={weeks} />
-                </div>
-              </div>
-            </div>
-            <div className="card p-5">
-              <h3 className="text-sm font-medium text-gray-300 mb-1">{t("last30Days")}</h3>
-              <p className="text-[11px] text-gray-600 mb-4">{t("dailyEventCount")}</p>
-              <Sparkline data={last30} />
-              <div className="flex justify-between text-[11px] text-gray-600 mt-2">
-                <span>{last30[0]?.date?.slice(5)}</span>
-                <span>{last30[last30.length - 1]?.date?.slice(5)}</span>
-              </div>
-              <div className="mt-4 pt-4 border-t border-border space-y-1">
-                <div className="flex justify-between text-xs">
-                  <span className="text-gray-500">{t("peakDay")}</span>
-                  <span className="text-gray-300 font-mono">
-                    <Tip raw={Math.max(...last30.map((d) => d.count)).toLocaleString()}>
-                      {fmt(Math.max(...last30.map((d) => d.count)))}
-                    </Tip>{" "}
-                    {t("common:events")}
-                  </span>
-                </div>
-                <div className="flex justify-between text-xs">
-                  <span className="text-gray-500">{t("total30d")}</span>
-                  <span className="text-gray-300 font-mono">
-                    <Tip raw={last30.reduce((s, d) => s + d.count, 0).toLocaleString()}>
-                      {fmt(last30.reduce((s, d) => s + d.count, 0))}
-                    </Tip>{" "}
-                    {t("common:events")}
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          {/* Tabs */}
-          <div>
-            <div className="flex gap-1 bg-surface-2 rounded-lg p-1 mb-6 w-fit">
-              {ANALYTICS_TABS.map((key) => (
-                <button
-                  key={key}
-                  onClick={() => setActiveTab(key)}
-                  className={`px-4 py-1.5 text-xs font-medium rounded-md transition-colors ${
-                    activeTab === key
-                      ? "bg-surface-4 text-gray-200"
-                      : "text-gray-500 hover:text-gray-300"
-                  }`}
-                >
-                  {t(ANALYTICS_TAB_LABEL_KEYS[key])}
-                </button>
-              ))}
-            </div>
-
-            {activeTab === "tokens" && (
-              <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-                {/* Token bars */}
-                <div className="card p-5">
-                  <h3 className="text-sm font-medium text-gray-300 mb-5">
-                    {t("tokenDistribution")}
+          {!!data.estimated_tokens && (
+            <p className="text-sm text-amber-200/85">
+              {t("estimatedTokenDates", { tokens: data.estimated_tokens.toLocaleString() })}
+            </p>
+          )}
+          {/* Range-aware activity charts and the optional annual calendar. */}
+          {activeTab !== "tokens" && (
+            <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+              <div className="card p-5 lg:col-span-2">
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
+                  <h3 className="text-sm font-medium text-gray-300">
+                    {`${t(heatMode === "tokens" ? "tokenSeries" : "eventSeries")} · ${t(`grain.${granularity}`)}`}
                   </h3>
-                  <div className="space-y-4">
-                    {[
-                      {
-                        label: t("common:token.input"),
-                        value: data?.tokens.total_input ?? 0,
-                        color: "bg-blue-400",
-                      },
-                      {
-                        label: t("common:token.output"),
-                        value: data?.tokens.total_output ?? 0,
-                        color: "bg-emerald-400",
-                      },
-                      {
-                        label: t("common:token.cacheRead"),
-                        value: data?.tokens.total_cache_read ?? 0,
-                        color: "bg-violet-400",
-                      },
-                      {
-                        label: t("common:token.cacheWrite"),
-                        value: data?.tokens.total_cache_write ?? 0,
-                        color: "bg-yellow-400",
-                      },
-                    ].map(({ label, value, color }) => (
-                      <BarRow
-                        key={label}
-                        label={label}
-                        count={value}
-                        max={Math.max(totalTokens, 1)}
-                        color={color}
-                      />
-                    ))}
-                  </div>
-                  <div className="mt-6 pt-4 border-t border-border space-y-1.5">
-                    <div className="flex justify-between text-xs text-gray-500">
-                      <span>{t("common:token.totalTokens")}</span>
-                      <Tip raw={totalTokens.toLocaleString()}>
-                        <span className="text-gray-300 font-mono">{fmt(totalTokens)}</span>
-                      </Tip>
-                    </div>
-                    <div className="flex justify-between text-xs text-gray-500">
-                      <span>{t("cacheEfficiency")}</span>
-                      <span className="text-violet-400 font-mono">{cacheHitPct}%</span>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Token summary */}
-                <div className="card p-5">
-                  <h3 className="text-sm font-medium text-gray-300 mb-5">{t("tokenBreakdown")}</h3>
-                  <div className="space-y-3">
-                    {[
-                      {
-                        label: t("common:token.input"),
-                        value: data?.tokens.total_input ?? 0,
-                        color: "text-blue-400",
-                      },
-                      {
-                        label: t("common:token.output"),
-                        value: data?.tokens.total_output ?? 0,
-                        color: "text-emerald-400",
-                      },
-                      {
-                        label: t("common:token.cacheRead"),
-                        value: data?.tokens.total_cache_read ?? 0,
-                        color: "text-violet-400",
-                      },
-                      {
-                        label: t("common:token.cacheWrite"),
-                        value: data?.tokens.total_cache_write ?? 0,
-                        color: "text-yellow-400",
-                      },
-                      { label: t("common:total"), value: totalTokens, color: "text-gray-100" },
-                    ].map(({ label, value, color }) => (
-                      <div
-                        key={label}
-                        className="flex justify-between items-center py-2 border-b border-border last:border-0"
+                  {/* Dimension toggle: event counts vs token consumption */}
+                  <div
+                    className="flex gap-1 rounded-lg border border-border bg-surface-2 p-0.5"
+                    role="group"
+                    aria-label={t("heatModeAria")}
+                  >
+                    {(["tokens", "events"] as const).map((mode) => (
+                      <button
+                        key={mode}
+                        type="button"
+                        onClick={() => setHeatMode(mode)}
+                        aria-pressed={heatMode === mode}
+                        className={`rounded-md px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                          heatMode === mode
+                            ? "bg-surface-4 text-gray-200"
+                            : "text-gray-500 hover:text-gray-300"
+                        }`}
                       >
-                        <span className="text-xs text-gray-400">{label}</span>
-                        <span className={`text-sm font-mono font-medium ${color}`}>
-                          {value.toLocaleString()}
-                        </span>
-                      </div>
+                        {mode === "tokens" ? t("heatModeTokens") : t("heatModeEvents")}
+                      </button>
                     ))}
                   </div>
-                  {totalTokens === 0 && (
-                    <p className="text-[11px] text-gray-600 mt-4">{t("tokenInfo")}</p>
-                  )}
                 </div>
-
-                {/* Token mix donut */}
-                <div className="card p-5">
-                  <h3 className="text-sm font-medium text-gray-300 mb-5">{t("tokenMix")}</h3>
-                  {tokenMixSegments.length === 0 ? (
-                    <p className="text-sm text-gray-500">{t("common:noData")}</p>
-                  ) : (
-                    <>
-                      <DonutChart segments={tokenMixSegments} formatTotal={(total) => fmt(total)} />
-                      <div className="mt-4 pt-4 border-t border-border space-y-2">
-                        {tokenMixSegments.map((segment) => (
-                          <div key={segment.label} className="flex justify-between text-xs">
-                            <span className="text-gray-400">{segment.label}</span>
-                            <span className="text-gray-300 font-mono">
-                              <Tip raw={segment.value.toLocaleString()}>{fmt(segment.value)}</Tip>
-                            </span>
-                          </div>
-                        ))}
-                      </div>
-                    </>
-                  )}
+                <div className="overflow-x-auto" aria-label={t("periodChart")}>
+                  <Sparkline
+                    data={activitySeries}
+                    color={heatMode === "tokens" ? "#a78bfa" : "#6366f1"}
+                    labelFor={
+                      heatMode === "tokens" ? (count) => t("tokenCountLabel", { count }) : undefined
+                    }
+                  />
+                  <div className="flex justify-between text-xs text-gray-500 mt-2">
+                    <span>{activitySeries[0]?.date}</span>
+                    <span>{activitySeries[activitySeries.length - 1]?.date}</span>
+                  </div>
+                </div>
+                <details className="mt-4 border-t border-border pt-3">
+                  <summary className="cursor-pointer text-xs text-gray-400">
+                    {t("calendarOverview")}
+                  </summary>
+                  <div className="overflow-x-auto mt-4">
+                    <div className="w-fit min-w-max mx-auto">
+                      <Heatmap
+                        weeks={weeks}
+                        cellLabel={
+                          heatMode === "tokens"
+                            ? (count) => t("tokenCountLabel", { count })
+                            : undefined
+                        }
+                      />
+                    </div>
+                  </div>
+                </details>
+              </div>
+              <div className="card p-5">
+                <h3 className="text-sm font-medium text-gray-300 mb-1">{t("selectedPeriod")}</h3>
+                <p className="text-[11px] text-gray-600 mb-4">
+                  {heatMode === "tokens" ? t("tokenSeries") : t("eventSeries")}
+                </p>
+                <Sparkline
+                  data={last30}
+                  color={heatMode === "tokens" ? "#a78bfa" : "#6366f1"}
+                  labelFor={
+                    heatMode === "tokens" ? (count) => t("tokenCountLabel", { count }) : undefined
+                  }
+                />
+                <div className="flex justify-between text-[11px] text-gray-600 mt-2">
+                  <span>{last30[0]?.date?.slice(5)}</span>
+                  <span>{last30[last30.length - 1]?.date?.slice(5)}</span>
+                </div>
+                <div className="mt-4 pt-4 border-t border-border space-y-1">
+                  <div className="flex justify-between text-xs">
+                    <span className="text-gray-500">{t("peakPeriod")}</span>
+                    <span className="text-gray-300 font-mono">
+                      <Tip raw={Math.max(0, ...last30.map((d) => d.count)).toLocaleString()}>
+                        {fmt(Math.max(0, ...last30.map((d) => d.count)))}
+                      </Tip>{" "}
+                      {heatMode === "tokens" ? t("tokenUnit") : t("common:events")}
+                    </span>
+                  </div>
+                  <div className="flex justify-between text-xs">
+                    <span className="text-gray-500">{t("totalRange")}</span>
+                    <span className="text-gray-300 font-mono">
+                      <Tip raw={last30.reduce((s, d) => s + d.count, 0).toLocaleString()}>
+                        {fmt(last30.reduce((s, d) => s + d.count, 0))}
+                      </Tip>{" "}
+                      {heatMode === "tokens" ? t("tokenUnit") : t("common:events")}
+                    </span>
+                  </div>
                 </div>
               </div>
+            </div>
+          )}
+
+          <div>
+            {activeTab === "tokens" && (
+              <TokenWorkbench
+                data={data}
+                calendarData={calendarData?.scope === scope ? calendarData.data : undefined}
+                granularity={granularity}
+                range={getRange()}
+                preset={rangePreset}
+              />
             )}
 
             {activeTab === "cost" && (
               <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
                 {/* Daily cost trends */}
                 <div className="card p-5">
-                  <h3 className="text-sm font-medium text-gray-300 mb-1">{t("dailyCostTrends")}</h3>
+                  <h3 className="text-sm font-medium text-gray-300 mb-1">{`${t("dailyCostTrends")} · ${t(`grain.${granularity}`)}`}</h3>
                   {dailyCostsLocal.length === 0 ? (
                     <p className="text-sm text-gray-500">{t("noDailyCostData")}</p>
                   ) : (
@@ -1573,7 +2706,7 @@ export function Analytics() {
                     <p className="text-sm text-gray-500">{t("noDailyCostData")}</p>
                   ) : (
                     <>
-                      <p className="text-[11px] text-gray-600 mb-4">{t("last30Days")}</p>
+                      <p className="text-[11px] text-gray-600 mb-4">{t("selectedPeriod")}</p>
                       <div className="space-y-3">
                         {weekdayCosts.map(({ label, cost }) => (
                           <CostBarRow

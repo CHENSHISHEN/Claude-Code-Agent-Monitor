@@ -14,6 +14,7 @@
 const fs = require("fs");
 const os = require("os");
 const path = require("path");
+const { writeEnvFile } = require("./claude-home");
 
 // Antigravity is the only writer; never wait on its locks during a poll.
 const BUSY_TIMEOUT_MS = 250;
@@ -32,6 +33,28 @@ function getAgyHome() {
   const home = os.homedir();
   if (override) return path.resolve(override.replace(/^~(?=$|[\\/])/, home));
   return path.join(home, ".gemini", "antigravity-cli");
+}
+
+/**
+ * Update the Antigravity data home at runtime: sets process.env so the 5s
+ * summary poller picks the new directory up on its next tick (no watcher to
+ * re-arm) and persists the override to the .env file. Returns the resolved
+ * absolute path.
+ */
+function setAgyHome(newPath) {
+  const resolved = newPath.replace(/^~(?=\/)/, os.homedir());
+  if (!path.isAbsolute(resolved)) {
+    throw new Error("DASHBOARD_AGY_HOME must be an absolute path");
+  }
+  if (!fs.existsSync(resolved)) {
+    throw new Error(`Directory does not exist: ${resolved}`);
+  }
+  if (!fs.statSync(resolved).isDirectory()) {
+    throw new Error(`Not a directory: ${resolved}`);
+  }
+  writeEnvFile("DASHBOARD_AGY_HOME", resolved);
+  process.env.DASHBOARD_AGY_HOME = resolved;
+  return resolved;
 }
 
 /** Summary store path (override: DASHBOARD_AGY_STATE_DB). */
@@ -173,6 +196,31 @@ function readAgyHistoryPrompts(historyPath) {
 // conversation_id → fingerprint, so unchanged rows cost one string compare.
 const rowFingerprints = new Map();
 
+// Read-only mirror health surfaced through `/api/settings/info` — the agy
+// counterpart of the hook-installation status Claude/Codex report.
+const syncStatus = {
+  home: null,
+  summaryPath: null,
+  dbExists: false,
+  sessions: 0,
+  lastSyncAt: null,
+  lastError: null,
+};
+
+/** Hook-compatible provider status for the Settings UI (agy needs no hooks). */
+function getAgyStatus() {
+  return {
+    installed: syncStatus.dbExists,
+    path: syncStatus.summaryPath || getAgySummaryDbPath(),
+    home: syncStatus.home || getAgyHome(),
+    dbExists: syncStatus.dbExists,
+    sessions: syncStatus.sessions,
+    lastSyncAt: syncStatus.lastSyncAt,
+    lastError: syncStatus.lastError,
+    hooks: {},
+  };
+}
+
 function agyRowFingerprint(row) {
   return [
     row.last_modified_time || "",
@@ -308,6 +356,30 @@ function upsertAgySession(dbModule, row, id, source, prompts) {
 }
 
 /**
+ * Count summary rows in a mirrored summary store without importing. Used by
+ * remote-sync for per-source `sessions_seen` counters; returns 0 when the file
+ * is absent or unreadable (an unavailable mirror reports no sessions).
+ */
+function countAgySummaryRows(dbPath) {
+  if (!dbPath || !fs.existsSync(dbPath)) return 0;
+  let store;
+  try {
+    const open = readOnlyOpener();
+    if (!open) return 0;
+    store = open(dbPath);
+    return store.prepare("SELECT COUNT(*) AS c FROM conversation_summaries").get().c || 0;
+  } catch {
+    return 0;
+  } finally {
+    try {
+      store?.close();
+    } catch {
+      /* counting must never fail a sync */
+    }
+  }
+}
+
+/**
  * Mirror the Antigravity summary store into dashboard sessions.
  * @param {object} dbModule - server/db module (or test harness equivalent).
  * @param {{dbPath?: string, historyPath?: string|null, source?: string, force?: boolean}} options
@@ -316,7 +388,15 @@ function upsertAgySession(dbModule, row, id, source, prompts) {
  */
 function syncAgySessions(dbModule = require("../db"), options = {}) {
   const summaryPath = options.dbPath || getAgySummaryDbPath();
-  if (!summaryPath || !fs.existsSync(summaryPath)) return [];
+  syncStatus.summaryPath = summaryPath;
+  syncStatus.home = getAgyHome();
+  if (!summaryPath || !fs.existsSync(summaryPath)) {
+    syncStatus.dbExists = false;
+    syncStatus.sessions = 0;
+    syncStatus.lastError = null;
+    return [];
+  }
+  syncStatus.dbExists = true;
   const source = options.source || "local";
   const historyPath =
     options.historyPath === null ? null : options.historyPath || getAgyHistoryPath();
@@ -328,6 +408,9 @@ function syncAgySessions(dbModule = require("../db"), options = {}) {
     if (!open) return [];
     store = open(summaryPath);
     const rows = store.prepare(SUMMARY_QUERY).all();
+    syncStatus.sessions = rows.length;
+    syncStatus.lastSyncAt = new Date().toISOString();
+    syncStatus.lastError = null;
     const changed = [];
     for (const row of rows) {
       const id = typeof row.conversation_id === "string" ? row.conversation_id : "";
@@ -340,9 +423,10 @@ function syncAgySessions(dbModule = require("../db"), options = {}) {
       if (result) changed.push(result);
     }
     return changed;
-  } catch {
+  } catch (err) {
     // The summary store is optional and owned by Antigravity; a locked or
     // evolving schema must never affect dashboard startup or polling.
+    syncStatus.lastError = err?.message || String(err);
     return [];
   } finally {
     try {
@@ -355,9 +439,12 @@ function syncAgySessions(dbModule = require("../db"), options = {}) {
 
 module.exports = {
   getAgyHome,
+  setAgyHome,
   getAgyHistoryPath,
+  getAgyStatus,
   getAgySummaryDbPath,
   mapAgyStatus,
   parseAgyTime,
+  countAgySummaryRows,
   syncAgySessions,
 };

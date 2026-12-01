@@ -428,6 +428,7 @@ import type {
   RunMode,
   RunProvider,
   RunStatus,
+  RunContextMessage,
 } from "../lib/api";
 import type { Session, TranscriptMessage, TranscriptContent } from "../lib/types";
 import { eventBus } from "../lib/eventBus";
@@ -1471,7 +1472,7 @@ export function Run() {
    * The prompt is shown in the chat immediately, before the CLI echoes it.
    */
   const start = useCallback(async () => {
-    if (!prompt.trim() || busy) return;
+    if (busy || (!prompt.trim() && !resumeSession)) return;
     setBusy("start");
     setError(null);
     setEnvelopes([]);
@@ -1481,7 +1482,12 @@ export function Run() {
       const effectiveCwd = resumeSession?.cwd || cwd || undefined;
       // Expand /user-or-project slash commands client-side so the model
       // receives the rendered template, matching what the CLI does.
-      const expandedPrompt = await maybeExpandSlashCommand(prompt, slashCommands);
+      const expandedPrompt = prompt.trim()
+        ? await maybeExpandSlashCommand(prompt, slashCommands)
+        : "";
+      const history = resumeSession
+        ? await api.sessions.transcript(resumeSession.id, { limit: 200 }).catch(() => null)
+        : null;
       const result = await api.run.start({
         prompt: expandedPrompt,
         mode: effectiveMode,
@@ -1495,7 +1501,11 @@ export function Run() {
       });
       setHandle(result);
       // Optimistic user-turn injection so the chat shows your prompt right away.
-      setEnvelopes([{ type: "user", message: { content: prompt } } as UserMessage]);
+      setEnvelopes([
+        ...(history ? transcriptToEnvelopes(history.messages) : []),
+        ...(prompt.trim() ? [{ type: "user", message: { content: prompt } } as UserMessage] : []),
+      ]);
+      setFollowUp("");
       refreshList();
     } catch (err: unknown) {
       const m = err instanceof Error ? err.message : "unknown";
@@ -1746,7 +1756,12 @@ export function Run() {
                   "binary.missingCodex",
                   "The `codex` CLI isn't on your PATH. Install Codex CLI or set PATH so the dashboard can spawn it."
                 )
-              : t("binary.missing")}
+              : provider === "agy"
+                ? t(
+                    "binary.missingAgy",
+                    "The `agy` CLI isn't on your PATH. Install the Antigravity CLI or set PATH so the dashboard can spawn it."
+                  )
+                : t("binary.missing")}
           </span>
         </div>
       )}
@@ -2887,7 +2902,7 @@ function RunProviderToggle({
       className="inline-flex rounded-full border border-border bg-surface-2 p-0.5"
       aria-label={t("provider.aria", "Run provider")}
     >
-      {(["claude", "codex"] as const).map((option) => (
+      {(["claude", "codex", "agy"] as const).map((option) => (
         <button
           key={option}
           disabled={disabled}
@@ -2895,9 +2910,6 @@ function RunProviderToggle({
           className={`rounded-full px-2 py-px text-[10px] font-medium transition-colors disabled:cursor-not-allowed disabled:opacity-55 ${value === option ? "bg-accent/20 text-accent" : "text-gray-400 hover:text-gray-200"}`}
         >
           {t(`provider.${option}.label`)}
-          {option === "codex" && (
-            <span className="ml-1 text-[9px] text-amber-400">{t("provider.beta", "BETA")}</span>
-          )}
         </button>
       ))}
     </div>
@@ -2943,7 +2955,7 @@ function ProviderChooser({
           )}
         </p>
         <div className="mt-6 grid gap-3 sm:grid-cols-2">
-          {(["claude", "codex"] as const).map((option) => (
+          {(["claude", "codex", "agy"] as const).map((option) => (
             <button
               key={option}
               onClick={() => onChoose(option)}
@@ -2953,11 +2965,6 @@ function ProviderChooser({
                 <span className="text-base font-semibold text-gray-100">
                   {t(`provider.${option}.label`)}
                 </span>
-                {option === "codex" && (
-                  <span className="rounded-full border border-amber-400/30 bg-amber-400/10 px-1.5 py-0.5 text-[9px] font-semibold text-amber-300">
-                    {t("provider.beta", "BETA")}
-                  </span>
-                )}
               </div>
               <p className="mt-2 text-sm leading-relaxed text-gray-500">
                 {t(`provider.${option}.description`)}
@@ -3644,7 +3651,7 @@ function ConfigCard(props: ConfigCardProps) {
   const { t } = useTranslation("run");
   const providerLabel = t(
     `provider.${props.provider}.label`,
-    props.provider === "codex" ? "Codex" : "Claude Code"
+    props.provider === "codex" ? "Codex" : props.provider === "agy" ? "Antigravity" : "Claude Code"
   );
   const atCap =
     props.activeRuns != null && props.activeRuns.activeCount >= props.activeRuns.maxConcurrent;
@@ -3655,11 +3662,11 @@ function ConfigCard(props: ConfigCardProps) {
       ? new Set(selectedModel.supportedEfforts)
       : null;
   const effortOptions = RUN_EFFORT_CHOICES.filter((choice) =>
-    props.provider === "claude"
-      ? choice.id !== "ultra"
-      : !supportedEfforts ||
+    props.provider === "codex"
+      ? !supportedEfforts ||
         choice.id === "" ||
         supportedEfforts.has(choice.id as Exclude<EffortLevel, "">)
+      : choice.id !== "ultra"
   );
   const [resumePicked, setResumePicked] = useState(isResume);
   // Keep "resume picked" in sync with the parent. Two cases:
@@ -3673,12 +3680,19 @@ function ConfigCard(props: ConfigCardProps) {
     else if (!isResume && resumePicked && props.mode === "headless") setResumePicked(false);
   }, [isResume, resumePicked, props.mode]);
 
+  const canStart =
+    props.binaryFound &&
+    !props.busy &&
+    !atCap &&
+    (!resumePicked || isResume) &&
+    (isResume || (!!props.prompt.trim() && !!props.cwd.trim()));
+
   return (
     <div className="rounded-xl border border-border bg-surface-1">
-      {/* Claude has a native one-shot mode; Codex's app-server is intentionally
-          interactive, so we present that distinction plainly instead of a
-          non-functional mode toggle. */}
-      {props.provider === "claude" ? (
+      {/* Claude and agy both have a native one-shot mode; Codex's app-server
+          is intentionally interactive, so we present that distinction plainly
+          instead of a non-functional mode toggle. */}
+      {props.provider !== "codex" ? (
         <div className="border-b border-border px-4 py-3">
           <div className="text-[11px] font-semibold uppercase tracking-wider text-gray-500 mb-2">
             {t("mode.label")}
@@ -3770,10 +3784,16 @@ function ConfigCard(props: ConfigCardProps) {
         <PromptEditor
           value={props.prompt}
           onChange={props.onPromptChange}
-          onSubmit={props.onStart}
-          placeholder={t("fields.promptPlaceholderWithProvider", "Ask {{agent}} anything…", {
-            agent: providerLabel,
-          })}
+          onSubmit={() => {
+            if (canStart) props.onStart();
+          }}
+          placeholder={
+            isResume
+              ? t("fields.resumePromptPlaceholder")
+              : t("fields.promptPlaceholderWithProvider", "Ask {{agent}} anything…", {
+                  agent: providerLabel,
+                })
+          }
           rows={5}
           slashCommands={props.slashCommands}
           fileCwd={props.resumeSession?.cwd || props.cwd}
@@ -3815,15 +3835,20 @@ function ConfigCard(props: ConfigCardProps) {
             <p className="mt-1 text-[10px] text-gray-500">
               {props.provider === "codex"
                 ? t("fields.modelLiveCatalog", "Live catalog from your signed-in Codex CLI")
-                : t(
-                    "fields.modelCuratedCatalog",
-                    "Claude Code does not publish an account model list; choose its stable aliases or enter another model ID."
-                  )}
+                : props.provider === "agy"
+                  ? t(
+                      "fields.modelAgyCatalog",
+                      "Live catalog from your signed-in agy CLI (Antigravity)"
+                    )
+                  : t(
+                      "fields.modelCuratedCatalog",
+                      "Claude Code does not publish an account model list; choose its stable aliases or enter another model ID."
+                    )}
             </p>
           )}
         </Field>
         <Field label={t("fields.permissionMode")}>
-          {props.provider === "claude" ? (
+          {props.provider !== "codex" ? (
             <Select<PermissionMode>
               value={props.permissionMode as PermissionMode}
               onChange={props.onPermissionModeChange}
@@ -3904,17 +3929,7 @@ function ConfigCard(props: ConfigCardProps) {
         </div>
         <button
           onClick={props.onStart}
-          disabled={
-            !props.binaryFound ||
-            !props.prompt.trim() ||
-            props.busy ||
-            atCap ||
-            (resumePicked && !props.resumeSession) ||
-            // Resume locks cwd to the original session, so allow it then;
-            // otherwise require a non-empty cwd so we never spawn at an
-            // invisible default.
-            (!props.resumeSession && !props.cwd.trim())
-          }
+          disabled={!canStart}
           className="inline-flex items-center gap-2 rounded-lg border border-accent/40 bg-accent/15 hover:bg-accent/25 text-accent px-4 py-1.5 text-sm font-medium transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
         >
           {props.busy ? (
@@ -4114,7 +4129,11 @@ function CwdAutocomplete({
                     ? t("fields.cwdGroups.recentWithProvider", "Recent - used by {{agent}}", {
                         agent: t(
                           `provider.${provider}.label`,
-                          provider === "codex" ? "Codex" : "Claude Code"
+                          provider === "codex"
+                            ? "Codex"
+                            : provider === "agy"
+                              ? "Antigravity"
+                              : "Claude Code"
                         ),
                       })
                     : t(`fields.cwdGroups.${g.kind}`)}
@@ -4183,7 +4202,7 @@ function SessionPicker({
   useEffect(() => {
     if (!open || sessions !== null) return;
     api.sessions
-      .list({ sort_by: "started_at", sort_desc: true, limit: 100, provider })
+      .list({ sort_by: "started_at", sort_desc: true, limit: 100, provider, sources: "local" })
       .then((r) => setSessions(r.sessions))
       .catch(() => setSessions([]));
   }, [open, provider, sessions]);
@@ -4457,10 +4476,42 @@ function RunSession(props: RunSessionProps) {
   const { t } = useTranslation("run");
   const providerLabel = t(
     `provider.${props.handle.provider}.label`,
-    props.handle.provider === "codex" ? "Codex" : "Claude Code"
+    props.handle.provider === "codex"
+      ? "Codex"
+      : props.handle.provider === "agy"
+        ? "Antigravity"
+        : "Claude Code"
   );
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [pinnedToBottom, setPinnedToBottom] = useState(true);
+  const [priorContext, setPriorContext] = useState<{
+    items: RunContextMessage[];
+    truncated: boolean;
+  } | null>(null);
+  const [contextOpen, setContextOpen] = useState(true);
+
+  // Prior conversation turns when this run resumed a stored session — read
+  // from the session's transcript so the chat starts with visible context
+  // instead of an empty stream while the CLI keeps its own internal history.
+  useEffect(() => {
+    let cancelled = false;
+    const sid = props.handle.resumeSessionId;
+    if (!sid) {
+      setPriorContext(null);
+      return;
+    }
+    api.run
+      .context(sid)
+      .then((data) => {
+        if (!cancelled) setPriorContext(data.items.length > 0 ? data : null);
+      })
+      .catch(() => {
+        if (!cancelled) setPriorContext(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [props.handle.resumeSessionId]);
 
   // Track whether the user has scrolled away - if so, don't yank them back.
   useEffect(() => {
@@ -4549,6 +4600,49 @@ function RunSession(props: RunSessionProps) {
 
       {/* Stream area */}
       <div ref={scrollRef} className="flex-1 overflow-auto px-4 py-3 space-y-3 min-h-0">
+        {priorContext && (
+          <div className="rounded-lg border border-border bg-surface-2/50">
+            <button
+              onClick={() => setContextOpen((v) => !v)}
+              aria-expanded={contextOpen}
+              className="w-full flex items-center gap-1.5 px-3 py-2 text-[11px] font-medium text-gray-400 hover:text-gray-200 transition-colors"
+            >
+              <ChevronDown
+                className={`w-3.5 h-3.5 transition-transform ${contextOpen ? "" : "-rotate-90"}`}
+              />
+              {t("resume.contextTitle", { count: priorContext.items.length })}
+            </button>
+            {contextOpen && (
+              <div className="px-3 pb-3 space-y-2 border-t border-border/60">
+                {priorContext.items.map((msg, i) => (
+                  <div key={i} className="flex gap-2.5 pt-2">
+                    <Avatar
+                      tone={msg.role === "user" ? "indigo" : "accent"}
+                      letter={
+                        msg.role === "user" ? t("events.you").charAt(0) : providerLabel.charAt(0)
+                      }
+                    />
+                    <div className="flex-1 min-w-0 space-y-1">
+                      <div
+                        className={`text-[11px] font-semibold ${msg.role === "user" ? "text-indigo-300" : "text-accent"}`}
+                      >
+                        {msg.role === "user" ? t("events.you") : providerLabel}
+                      </div>
+                      <div className="text-sm text-gray-300 whitespace-pre-wrap break-words leading-relaxed">
+                        {msg.text}
+                      </div>
+                    </div>
+                  </div>
+                ))}
+                {priorContext.truncated && (
+                  <div className="pt-1 text-[10px] italic text-gray-600">
+                    {t("resume.contextTruncated")}
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
+        )}
         {props.envelopes.length === 0 && <EmptyStream isLive={props.isLive} />}
         {props.envelopes.map((env, i) => (
           <EnvelopeRow key={i} envelope={env} />

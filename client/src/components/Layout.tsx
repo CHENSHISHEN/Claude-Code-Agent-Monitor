@@ -212,12 +212,14 @@
 import { useCallback, useState } from "react";
 import { Outlet } from "react-router";
 import { useTranslation } from "react-i18next";
+import { ChevronsLeft, ChevronsRight } from "lucide-react";
 import { Sidebar, SIDEBAR_STORAGE_KEY, loadCollapsed } from "./Sidebar";
 import { UpdateNotifier } from "./UpdateNotifier";
 import { CommandPalette } from "./CommandPalette";
 import { Tabby } from "./Tabby/Tabby";
 import { ActionToast } from "./ActionToast";
 import { PaletteActionProvider, usePaletteAction } from "./PaletteActionProvider";
+import { DataScopeSelect } from "./DataScopeSelect";
 
 /** Props for {@link Layout}. */
 interface LayoutProps {
@@ -272,7 +274,24 @@ export function Layout({ wsConnected }: LayoutProps) {
         <CommandPalette />
         <ActionToast />
         <Tabby />
-        <Sidebar wsConnected={wsConnected} collapsed={collapsed} onToggle={toggle} />
+        <Sidebar wsConnected={wsConnected} collapsed={collapsed} />
+        {/* Collapse handle straddling the sidebar's right border, vertically
+            centered. Lives here rather than inside the aside because the aside
+            clips overflow during the width transition. */}
+        <button
+          type="button"
+          onClick={toggle}
+          aria-label={collapsed ? t("expand") : t("collapse")}
+          title={collapsed ? t("expand") : t("collapse")}
+          className="fixed top-1/2 -translate-y-1/2 z-40 flex h-12 w-5 items-center justify-center rounded-r-lg border border-l-0 border-border bg-surface-2 text-gray-400 hover:text-gray-100 hover:bg-surface-3 shadow-md transition-[left] duration-200"
+          style={{ left: collapsed ? "4.25rem" : "15rem" }}
+        >
+          {collapsed ? (
+            <ChevronsRight className="w-3.5 h-3.5" aria-hidden />
+          ) : (
+            <ChevronsLeft className="w-3.5 h-3.5" aria-hidden />
+          )}
+        </button>
         <main
           id="main-content"
           tabIndex={-1}
@@ -285,6 +304,7 @@ export function Layout({ wsConnected }: LayoutProps) {
           {/* overflow-x-clip (not -hidden) clips horizontal overflow without
             creating a scroll container, so descendant `position: sticky`
             elements (e.g. the Settings page TOC) still pin to the window. */}
+          <DataScopeSelect />
           <div className="p-5 lg:p-6 max-w-full overflow-x-clip">
             <Outlet />
           </div>

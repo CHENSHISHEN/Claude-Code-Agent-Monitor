@@ -132,7 +132,7 @@ graph LR
 
 ### 多语言支持（i18n）
 
-Dashboard 内置多语言界面，支持 `en`、`zh`、`vi`、`ko`、`es` 五种语言，适用于跨语言协作和团队共享。语言选择使用自定义下拉菜单，便于未来继续扩展。
+Dashboard 内置多语言界面，支持 `en`、`zh`、`vi`、`ko`、`es` 五种语言，适用于跨语言协作和团队共享。语言下拉菜单位于设置页面，侧边栏不承载语言控件，便于未来继续扩展。
 
 ```mermaid
 flowchart LR
@@ -252,7 +252,7 @@ flowchart LR
 <p align="center">
   <a href="images/config.png"><img src="images/readme/config.png" alt="Claude Code 和 Codex 配置浏览器" width="100%"></a>
   <br>
-  <em>🧰 <strong>Agent 配置</strong> · 检查并安全编辑支持的 Claude Code 和 Codex 配置</em>
+  <em>🧰 <strong>Agent 配置</strong> · 检查并安全编辑支持的 Claude Code 和 Codex 配置，并提供只读的 Antigravity 概览</em>
 </p>
 
 <p align="center">
@@ -270,7 +270,7 @@ flowchart LR
 <p align="center">
   <a href="images/run.png"><img src="images/readme/run.png" alt="Run Agent Provider 选择" width="100%"></a>
   <br>
-  <em>▶️ <strong>Run Agent</strong> · 使用 Provider 原生控制启动 Claude Code 或 Codex</em>
+  <em>▶️ <strong>Run Agent</strong> · 使用 Provider 原生控制启动本地 Claude Code、Codex 或 Antigravity</em>
 </p>
 
 <p align="center">
@@ -316,9 +316,9 @@ Dashboard 覆盖完整的本地 Agent 生命周期。详细运行契约仍见相
 | **Dashboard** | 持久化的 **Monitor** 和 **Health** 标签页汇总 Agent 总量、活跃层级、最近活动、加权的成功率/缓存/错误/堆内存健康度，以及存储、工具、模型、Subagent 效能和压缩指标。Health 每 5 秒从 `/api/settings/info` 和 `/api/workflows` 刷新。 |
 | **Kanban 看板** | Agent 列覆盖 Working、Waiting、Completed 和 Error，会话列另含 Active 和 Abandoned。卡片每次显示 10 张，仅订阅当前 WebSocket 视图，保留完整标题，并说明权限输入、回合完成、提示符空闲或中断等等待原因。 |
 | **会话** | 可搜索、可筛选、服务端分页的历史记录，费用仅按可见页计算，并包含临时的内存 Codex 启动行。提供方选择器可进一步筛选 Claude Code、Cursor 或 Codex，同时遵循引导页或 Settings 中选择的产品范围。搜索以 300 ms 防抖匹配 `id`、`name` 和 `cwd`。名称依次取显式标题、AI 标题和首条有意义的用户提示。只有导入元数据能够证明当前名称由 CCAM 管理时，Cursor 原生生成标题才会替换临时的首条提示回退名；手动名称和归属不明确的旧名称保持不变。 |
-| **会话详情** | 实时统计、当前工作、工具用量、Subagent、Token、层级、筛选后的事件时间线、`tool_use_id` 分组和工具专用渲染器。对话视图渲染排队回合、系统通知、Markdown、高亮代码和样式化工具；等待横幅显示原因和已等待时长。 |
+| **会话详情** | 实时统计、当前工作、工具用量、Subagent、Token、层级、筛选后的事件时间线、`tool_use_id` 分组和工具专用渲染器。对话视图渲染排队回合、系统通知、Markdown、高亮代码和样式化工具；等待横幅显示原因和已等待时长。 「执行流程」实时绘制 DAG，展示彩色工具分支、返回结果汇合、展开的 ReAct 迭代和具有父子关系的子 Agent。支持动作图标、分类筛选、视图选项卡、缩放和节点详情。 执行图补充 Skill 请求、MCP 服务与方法、关联的 Hook 事件、审批及已记录的沙箱策略，并分别标明记录的上下文、请求权限与执行证据。 执行流程把已加载的回复轮次串成一张纵向 DAG，默认定位到最新轮。点击或拖动左侧彩条可跳转，画布滚动时明细会跟随当前轮次。模型响应卡片中，其他工具与命令按批次分列滚动。概览与 ReAct 使用相同的批次总数。主 Agent 节点预览本轮输入和回复。Codex 只将用户提交计入轮次，并展示结构化记录里的 MCP 调用和已读取的技能说明。切换选项卡会立即更新所有已加载轮次的高亮，匹配项统计仍跟随当前轮次。使用「定位匹配」可跳到高亮位置。 |
 | **活动流** | 可暂停的实时事件流，带共享筛选器、服务端分页、分组、项目/会话/Subagent 来源、会话链接，以及一致的 Claude/Codex 状态徽标。 |
-| **分析** | 模型 Token、工具频率、从周日开始的活动热力图、会话趋势、连接状态、与布局匹配的加载骨架和分页长图例。 |
+| **分析** | 模型 Token、工具频率、从周日开始的活动热力图、会话趋势、连接状态、与布局匹配的加载骨架和分页长图例。时间范围选择器可将所有指标和成本估算限定为当天（默认）、近 24 小时 / 7 天 / 30 天、全部或自定义日期区间。 Token 标签页显示每日用量和按模型汇总。本机 Codex 压缩历史也计入用量，尚未导入会话时同样可见。用量和费用优先按记录中的调用时间归属，其余用量按会话开始时间估算并标注。 日期旁的产品选择器可切换全部产品、Claude 兼容会话、Codex 和 Antigravity。 分析默认显示 Token，「所有 Agents」包含全部产品。自动粒度为今天和 24 小时按小时、7 天和 30 天按天、全部按月。自定义范围不超过两天按小时、不超过 31 天按天、不超过 90 天按周，其余按月，也可手动选择。 Token 分析支持堆叠柱状图与折线图切换、模型／Agent／Token 构成拆分、联动模型树图、排名搜索和 53 周热力图。空小时保留在时间轴，热力图独立加载历史，并支持点击日期查看模型明细。 分析选项卡固定在各视图内容上方。不同时间粒度的趋势柱宽统一为 28px，热力图适度放大并居左，右侧显示历史用量与活跃、峰值统计。 |
 | **命令面板** | `Cmd/Ctrl+K` 搜索最近命令、所有路由、实时服务端会话、页面操作、项目目录、子视图、筛选器、Settings、Agent Config、偏好、范围和语言。支持子序列排序、`>`/`@`/`#` 范围、完整键盘控制、已翻译标签、静默处理搜索失败，并且对破坏性操作只导航不执行。 |
 | **唯一快捷键** | `Cmd/Ctrl+K` 是 Dashboard 唯一的全局组合键，在输入框中也有效。移除多键导航可避免隐藏模式；Tabby 保留 `Cmd/Ctrl+B`。 |
 | **实时更新** | WebSocket 推送直接更新界面，无需轮询。 |
@@ -335,7 +335,7 @@ Dashboard 覆盖完整的本地 Agent 生命周期。详细运行契约仍见相
 | **更新提醒** | 非阻塞定时 `git fetch` 将当前检出与规范远程比较，再在模态框、侧边栏和终端显示准确的更新命令。CCAM 从不自行拉取或重启。 |
 | **设置** | 系统与 Hook 状态、按 Provider 的定价、通知、清理、Provider 主目录、即时数据刷新，以及最大 25 MiB 的导出 JSON 幂等恢复。定价支持 Provider 级默认值、通配规则、公开费率指引、272K GPT 边界，以及独立的 Cursor 原生与第三方目录。 |
 | **编辑器文件夹启动器** | 在设置 → 编辑器中添加 VS Code、Cursor、VS Code Insiders、Windsurf 或 VSCodium，并选择默认编辑器。会话卡片、仪表盘会话卡片、会话列表和详情通过编辑器链接打开工作文件夹；选择器可切换其他已配置编辑器。偏好仅保存在此浏览器中。需要通过 localhost 访问、来自本地的会话、已安装的编辑器，以及此计算机上已存在的文件夹。缺少路径和远程会话会被禁用；无法检测缺失的文件夹或应用。不会恢复 Agent 对话，也不会执行 shell 命令。 |
-| **Run Agent + Agent 配置** | `/run` 启动 Claude Code 或原生 Codex app-server 线程，提供对应 Provider 的模型、审批、沙箱、恢复、停止、流式输出和重新连接。`/cc-config` 并列提供可编辑的 Claude 与 Codex 浏览器；受支持的用户文件使用受保护的原子保存和带时间戳备份、Secret 脱敏预览、准确的 Profile 命令和 Provider 专用监听器。 |
+| **Run Agent + Agent 配置** | `/run` 启动 Claude Code 或原生 Codex app-server 线程，提供对应 Provider 的模型、审批、沙箱、恢复、停止、流式输出和重新连接，也可启动本地 Antigravity（`agy`）会话，其流式输出渲染在同一聊天视图中；只有本机安装的 CLI 可以启动，因此即使数据范围包含远程来源，恢复选择器与工作目录建议也只显示本机会话和路径。`/cc-config` 并列提供可编辑的 Claude 与 Codex 浏览器以及只读的 Antigravity 概览（设置摘要、MCP 服务器和内置技能）；受支持的用户文件使用受保护的原子保存和带时间戳备份、Secret 脱敏预览、准确的 Profile 命令和 Provider 专用监听器。 |
 | **Codex Agent 配置** | 显示完整账户模型目录及基础/Profile 覆盖，创建标准 `<name>.config.toml` Overlay，并通过规范路径包含检查和符号链接检查保护编辑。Profile、Hook、规则、技能和指令支持来源/路径/编辑/删除操作，删除前备份；`config.toml` 仅可编辑。 |
 | **MCP Server（本地）** | stdio、HTTP+SSE 和 REPL 三种传输在 16 个模块中暴露 103 个类型化工具。统一的已验证目录强制 localhost 或 HTTPS 目标、Bearer Token 规则、拒绝重定向、变更门禁、每文件 50 MiB 和每调用 100 MiB 上传、10 MiB 二进制响应，以及 25 MiB 恢复。 |
 | **工作流** | 11 个 D3 区域覆盖编排、工具流、协作、效能、模式、委派、错误、并发、复杂度、压缩和会话下钻。本地化说明 Tooltip、交叉筛选、JSON 导出、3 秒防抖的实时刷新，以及从日志重建的动态运行，会保留每个 Agent 的阶段、Token、工具、时长、提示和结果详情。 |
@@ -343,7 +343,7 @@ Dashboard 覆盖完整的本地 Agent 生命周期。详细运行契约仍见相
 | **子会话/恢复会话** | Cursor 通过 `generation_id` 将 `/resume` 启动的临时会话合并到规范会话，重定向旧链接，并对重复完成 Hook 去重。其他新事件仍会重新激活恢复或孤立会话，受限的过期扫描继续发现已废弃会话。 |
 | **既有会话检测** | 启动导入会将最近修改的 Transcript 标记为活跃；之后到达的 Stop 事件会先重新激活已导入的 completed 或 abandoned 会话，再更新状态。 |
 | **连续项目同步** | 立即启动扫描、防抖文件系统监听器与 `DASHBOARD_SESSION_SYNC_MS` 轮询共用 mtime 缓存和合并扫描，默认 30 秒。只重新解析新增或有进展的文件，监听范围适配 Linux，并实时广播会话。 |
-| **远程数据源** | SSH 数据源通过 `scp` 或 WSL `tar` 分别镜像 Claude 和 Codex 主目录，标记 `sessions.source`，协调生命周期，并在任一 Provider 正常时保持健康。默认每 15 秒轮询；陈旧回退仅影响失败的 Provider。凭据保留在宿主 SSH 中。 |
+| **远程数据源** | SSH 数据源在两端都有 rsync 时通过增量 `rsync --link-dest` 镜像 Claude 和 Codex 主目录（否则退回 `scp` 或 WSL `tar`），并只拉取 Antigravity 的两个小型摘要文件（`conversation_summaries.db` 和可选的 `history.jsonl`，绝不拉取数 GB 的 conversations 目录；同一台机器上的第二个 Antigravity 主目录 `remote_agy_home_alt` 可折入同一数据源），标记 `sessions.source`，协调生命周期，并在任一 Provider 正常时保持健康。页面内容上方的全局“数据范围”栏可在全部机器、本机与单一来源之间切换所有受作用域约束的页面（仪表盘、会话、分析、成本、Agent、事件、工作流和告警动态）；会话列表为每行标注所属机器。默认每 15 秒轮询；陈旧回退仅影响失败的 Provider。凭据保留在宿主 SSH 中。每个数据源在本地午夜后的首次同步会执行一次矫正性全量镜像。 |
 | **远程推送摄取** | `POST /api/hooks/ingest-batch` 从 NAT 后方机器发送会话总计和事件，`POST /api/hooks/ingest-transcript` 则补充经过偏移量校验的主 Agent 与 Subagent JSONL，用于标题、历史记录、Token 和 Subagent 导入。两者在配置 `REMOTE_PUSH_TOKEN` 或 `REMOTE_PUSH_TOKEN_FILE` 前均保持禁用，并拒绝查询字符串凭据和本机拥有的会话；`ingest-transcript` 会在其较大的解析器运行前完成认证。 |
 | **响应式设计** | 移动端布局会堆叠网格、滚动宽表格并收起导航。 |
 | **UI 本地化** | 英语、中文、越南语、韩语和西班牙语覆盖 UI 文案、无障碍标签、工作流说明与 Tooltip、模型定价指引、Provider 主目录和 Import History。 |
@@ -352,7 +352,7 @@ Dashboard 覆盖完整的本地 Agent 生命周期。详细运行契约仍见相
 | **模型名称格式化** | Claude、GPT 和 Gemini 标识符会移除 Provider、日期和 `latest` 后缀，合并数字版本并格式化上下文标签，转换为可读名称；Settings 保留原始定价模式。 |
 | **Claude + Codex 插件市场** | 同一套 14 个共享插件目录树提供两种 Manifest 和 Catalog、66 个插件技能、18 个 Claude Subagent、34 个 Claude 命令、3 个 CLI 辅助工具和 OpenAI 元数据。`npx skills add hoangsonww/Claude-Code-Agent-Monitor --list` 可发现 77 个仓库技能。 |
 | **Run Claude** | 对话和单次模式支持恢复/查看历史、并行后台运行、Transcript 感知的重新连接、模型/effort/权限/cwd 控制、部分消息平滑、保留思考过程、斜杠命令、`@` 文件、上下文与成本计量，以及实时状态。同源保护阻止绕过页面的启动；并发默认安全上限为 10000，可用 `RUN_MAX_CONCURRENT` 降低。 |
-| **Claude Config Explorer** | 12 个标签页检查技能、Agent、命令、样式、插件、市场、MCP、Hook、设置、Memory、Keybinding 和状态栏。规范路径阻止符号链接逃逸；受支持的文本界面使用原子创建/编辑/删除并在根目录外生成带时间戳备份，敏感配置保持只读并提供准确 CLI 指引。`cc-watcher` 以 500 ms 防抖广播外部变化。 |
+| **Claude Config Explorer** | Claude Code、Codex 和 Antigravity 共用配置工具栏和面板间距，列表行占满内容区。源码查看和编辑窗口随视口调整。缺少配置入口的栏目用横线标识。Codex 独有栏目排在末尾，配置概览可复用内存缓存。Codex 和 Antigravity 均显示本地自定义子代理定义。 12 个标签页检查技能、Agent、命令、样式、插件、市场、MCP、Hook、设置、Memory、Keybinding 和状态栏。源码预览校验规范路径。直接以目录链接安装到 Claude 用户技能目录的技能，支持只读预览其常规 SKILL.md 文件。受支持的文本界面使用原子创建/编辑/删除并在根目录外生成带时间戳备份，敏感配置保持只读并提供准确 CLI 指引。`cc-watcher` 以 500 ms 防抖广播外部变化。 |
 | **Tabby** | 无依赖的 WebSocket 吉祥物，包含由活动派生的 8 种情绪、节流台词、快捷操作、本地状态回答，以及对更广泛问题的 Run Claude 移交。支持键盘、减少动态效果、断线安全、配置和本地化。 |
 | **声音提示** | 7 种无依赖 Web Audio 提示音覆盖会话、错误、Subagent、通知、连接和点击。冷却、全局突发预算、低通滤波、自动播放安全、持久化音量和逐项设置使其保持克制。 |
 | **Progressive Web App (PWA)** | Dashboard、Landing Page 和 Wiki 各有独立 Manifest 与 Service Worker。不可变 Vite 资源使用 cache-first，导航和可变 Shell 文件使用 network-first；Push 保持有效；Landing Page 与 Wiki 预缓存 Shell 并按需缓存截图；SVG 和 Apple 元数据支持安装。 |
@@ -360,7 +360,7 @@ Dashboard 覆盖完整的本地 Agent 生命周期。详细运行契约仍见相
 | **自托管资源（无 CDN）** | 字体、脚本、Wiki Mermaid 和扩展回退全部位于本地。应用、Landing Page 和 Wiki 无需请求 Google Fonts、jsDelivr 或其他第三方资源即可离线工作。 |
 | **会话启动画面** | 每个浏览器会话显示一次的本地化问候和节点图动画从首帧起保持不透明，持续约 2.5 秒，支持点击跳过并遵循减少动态效果设置。 |
 
-> **Provider 范围和主目录：** Settings 在 Claude 兼容（Claude Code + Cursor）/ Codex / Both 之间保持全局一致。Claude Code 和 Codex 主目录无需重启 Dashboard 即可编辑；Cursor 自动从 `~/.cursor` 或 `DASHBOARD_CURSOR_HOME` 发现。
+> **Provider 范围和主目录：** Settings 在 Claude 兼容（Claude Code + Cursor）/ Codex / Both 之间保持全局一致。Claude Code、Codex 和 Antigravity 主目录无需重启 Dashboard 即可编辑；Cursor 自动从 `~/.cursor` 或 `DASHBOARD_CURSOR_HOME` 发现。
 >
 > **本地安全边界：** Run Agent 接受任意已存在的绝对工作目录，并在使用前进行规范化，因此仍支持从主目录和最近项目启动。托管 Webhook Provider 必须使用 HTTPS；generic 和 n8n 目标可为本地/自托管接收端使用 HTTP，且投递从不跟随重定向。
 ---
@@ -386,7 +386,7 @@ npm run setup
 npm run install-hooks
 ```
 
-使用方向键、Space 和 Enter 选择 **Claude Code**、**Codex (beta)** 或两者。默认情况下，Claude Hook 存储在 `~/.claude/settings.json`，Codex Hook 存储在 `~/.codex/hooks.json`。重新安装只替换 CCAM 条目并保留无关 Hook；同一操作也可在 **Settings → Hook Configuration** 中执行。
+使用方向键、Space 和 Enter 选择 **Claude Code**、**Codex** 或两者。默认情况下，Claude Hook 存储在 `~/.claude/settings.json`，Codex Hook 存储在 `~/.codex/hooks.json`。重新安装只替换 CCAM 条目并保留无关 Hook；同一操作也可在 **Settings → Hook Configuration** 中执行。
 
 Claude 主目录按 `CLAUDE_HOME || CLAUDE_CONFIG_DIR || ~/.claude` 解析，因此 Hook 和转录使用迁移后的目录。设置 `CLAUDE_CONFIG_DIR` 后，Agent 配置读取 `$CLAUDE_CONFIG_DIR/.claude.json`。只要 Claude 主目录已迁移，发现文件就使用本机应用数据目录。对于仪表盘数据，现有本机数据目录优先；否则依次复用现有的 `<CLAUDE_HOME>/agent-dashboard` 或 `~/.claude/agent-dashboard`，新数据则使用本机应用数据目录。`DASHBOARD_DATA_DIR` 可选择其他本地路径。`CCAM_NO_AUTO_HOOKS=1` 会跳过启动时自动安装并保留旧版条目；手动安装仍可使用，处理器缺失的旧版条目应重新安装或删除。本版本安装的 Hook 路径如果处理器后来消失，会静默退出并显示为未安装。打包的桌面版在自行启动服务器时将主目录覆盖值保存在 Electron 的 `userData/.env` 中；采用现有服务器时使用该服务器的环境文件。开发模式继续使用仓库 `.env`。
 
@@ -1212,10 +1212,14 @@ API 文档现已**全面覆盖**：每个后端路由都有文档说明（共 82
 | `GET` | `/api/cc-config/statusline` | `settings.json.statusLine` 配置，以及存在时的实际 `statusline.py` / `statusline-command.sh` 内容 |
 | `GET` | `/api/cc-config/settings` | 用户、项目和项目本地 Settings JSON，其中匹配 `/token\|secret\|password\|api[_-]?key\|auth/i` 的类 Secret 键会替换为 `"<redacted>"` |
 | `GET` | `/api/cc-config/memory` | 用户与项目范围的 `CLAUDE.md`，以及 `~/.claude/projects/<slug>/memory/` 下每个 `*.md` 的项目文件型 Memory；通过 `PUT`/`DELETE /api/cc-config/file` 修改 `scope: "auto-memory"` 项 |
-| `GET` | `/api/cc-config/file?path=…` | 单个文件的正文，路径限制在 `CLAUDE_HOME`、项目 `.claude` 或项目 `CLAUDE.md` 内 |
+| `GET` | `/api/cc-config/file?path=…` | 单个文件的正文。可读取 Claude 用户配置、项目配置、项目 CLAUDE.md，以及直接链接安装的用户技能的常规 SKILL.md。 |
 | `GET` | `/api/cc-config/backups` | 列出全部带时间戳的备份，可用 `?scope=&type=` 筛选 |
 | `PUT` | `/api/cc-config/file` | 创建或覆盖文本文件。Body：`{ scope, type, name?, content }`。文件存在时自动备份，采用原子临时文件 + 重命名，内容上限 256 KB，并严格校验 `name` |
 | `DELETE` | `/api/cc-config/file` | 备份后删除文本文件；删除 Skill 目录前会整体备份，保留捆绑资源 |
+
+Agent 配置显示本机历史中用过的斜杠命令。在工作流中选择会话可查看执行流程，点击模型可高亮记录中的委派连线。
+
+全局编排图显示当前范围内有记录的执行要素。悬停轮次条可预览对话，匹配箭头可前后跳转。斜杠命令历史显示可用的用途说明。恢复已有会话时可以留空提示词，打开历史对话后再发送消息。
 
 ### Prometheus 指标与 Grafana
 

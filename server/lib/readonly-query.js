@@ -26,6 +26,7 @@ class ReadonlyQuery extends EventEmitter {
       timeoutMs = 30000,
       maxPending = 64,
       eventPageBudgetBytes = EVENT_PAGE_BUDGET_BYTES,
+      maxOldGenerationSizeMb = WORKER_HEAP_MB,
       workerFactory = (file, options) => new Worker(file, options),
     } = {}
   ) {
@@ -35,6 +36,7 @@ class ReadonlyQuery extends EventEmitter {
     this.timeoutMs = timeoutMs;
     this.maxPending = maxPending;
     this.eventPageBudgetBytes = eventPageBudgetBytes;
+    this.maxOldGenerationSizeMb = maxOldGenerationSizeMb;
     this.workerFactory = workerFactory;
     this.worker = null;
     this.workerExit = null;
@@ -143,7 +145,7 @@ class ReadonlyQuery extends EventEmitter {
         driver: this.driver,
         eventPageBudgetBytes: this.eventPageBudgetBytes,
       },
-      resourceLimits: { maxOldGenerationSizeMb: WORKER_HEAP_MB },
+      resourceLimits: { maxOldGenerationSizeMb: this.maxOldGenerationSizeMb },
     });
     this.worker = worker;
     // Actual exit is the fence, including when terminate() itself rejects.

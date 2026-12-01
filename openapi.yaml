@@ -3,7 +3,7 @@
 openapi: 3.0.3
 info:
   title: Agent Dashboard for Claude Code, Cursor, and Codex API
-  version: 2.5.0
+  version: 2.6.0
   description: HTTP API for real-time Claude Code, Cursor, and Codex session monitoring, agent lifecycle tracking, analytics, provider-specific pricing, hooks ingestion, and workflow intelligence.
   contact:
     name: Son Nguyen
@@ -598,7 +598,7 @@ components:
         version:
           type: string
           description: Dashboard release version from package.json
-          example: 2.5.0
+          example: 2.6.0
         timestamp:
           type: string
           format: date-time
@@ -706,6 +706,17 @@ components:
       required:
         - type
       properties:
+        harness_evidence:
+          type: string
+          enum:
+            - skill-read
+        harness_mcp:
+          type: object
+          properties:
+            server:
+              type: string
+            method:
+              type: string
         type:
           type: string
           enum:
@@ -745,6 +756,26 @@ components:
         - type
         - content
       properties:
+        harness_turn_id:
+          type: string
+        harness_context:
+          type: object
+          description: Allowlisted historical Codex turn_context declarations. These are policy context, not evidence of effective sandbox isolation.
+          properties:
+            sandbox_policy:
+              type: string
+              enum:
+                - read-only
+                - workspace-write
+                - danger-full-access
+                - external-sandbox
+            approval_policy:
+              type: string
+              enum:
+                - untrusted
+                - on-failure
+                - on-request
+                - never
         id:
           type: string
           description: Stable provider-local message identity when available. Cursor uses it while prompt history hands off to canonical JSONL.
@@ -778,6 +809,9 @@ components:
           description: JSONL line number the message was parsed from (pagination cursor).
         model:
           type: string
+        model_call_id:
+          type: string
+          description: Shared identity for the streamed assistant blocks of one model call.
         usage:
           type: object
           properties:
@@ -810,6 +844,11 @@ components:
         - last_line
         - first_line
       properties:
+        harness_messages:
+          type: array
+          items:
+            $ref: '#/components/schemas/TranscriptMessage'
+          maxItems: 500
         messages:
           type: array
           items:
@@ -1136,12 +1175,36 @@ components:
           $ref: '#/components/schemas/CountMap'
         sessions_by_status:
           $ref: '#/components/schemas/CountMap'
+    TokenUsageSlice:
+      type: object
+      required:
+        - provider
+        - model
+        - tokens
+      properties:
+        provider:
+          type: string
+        model:
+          type: string
+        tokens:
+          type: integer
+        estimated_tokens:
+          type: integer
+        input_tokens:
+          type: integer
+        output_tokens:
+          type: integer
+        cache_read_tokens:
+          type: integer
+        cache_write_tokens:
+          type: integer
     AnalyticsResponse:
       type: object
       required:
         - tokens
         - tool_usage
         - daily_events
+        - daily_tokens
         - daily_sessions
         - agent_types
         - event_types
@@ -1151,6 +1214,59 @@ components:
         - agents_by_status
         - sessions_by_status
       properties:
+        series:
+          type: object
+          description: Range-aware buckets at the requested granularity, with recorded call times for hourly tokens and costs.
+          properties:
+            granularity:
+              type: string
+              enum:
+                - hour
+                - day
+                - week
+                - month
+            tokens:
+              type: array
+              items:
+                type: object
+                properties:
+                  date:
+                    type: string
+                  tokens:
+                    type: integer
+                  estimated_tokens:
+                    type: integer
+                  cost:
+                    type: number
+                  breakdown:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/TokenUsageSlice'
+            events:
+              type: array
+              items:
+                type: object
+                properties:
+                  date:
+                    type: string
+                  count:
+                    type: integer
+        estimated_tokens:
+          type: integer
+          description: Token count attributed to session start because call time is unavailable.
+        tokens_by_model:
+          type: array
+          items:
+            $ref: '#/components/schemas/TokenUsageSlice'
+        daily_token_breakdown:
+          type: array
+          items:
+            allOf:
+              - $ref: '#/components/schemas/TokenUsageSlice'
+              - type: object
+                properties:
+                  date:
+                    type: string
         tokens:
           type: object
           required:
@@ -1190,6 +1306,21 @@ components:
               date:
                 type: string
               count:
+                type: integer
+        daily_tokens:
+          description: Daily token consumption (input+output+cache read+write) grouped by recorded call date. estimated_tokens is the subset attributed to session start.
+          type: array
+          items:
+            type: object
+            required:
+              - date
+              - tokens
+            properties:
+              date:
+                type: string
+              tokens:
+                type: integer
+              estimated_tokens:
                 type: integer
         daily_sessions:
           type: array
@@ -2309,6 +2440,9 @@ components:
           type: string
           description: Absolute path to the SKILL.md file.
           example: /Users/son/.claude/skills/code-reviewer/SKILL.md
+        readOnly:
+          type: boolean
+          description: True for a skill installed as a directory link. Dashboard mutations are denied.
         size:
           type: integer
           description: Size of SKILL.md in bytes.
@@ -3386,6 +3520,22 @@ components:
           description: Backups across the requested scope/type buckets, sorted newest first.
           items:
             $ref: '#/components/schemas/CcConfigBackup'
+    AgentConfigDefinition:
+      type: object
+      required:
+        - name
+        - file
+      properties:
+        name:
+          type: string
+        file:
+          type: string
+        description:
+          type: string
+          nullable: true
+        model:
+          type: string
+          nullable: true
     CodexConfigOverview:
       type: object
       description: Safe metadata discovered beneath the configured CODEX_HOME. Values of secret-like TOML/JSON keys are redacted before the response is sent.
@@ -3454,6 +3604,10 @@ components:
           items:
             type: object
             additionalProperties: true
+        agents:
+          type: array
+          items:
+            $ref: '#/components/schemas/AgentConfigDefinition'
         skills:
           type: array
           items:
@@ -3573,7 +3727,8 @@ components:
       enum:
         - claude
         - codex
-      description: The CLI provider used for the run.
+        - agy
+      description: 'The CLI provider used for the run: Claude Code (`claude`), Codex (`codex`), or Antigravity (`agy`).'
       example: codex
     RunHandle:
       type: object
@@ -4575,9 +4730,19 @@ components:
           example:
             - local
             - 4d1f0e2a-7b9c-4c33-8a21-9e0f7b6d4c11
+        cwdSources:
+          type: object
+          description: Map of each cwd in `cwds` to the distinct data-source ids that have sessions in it. Lets the directory filter badge each row with its machine(s) when several sources are in scope.
+          additionalProperties:
+            type: array
+            items:
+              type: string
+          example:
+            /Users/son/WebstormProjects/Claude-Code-Agent-Monitor:
+              - local
     RemoteSource:
       type: object
-      description: A configured remote SSH machine the dashboard pulls Claude Code and Codex history from. NO secrets are stored on this record — SSH authentication defers entirely to the host's SSH stack (ssh-agent, `~/.ssh/config`, and key files). `host` is an SSH destination (`user@host`) or a `~/.ssh/config` alias.
+      description: A configured remote SSH machine the dashboard pulls Claude Code, Codex, and Antigravity (agy) history from. NO secrets are stored on this record — SSH authentication defers entirely to the host's SSH stack (ssh-agent, `~/.ssh/config`, and key files). `host` is an SSH destination (`user@host`) or a `~/.ssh/config` alias.
       required:
         - id
         - label
@@ -4586,10 +4751,13 @@ components:
         - identity_file
         - remote_home
         - remote_codex_home
+        - remote_agy_home
+        - remote_agy_home_alt
         - enabled
         - status
         - claude_status
         - codex_status
+        - agy_status
         - last_error
         - last_sync_at
         - last_sync_counts
@@ -4628,6 +4796,16 @@ components:
           nullable: true
           description: Optional remote Codex home to read rollout transcripts and native session titles from; null defaults to the remote `~/.codex`.
           example: ~/.codex
+        remote_agy_home:
+          type: string
+          nullable: true
+          description: Optional remote Antigravity home; null defaults to the remote `~/.gemini/antigravity-cli`. Only its summary database and optional history.jsonl are mirrored.
+          example: ~/.gemini/antigravity-cli
+        remote_agy_home_alt:
+          type: string
+          nullable: true
+          description: Optional second Antigravity home on the same machine (another OS user); null disables it. Its summary database and optional history.jsonl are folded into the same source.
+          example: /home/claude/.gemini/antigravity-cli
         enabled:
           type: boolean
           description: Whether this source is eligible for scheduled/manual syncs.
@@ -4663,6 +4841,17 @@ components:
             - error
           description: Provider-specific Codex mirror state. `unavailable` means no Codex sessions directory was found on an otherwise reachable source.
           example: unavailable
+        agy_status:
+          type: string
+          nullable: true
+          enum:
+            - idle
+            - syncing
+            - ok
+            - unavailable
+            - error
+          description: Provider-specific Antigravity mirror state. `unavailable` means no summary database was found on an otherwise reachable source.
+          example: ok
         last_error:
           type: string
           nullable: true
@@ -4734,6 +4923,14 @@ components:
           type: string
           description: Optional remote Codex home; defaults to the remote `~/.codex`.
           example: ~/.codex
+        remote_agy_home:
+          type: string
+          description: Optional remote Antigravity home; defaults to the remote `~/.gemini/antigravity-cli`.
+          example: ~/.gemini/antigravity-cli
+        remote_agy_home_alt:
+          type: string
+          description: Optional second Antigravity home on the same machine (another OS user); its summary database is folded into this source.
+          example: /home/claude/.gemini/antigravity-cli
         enabled:
           type: boolean
           description: Whether the source is enabled for syncing (default true).
@@ -4764,6 +4961,14 @@ components:
           type: string
           nullable: true
           example: ~/.codex
+        remote_agy_home:
+          type: string
+          nullable: true
+          example: ~/.gemini/antigravity-cli
+        remote_agy_home_alt:
+          type: string
+          nullable: true
+          example: /home/claude/.gemini/antigravity-cli
         enabled:
           type: boolean
           example: false
@@ -4946,6 +5151,40 @@ components:
         codex_home:
           type: string
           example: /Users/son/.codex
+    SettingsAgyHomeResponse:
+      type: object
+      description: The Antigravity (agy) data directory the dashboard polls for conversation summaries. Defaults to DASHBOARD_AGY_HOME, then `~/.gemini/antigravity-cli`.
+      required:
+        - agy_home
+      properties:
+        agy_home:
+          type: string
+          description: Absolute path to the active local Antigravity data directory.
+          example: /Users/son/.gemini/antigravity-cli
+    SettingsAgyHomeUpdateRequest:
+      type: object
+      description: Request body for changing the Antigravity data directory. A leading `~` is expanded to the user's home directory; the resolved path must be absolute and point to an existing directory.
+      required:
+        - path
+      properties:
+        path:
+          type: string
+          description: New Antigravity data directory. A leading `~/` is expanded before validation. Must resolve to an absolute existing directory.
+          example: ~/.gemini/antigravity-cli
+    SettingsAgyHomeUpdateResponse:
+      type: object
+      description: Confirmation that DASHBOARD_AGY_HOME was updated and persisted to `.env`. The 5s summary poller picks the new directory up on its next tick — no server restart needed.
+      required:
+        - ok
+        - agy_home
+      properties:
+        ok:
+          type: boolean
+          enum:
+            - true
+        agy_home:
+          type: string
+          example: /Users/son/.gemini/antigravity-cli
     WorkflowToolRun:
       type: object
       description: 'A Claude Code Workflow-tool run (issue #167): a fleet of sub-agents spawned by the ''Workflow'' tool (or self-paced /loop). These emit no hooks; the source of truth is the on-disk run journal, ingested into the `workflows` table (see server/lib/workflow-ingest.js). Keyed by `run_id` and parented to the launching session. The JSON-blob columns `phases` and `progress` are parsed into arrays before serialization.'
@@ -5652,6 +5891,13 @@ paths:
       description: 'Returns parsed, renderable messages from a provider transcript with cursor-based pagination, reading the live file and falling back to the durable import-time snapshot. Cursor main sessions additionally expose prompt history before JSONL exists; an incremental response with `refresh: true` is a latest window whose stable message ids should be merged in place during prompt-to-transcript hand-off. Pass `agent_id` to select a specific subagent or compaction transcript (default is the session''s main transcript). Pagination cursors are mutually exclusive: `after` reads live updates, `before` returns messages older than a line (load-on-scroll-up), and `offset` is legacy start-offset paging. `last_line`/`first_line` are the newest/oldest returned cursors. When the session, transcript file, or path cannot be found the endpoint degrades gracefully to an empty result (`messages: []`, `total: 0`, `has_more: false`) rather than erroring. Read-only, no side effects.'
       operationId: getSessionTranscript
       parameters:
+        - name: harness
+          in: query
+          schema:
+            type: string
+            enum:
+              - '1'
+          description: For Codex, preserve provider turn identity and include up to 500 historical user and structured execution records in harness_messages on the latest page.
         - $ref: '#/components/parameters/SessionIdPath'
           example: b7f3a2c1-4e5d-4a8b-9c2f-1d6e8a0b3c4d
         - name: agent_id
@@ -6202,12 +6448,29 @@ paths:
       summary: Get analytics aggregates
       operationId: getAnalytics
       description: |-
-        Returns the full analytics rollup powering the Analytics screen: aggregate token usage (`tokens`), total estimated spend across all sessions (`total_cost`, in USD, computed from the configured pricing rules), per-tool invocation counts (`tool_usage`), per-day event and session time series (`daily_events`, `daily_sessions`), the distribution of subagent types (`agent_types`), per-type event counts (`event_types`), the mean number of events per session (`avg_events_per_session`), the total subagent count (`total_subagents`), and a nested `overview` object mirroring the headline session/agent/event counters.
+        Returns the full analytics rollup powering the Analytics screen: aggregate token usage (`tokens`), total estimated spend across all sessions (`total_cost`, in USD, computed from the configured pricing rules), per-tool invocation counts (`tool_usage`), per-day event, token, and session time series (`daily_events`, `daily_tokens`, `daily_sessions`), the distribution of subagent types (`agent_types`), per-type event counts (`event_types`), the mean number of events per session (`avg_events_per_session`), the total subagent count (`total_subagents`), and a nested `overview` object mirroring the headline session/agent/event counters.
 
         As with `/api/stats`, the top-level `agents_by_status` and `sessions_by_status` maps **omit statuses whose count is zero**. The `agent_types[].subagent_type` field may be `null` for the main agent / untyped subagents.
 
-        The daily time series are bucketed by the caller's local day. Pass `tz_offset` as the minutes value from JS `Date.prototype.getTimezoneOffset()` (e.g. `420` for PDT). When omitted or non-numeric, the server buckets in UTC.
+        Tokens and costs use recorded call times when available. `estimated_tokens` identifies usage assigned to session start, and `tokens_by_model` groups usage by provider and model. The local Codex scope includes compressed rollouts before their sessions are imported. Pass `time_zone` for token day boundaries. Pass `tz_offset` as the minutes value from JS `Date.prototype.getTimezoneOffset()` (e.g. `420` for PDT). When omitted or non-numeric, the server buckets in UTC.
       parameters:
+        - in: query
+          name: granularity
+          description: Bucket size for series.tokens and series.events. Daily calendar fields keep their day buckets.
+          schema:
+            type: string
+            enum:
+              - hour
+              - day
+              - week
+              - month
+            default: day
+        - in: query
+          name: time_zone
+          description: IANA time zone for daily token buckets. Falls back to tz_offset.
+          schema:
+            type: string
+          example: Europe/Paris
         - in: query
           name: tz_offset
           description: Caller timezone offset in MINUTES, as returned by JS `Date.prototype.getTimezoneOffset()` (e.g. 420 for PDT, 300 for EDT, 0 for UTC). Used to bucket the `daily_events` / `daily_sessions` time series into the caller's local day. Defaults to UTC when omitted or non-numeric.
@@ -6216,6 +6479,18 @@ paths:
           example: 420
         - $ref: '#/components/parameters/SourcesQuery'
           example: local,4d1f0e2a-7b9c-4c33-8a21-9e0f7b6d4c11
+        - in: query
+          name: from
+          description: 'Optional window start for the Analytics time-range selector. Either a full UTC ISO instant (the dashboard client resolves local day boundaries itself) or a bare YYYY-MM-DD date interpreted as a server-local midnight. Narrows every metric in the rollup: sessions window on `started_at`, event-driven metrics on `created_at`, and usage on recorded call times when available.'
+          schema:
+            type: string
+          example: '2026-11-27T00:00:00.000Z'
+        - in: query
+          name: to
+          description: Optional exclusive window end; same formats as `from` (a bare date covers that whole day). Malformed values return 400 INVALID_RANGE.
+          schema:
+            type: string
+          example: '2026-11-28T00:00:00.000Z'
       responses:
         '200':
           description: Analytics response
@@ -6246,6 +6521,13 @@ paths:
                     count: 921
                   - date: '2026-06-25'
                     count: 612
+                daily_tokens:
+                  - date: '2026-06-23'
+                    tokens: 21043881
+                  - date: '2026-06-24'
+                    tokens: 33518802
+                  - date: '2026-06-25'
+                    tokens: 27110094
                 daily_sessions:
                   - date: '2026-06-23'
                     count: 4
@@ -6867,8 +7149,14 @@ paths:
         - Pricing
       summary: Get total token cost across all sessions
       operationId: getTotalCost
-      description: Computes the aggregate token cost across EVERY session by matching each (model, speed, inference_geo, service_tier) usage bucket against the most specific pricing rule. Returns `total_cost`, a per-bucket `breakdown`, `feature_costs` (web-search surcharge, code-execution container time with the org free-hours allowance applied), `unpriced_models` (usage with no matching rule, contributing $0 so the total stays honest), and `daily_costs` bucketed by local calendar day. Pass `tz_offset` (minutes; the JS `Date.getTimezoneOffset()` value, e.g. 300 for US Eastern, -120 for CEST) so day boundaries align with the viewer's timezone; omitted/invalid offsets fall back to UTC. Honors the `sources` data-scope filter, like the sessions / stats / analytics endpoints, so the reported cost matches the active scope.
+      description: Computes the aggregate token cost across EVERY session by matching each (model, speed, inference_geo, service_tier) usage bucket against the most specific pricing rule. Returns `total_cost`, a per-bucket `breakdown`, `feature_costs` (web-search surcharge, code-execution container time with the org free-hours allowance applied), `unpriced_models` (usage with no matching rule, contributing $0 so the total stays honest), and `daily_costs` bucketed by recorded call date or session start when call timestamps are unavailable. The local Codex scope includes compressed rollouts before their sessions are imported. Pass `time_zone` for IANA time zone boundaries. Pass `tz_offset` (minutes; the JS `Date.getTimezoneOffset()` value, e.g. 300 for US Eastern, -120 for CEST) so day boundaries align with the viewer's timezone; omitted/invalid offsets fall back to UTC. Honors the `sources` data-scope filter, like the sessions / stats / analytics endpoints, so the reported cost matches the active scope.
       parameters:
+        - name: time_zone
+          in: query
+          schema:
+            type: string
+          description: IANA time zone for daily cost buckets. Falls back to tz_offset.
+          example: Europe/Paris
         - name: tz_offset
           in: query
           required: false
@@ -6883,6 +7171,20 @@ paths:
             type: string
           description: Comma-separated data-source ids to include (local history is `local`; remote SSH machines use their `remote_sources.id`). Omit for all sources. Narrows the aggregate cost to the given origins.
           example: local
+        - name: from
+          in: query
+          required: false
+          schema:
+            type: string
+          description: 'Optional window start for the Analytics time-range selector: a UTC ISO instant or a bare YYYY-MM-DD date (server-local midnight). Uses the recorded call timestamp or the owning session''s started_at when unavailable.'
+          example: '2026-11-27T00:00:00.000Z'
+        - name: to
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Optional exclusive window end; same formats as `from` (a bare date covers that whole day). Malformed values return 400 INVALID_RANGE.
+          example: '2026-11-28T00:00:00.000Z'
       responses:
         '200':
           description: Cost result
@@ -7022,7 +7324,7 @@ paths:
       tags:
         - Workflows
       summary: Get workflow intelligence aggregates
-      description: 'Returns the full workflow-intelligence aggregate powering the Workflows analytics page — 11 sections in one payload: `stats` (headline counters: sessions, agents, subagents, success rate, avg depth/duration, compactions, top tool flow), `orchestration` (subagent-type breakdown + delegation edges + outcomes), `toolFlow` (tool-to-tool transitions + tool counts), `effectiveness` (per-subagent-type success rate, avg duration, weekly trend), `patterns` (frequent subagent sequences + solo-session share), `modelDelegation` (model usage for main/sub agents + tokens by model), `errorPropagation` (errors by depth/type + error rate), `concurrency` (averaged agent swim-lane start/end), `complexity` (per-session agent/token/duration rows), `compaction` (compaction counts + tokens recovered), and `cooccurrence` (directed subagent-after-subagent pairs). `status`, `sources`, and `providers` scope every section. Codex tool flow is derived from its persisted `response_item` calls and Codex compactions from `context_compacted` events; Claude-only Workflow-tool journals are not represented as Codex runs. Errors use the SHORT `{ error: { message } }` shape.'
+      description: 'Returns the full workflow-intelligence aggregate powering the Workflows analytics page — 11 sections in one payload: `stats` (headline counters: sessions, agents, subagents, success rate, avg depth/duration, compactions, top tool flow), `orchestration` (subagent types, delegation edges, execution coverage by distinct session, and outcomes), `toolFlow` (tool-to-tool transitions + tool counts), `effectiveness` (per-subagent-type success rate, avg duration, weekly trend), `patterns` (frequent subagent sequences + solo-session share), `modelDelegation` (recorded main and subagent models, observed pairs in links, and tokens by model), `errorPropagation` (errors by depth/type + error rate), `concurrency` (averaged agent swim-lane start/end), `complexity` (per-session agent/token/duration rows), `compaction` (compaction counts + tokens recovered), and `cooccurrence` (directed subagent-after-subagent pairs). `status`, `sources`, and `providers` scope every section. Codex tool flow is derived from its persisted `response_item` calls and Codex compactions from `context_compacted` events; Claude-only Workflow-tool journals are not represented as Codex runs. Errors use the SHORT `{ error: { message } }` shape.'
       operationId: getWorkflowIntelligence
       parameters:
         - $ref: '#/components/parameters/WorkflowStatusQuery'
@@ -7074,6 +7376,13 @@ paths:
                   compactions:
                     total: 96
                     sessions: 71
+                  execution:
+                    prompt: 352
+                    model: 334
+                    tools: 292
+                    skills: 91
+                    mcp: 65
+                    sandbox: 39
                 toolFlow:
                   transitions:
                     - source: Read
@@ -7117,7 +7426,11 @@ paths:
                       agent_count: 290
                       session_count: 290
                   subagentModels:
-                    - model: claude-opus-4-8
+                    - model: claude-sonnet-4-6
+                      agent_count: 980
+                  links:
+                    - source_model: claude-opus-4-8
+                      target_model: claude-sonnet-4-6
                       agent_count: 980
                   tokensByModel:
                     - model: claude-opus-4-8
@@ -8167,6 +8480,13 @@ paths:
             type: boolean
           description: When the literal string "true", return only unacknowledged alerts (and scope `total` to that subset).
           example: 'true'
+        - name: sources
+          in: query
+          required: false
+          schema:
+            type: string
+          description: Comma-separated machine ids (`local` plus remote source ids) to scope the feed to, matching sessions.source of each alert's session. Session-less alerts (rule-level, no session match) stay visible in every scope. Absent or empty means all sources; rule evaluation itself always runs globally.
+          example: local,src_abc123
       responses:
         '200':
           description: Paginated alert feed with total and unacked counts
@@ -9168,6 +9488,50 @@ paths:
                       name: backend-reviewer
                       model: sonnet
                     preview: Review backend route and hook logic for regressions...
+  /api/cc-config/command-history:
+    get:
+      tags:
+        - CcConfig
+      summary: List recorded slash commands for a local agent
+      description: Returns command names and invocation counts from the selected agent's local input history.
+      operationId: ccConfigGetCommandHistory
+      parameters:
+        - name: provider
+          in: query
+          required: true
+          schema:
+            type: string
+            enum:
+              - claude
+              - codex
+              - agy
+      responses:
+        '200':
+          description: Recorded command names ordered by invocation count.
+          content:
+            application/json:
+              schema:
+                type: object
+                required:
+                  - items
+                properties:
+                  items:
+                    type: array
+                    items:
+                      type: object
+                      required:
+                        - name
+                        - count
+                      properties:
+                        name:
+                          type: string
+                          example: /model
+                        count:
+                          type: integer
+                          minimum: 1
+                          example: 4
+        '400':
+          description: Unknown agent provider.
   /api/cc-config/commands:
     get:
       tags:
@@ -9637,7 +10001,7 @@ paths:
       tags:
         - CcConfig
       summary: Read a single file body
-      description: 'Read-only. Returns the body of one file. Strict symlink-aware path containment: the requested file and allowed roots are canonicalized with realpath, and the canonical target MUST live under the Claude home, the project .claude dir, or (only for a file literally named CLAUDE.md) the project root. Bodies over 256 KiB are truncated. NOTE: there is no 404 path — a missing, unreadable, or out-of-root file all return 400.'
+      description: 'Read-only. Returns the body of one file. Canonical paths are checked against Claude home, project .claude, and project CLAUDE.md. A direct directory link in the user skills folder can expose its regular SKILL.md through the installed path for read-only preview. Bodies over 256 KiB are truncated. NOTE: there is no 404 path — a missing, unreadable, or out-of-root file all return 400.'
       operationId: ccConfigGetFile
       parameters:
         - name: path
@@ -9645,7 +10009,7 @@ paths:
           required: true
           schema:
             type: string
-          description: Absolute path to read. Must resolve under an allowed root; under the project root only CLAUDE.md is permitted.
+          description: Absolute path under an allowed root or the installed path of a linked user skill's regular SKILL.md.
           example: /Users/son/.claude/skills/code-reviewer/SKILL.md
         - name: cwd
           in: query
@@ -9867,6 +10231,31 @@ paths:
                     isDir: false
                     mtime: 1718900000000
                     size: 2048
+  /api/agy-config/overview:
+    get:
+      tags:
+        - Agents
+      summary: Read local Antigravity configuration metadata
+      operationId: agyConfigOverview
+      responses:
+        '200':
+          description: Antigravity settings, MCP, skills, agent definitions, and counts.
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  home:
+                    type: string
+                  counts:
+                    type: object
+                    additionalProperties:
+                      type: integer
+                  agents:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AgentConfigDefinition'
+                additionalProperties: true
   /api/codex-config/overview:
     get:
       tags:
@@ -10021,7 +10410,7 @@ paths:
       tags:
         - Run
       summary: Discover models for a provider
-      description: For Codex, queries the signed-in local `codex app-server` model catalog so newly available models appear without a dashboard release. Claude Code exposes no equivalent model-list command, so Claude returns durable aliases plus models observed in local session history.
+      description: For Codex, queries the signed-in local `codex app-server` model catalog so newly available models appear without a dashboard release. For Antigravity, parses the signed-in `agy models` CLI output (tab-separated id and display name) and prepends a curated default entry. Claude Code exposes no equivalent model-list command, so Claude returns durable aliases plus models observed in local session history.
       operationId: runModels
       parameters:
         - name: provider
@@ -10388,7 +10777,7 @@ paths:
       tags:
         - Run
       summary: Check whether the selected agent binary is on PATH
-      description: Probes PATH (via which/where) for the selected `claude` or `codex` binary so the UI can warn before the user clicks Run. The binary is NOT invoked — only resolved. Read-only — no process is spawned beyond the lookup. The loopback same-origin guard applies.
+      description: Probes PATH (via which/where) for the selected `claude`, `codex`, or `agy` binary so the UI can warn before the user clicks Run. The binary is NOT invoked — only resolved. Read-only — no process is spawned beyond the lookup. The loopback same-origin guard applies.
       operationId: runBinary
       parameters:
         - name: provider
@@ -10831,7 +11220,7 @@ paths:
       tags:
         - Sessions
       summary: List session facet values
-      description: 'Returns the distinct facet values for the Sessions page filters: the non-empty working directories (the `cwd` column, sorted ascending) in `cwds`, and the distinct data-source ids (the `sessions.source` column) in `sources`. `sources` always includes the built-in `local` history plus any configured remote SSH machines. Always returns a 200 with (possibly empty) arrays.'
+      description: 'Returns the distinct facet values for the Sessions page filters: the non-empty working directories (the `cwd` column, sorted ascending) in `cwds`, and the distinct data-source ids (the `sessions.source` column) in `sources`. `cwdSources` maps each cwd to its distinct source ids so the directory filter can badge rows by machine. `sources` always includes the built-in `local` history plus any configured remote SSH machines. Always returns a 200 with (possibly empty) arrays.'
       operationId: listSessionFacets
       responses:
         '200':
@@ -10844,6 +11233,12 @@ paths:
                 cwds:
                   - /Users/son/WebstormProjects/Claude-Code-Agent-Monitor
                   - /Users/son/code/another-project
+                cwdSources:
+                  /Users/son/WebstormProjects/Claude-Code-Agent-Monitor:
+                    - local
+                  /Users/son/code/another-project:
+                    - local
+                    - 4d1f0e2a-7b9c-4c33-8a21-9e0f7b6d4c11
                 sources:
                   - local
                   - 4d1f0e2a-7b9c-4c33-8a21-9e0f7b6d4c11
@@ -10870,10 +11265,13 @@ paths:
                     identity_file: ~/.ssh/id_ed25519
                     remote_home: ~/.claude
                     remote_codex_home: ~/.codex
+                    remote_agy_home: ~/.gemini/antigravity-cli
+                    remote_agy_home_alt: null
                     enabled: true
                     status: ok
                     claude_status: ok
                     codex_status: ok
+                    agy_status: ok
                     last_error: null
                     last_sync_at: '2026-07-22T18:41:55.117Z'
                     last_sync_counts:
@@ -10898,7 +11296,7 @@ paths:
       tags:
         - Remote Sources
       summary: Register a remote data source
-      description: 'Registers a remote SSH source. `label` and `host` are required; `host` is an SSH destination (`user@host`) or a `~/.ssh/config` alias. Optional `ssh_port`, `identity_file`, `remote_home`, `remote_codex_home`, and `enabled` fine-tune the connection. No credentials are accepted or stored — auth defers to the host SSH stack. Returns the created source (201). Validation failures return 400 `{ error: { code, message } }` with one of the codes INVALID_LABEL, INVALID_HOST, INVALID_PORT, INVALID_IDENTITY_FILE, INVALID_REMOTE_HOME.'
+      description: 'Registers a remote SSH source. `label` and `host` are required; `host` is an SSH destination (`user@host`) or a `~/.ssh/config` alias. Optional `ssh_port`, `identity_file`, `remote_home`, `remote_codex_home`, `remote_agy_home`, `remote_agy_home_alt`, and `enabled` fine-tune the connection. No credentials are accepted or stored — auth defers to the host SSH stack. Returns the created source (201). Validation failures return 400 `{ error: { code, message } }` with one of the codes INVALID_LABEL, INVALID_HOST, INVALID_PORT, INVALID_IDENTITY_FILE, INVALID_REMOTE_HOME.'
       operationId: createRemoteSource
       requestBody:
         required: true
@@ -10913,7 +11311,7 @@ paths:
                   label: Work laptop
                   host: studio
               full:
-                summary: Full — explicit port, key, and both remote homes
+                summary: Full — explicit port, key, and all three remote homes
                 value:
                   label: Work laptop
                   host: son@studio.local
@@ -10921,6 +11319,8 @@ paths:
                   identity_file: ~/.ssh/id_ed25519
                   remote_home: ~/.claude
                   remote_codex_home: ~/.codex
+                  remote_agy_home: ~/.gemini/antigravity-cli
+                  remote_agy_home_alt: null
                   enabled: true
       responses:
         '201':
@@ -10938,10 +11338,13 @@ paths:
                   identity_file: ~/.ssh/id_ed25519
                   remote_home: ~/.claude
                   remote_codex_home: ~/.codex
+                  remote_agy_home: ~/.gemini/antigravity-cli
+                  remote_agy_home_alt: null
                   enabled: true
                   status: idle
                   claude_status: null
                   codex_status: null
+                  agy_status: null
                   last_error: null
                   last_sync_at: null
                   last_sync_counts: null
@@ -11019,10 +11422,13 @@ paths:
                   identity_file: ~/.ssh/id_ed25519
                   remote_home: ~/.claude
                   remote_codex_home: ~/.codex
+                  remote_agy_home: null
+                  remote_agy_home_alt: null
                   enabled: false
                   status: ok
                   claude_status: ok
                   codex_status: unavailable
+                  agy_status: unavailable
                   last_error: null
                   last_sync_at: '2026-07-22T18:41:55.117Z'
                   last_sync_counts:
@@ -11365,6 +11771,56 @@ paths:
                 error:
                   code: INVALID_PATH
                   message: 'Directory does not exist: /Users/son/.codex'
+  /api/settings/agy-home:
+    get:
+      tags:
+        - Settings
+      summary: Get the active Antigravity data directory
+      description: Returns the local Antigravity (agy) directory the dashboard polls for conversation summaries. Resolves to DASHBOARD_AGY_HOME, then `<homedir>/.gemini/antigravity-cli`.
+      operationId: getAgyHome
+      responses:
+        '200':
+          description: Current Antigravity data directory
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SettingsAgyHomeResponse'
+              example:
+                agy_home: /Users/son/.gemini/antigravity-cli
+    put:
+      tags:
+        - Settings
+      summary: Update the Antigravity data directory
+      description: Changes the Antigravity directory used for summary discovery. A leading `~/` in `path` is expanded; the result must be an existing absolute directory. On success, DASHBOARD_AGY_HOME is applied immediately and persisted to the project `.env`; the 5s summary poller switches on its next tick without a server restart.
+      operationId: updateAgyHome
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SettingsAgyHomeUpdateRequest'
+            example:
+              path: ~/.gemini/antigravity-cli
+      responses:
+        '200':
+          description: Antigravity data directory updated
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SettingsAgyHomeUpdateResponse'
+              example:
+                ok: true
+                agy_home: /Users/son/.gemini/antigravity-cli
+        '400':
+          description: Invalid path — `path` missing or not a string, or the resolved path is not absolute / does not exist / is not a directory (code INVALID_PATH).
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+              example:
+                error:
+                  code: INVALID_PATH
+                  message: 'Directory does not exist: /Users/son/.gemini/antigravity-cli'
   /api/workflows/runs:
     get:
       tags:

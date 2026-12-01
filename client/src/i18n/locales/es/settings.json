@@ -157,11 +157,15 @@
     "claude": "Claude Code",
     "cursor": "Cursor",
     "codex": "Codex",
-    "both": "Ambos",
+    "both": "Todo",
     "claudeDescription": "Mostrar datos de Claude Code y Cursor.",
     "codexDescription": "Mostrar solo datos de Codex.",
-    "bothDescription": "Combinar datos de Claude Code, Cursor y Codex.",
-    "beta": "Beta"
+    "agyDescription": "Mostrar solo datos de Antigravity (agy), reflejados de solo lectura desde el almacén de resúmenes.",
+    "bothDescription": "Combinar datos de Claude Code, Cursor, Codex y Antigravity."
+  },
+  "language": {
+    "title": "Idioma",
+    "description": "Elige el idioma de la interfaz del panel. El cambio surte efecto de inmediato."
   },
   "hooks": {
     "title": "Configuración de ganchos",
@@ -169,6 +173,7 @@
     "allInstalled": "Todos los ganchos instalados",
     "someInstalled": "Ganchos configurados",
     "incomplete": "Ganchos incompletos",
+    "agyPoll": "Sondeo de solo lectura",
     "reinstall": "Reinstalar ganchos",
     "configure": "Configurar ganchos",
     "success": "Ganchos instalados correctamente",
@@ -176,7 +181,7 @@
     "display": {
       "title": "Datos del panel",
       "description": "Filtra inmediatamente todas las vistas del panel por producto. El filtrado de fuentes de datos de máquinas permanece independiente.",
-      "both": "Ambos"
+      "both": "Todo"
     },
     "modal": {
       "title": "Instalar ganchos del panel",
@@ -598,7 +603,7 @@
   },
   "remoteSources": {
     "title": "Fuentes de Datos Remotas",
-    "description": "Recopila el uso de Claude Code y Codex de otras máquinas por SSH - p. ej., una caja de desarrollo o VM en la nube que controlas por SSH mientras ejecutas este panel localmente. La autenticación usa tu propia configuración SSH (~/.ssh/config, claves, agente); no se almacenan contraseñas aquí.",
+    "description": "Recopila el uso de Claude Code, Codex y Antigravity de otras máquinas por SSH - p. ej., una caja de desarrollo o VM en la nube que controlas por SSH mientras ejecutas este panel localmente. La autenticación usa tu propia configuración SSH (~/.ssh/config, claves, agente); no se almacenan contraseñas aquí.",
     "scopeTitle": "Alcance de datos",
     "scopeDesc": "Elige qué datos de máquinas muestra todo el panel. Los cambios se aplican inmediatamente en todas las páginas — sesiones, analíticas y costo.",
     "scopeAll": "Todas las fuentes",
@@ -622,9 +627,11 @@
     "fieldRemoteHomeHint": "Linux/macOS: por defecto ~/.claude (o una ruta absoluta como /home/tú/.claude). Windows SSH + Claude en WSL: dejar en blanco (autodetectar) o usar wsl:~/.claude. Windows nativo: C:/Users/tú/.claude.",
     "fieldRemoteCodexHome": "Inicio remoto de Codex (opcional)",
     "fieldRemoteCodexHomeHint": "Por defecto es ~/.codex e importa sus sesiones y títulos renombrados nativos. Para SSH de Windows con Codex en WSL, déjalo vacío (detección automática) o usa wsl:~/.codex.",
+    "fieldRemoteAgyHome": "Inicio remoto de Antigravity (opcional)",
+    "fieldRemoteAgyHomeHint": "Por defecto es ~/.gemini/antigravity-cli y solo refleja su base de datos de resúmenes más el history.jsonl opcional (remotos Linux/macOS).",
     "fieldEnabled": "Sincronizar automáticamente en segundo plano",
     "empty": "Sin fuentes remotas aún.",
-    "emptyHint": "Añade una máquina a la que accedas por SSH para importar su uso de Claude Code y Codex.",
+    "emptyHint": "Añade una máquina a la que accedas por SSH para importar su uso de Claude Code, Codex y Antigravity.",
     "paused": "Sincronización automática desactivada",
     "sessionCount": "{{n}} sesiones",
     "sessionCountLinked": "{{n}} vinculadas",
@@ -636,6 +643,7 @@
     "syncOnRemote": "{{n}} en remoto",
     "providerClaude": "Claude Code",
     "providerCodex": "Codex",
+    "providerAgy": "Antigravity",
     "providerSessions": "{{n}} sesiones",
     "providerStatus": {
       "idle": "Sin comprobar",
@@ -654,7 +662,18 @@
     "deleteAndPurge": "Eliminar + borrar datos",
     "removeKeep": "Eliminar (conservar datos)",
     "remoteSourceBadgeTitle": "Recopilado desde una máquina remota",
-    "retryLastError": "Reintentando. Último error:"
+    "retryLastError": "Reintentando. Último error:",
+    "fieldRemoteAgyHomeAlt": "Segundo directorio de Antigravity (opcional)",
+    "fieldRemoteAgyHomeAltHint": "El directorio de Antigravity de otro usuario del SO en la misma máquina; sus resúmenes se fusionan en esta fuente. Déjalo vacío si solo hay una instalación."
   },
-  "cursorPathsNote": "Cursor está incluido en el ámbito de Claude Code del panel. El historial local se detecta y conserva automáticamente desde ~/.cursor; las importaciones SSH solo de Claude no sincronizan carpetas remotas de Cursor."
+  "cursorPathsNote": "Cursor está incluido en el ámbito de Claude Code del panel. El historial local se detecta y conserva automáticamente desde ~/.cursor; las importaciones SSH solo de Claude no sincronizan carpetas remotas de Cursor.",
+  "agyHome": {
+    "title": "Directorio de Antigravity",
+    "description": "El directorio de datos de Antigravity (agy) que contiene conversation_summaries.db. El sondeo de resúmenes cambia a la nueva ubicación en su siguiente ciclo.",
+    "save": "Guardar",
+    "saving": "Guardando...",
+    "current": "Actual:",
+    "placeholder": "/path/to/antigravity-cli",
+    "saveFailed": "No se pudo guardar el directorio de Antigravity."
+  }
 }

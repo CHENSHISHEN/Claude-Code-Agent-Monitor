@@ -306,13 +306,22 @@ module.exports = {
           "`breakdown`, `feature_costs` (web-search surcharge, code-execution " +
           "container time with the org free-hours allowance applied), " +
           "`unpriced_models` (usage with no matching rule, contributing $0 so the " +
-          "total stays honest), and `daily_costs` bucketed by local calendar day. " +
+          "total stays honest), and `daily_costs` bucketed by recorded call date or session start " +
+          "when call timestamps are unavailable. The local Codex scope includes compressed " +
+          "rollouts before their sessions are imported. Pass `time_zone` for IANA time zone boundaries. " +
           "Pass `tz_offset` (minutes; the JS `Date.getTimezoneOffset()` value, " +
           "e.g. 300 for US Eastern, -120 for CEST) so day boundaries align with " +
           "the viewer's timezone; omitted/invalid offsets fall back to UTC. " +
           "Honors the `sources` data-scope filter, like the sessions / stats / " +
           "analytics endpoints, so the reported cost matches the active scope.",
         parameters: [
+          {
+            name: "time_zone",
+            in: "query",
+            schema: { type: "string" },
+            description: "IANA time zone for daily cost buckets. Falls back to tz_offset.",
+            example: "Europe/Paris",
+          },
           {
             name: "tz_offset",
             in: "query",
@@ -335,6 +344,27 @@ module.exports = {
               "`local`; remote SSH machines use their `remote_sources.id`). Omit " +
               "for all sources. Narrows the aggregate cost to the given origins.",
             example: "local",
+          },
+          {
+            name: "from",
+            in: "query",
+            required: false,
+            schema: { type: "string" },
+            description:
+              "Optional window start for the Analytics time-range selector: a UTC ISO " +
+              "instant or a bare YYYY-MM-DD date (server-local midnight). Uses the recorded " +
+              "call timestamp or the owning session's started_at when unavailable.",
+            example: "2026-11-27T00:00:00.000Z",
+          },
+          {
+            name: "to",
+            in: "query",
+            required: false,
+            schema: { type: "string" },
+            description:
+              "Optional exclusive window end; same formats as `from` (a bare date covers " +
+              "that whole day). Malformed values return 400 INVALID_RANGE.",
+            example: "2026-11-28T00:00:00.000Z",
           },
         ],
         responses: {
@@ -447,6 +477,19 @@ module.exports = {
               'When the literal string "true", return only unacknowledged ' +
               "alerts (and scope `total` to that subset).",
             example: "true",
+          },
+          {
+            name: "sources",
+            in: "query",
+            required: false,
+            schema: { type: "string" },
+            description:
+              "Comma-separated machine ids (`local` plus remote source ids) to " +
+              "scope the feed to, matching sessions.source of each alert's " +
+              "session. Session-less alerts (rule-level, no session match) stay " +
+              "visible in every scope. Absent or empty means all sources; rule " +
+              "evaluation itself always runs globally.",
+            example: "local,src_abc123",
           },
         ],
         responses: {

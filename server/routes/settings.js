@@ -55,6 +55,7 @@ const APP_VERSION = (() => {
 
 const { getSettingsPath, getClaudeHome, setClaudeHome } = require("../lib/claude-home");
 const { getCodexHome, setCodexHome } = require("../lib/codex-home");
+const { getAgyHome, setAgyHome } = require("../lib/agy-ingest");
 
 function getDbSize() {
   try {
@@ -90,13 +91,15 @@ function getTableCounts(eventCount) {
 function getHookStatus() {
   const claude = require("../../scripts/install-hooks").getClaudeHookStatus();
   const codex = require("../../scripts/install-codex-hooks").getCodexHookStatus();
+  const agy = require("../lib/agy-ingest").getAgyStatus();
   return {
     // Backward-compatible Claude fields; `providers` is the canonical product
-    // status used by the chooser UI.
+    // status used by the chooser UI. `agy` reports read-only mirror health
+    // instead of hooks — Antigravity has no hook system.
     installed: claude.installed || codex.installed,
     path: claude.path || getSettingsPath(),
     hooks: claude.hooks,
-    providers: { claude, codex },
+    providers: { claude, codex, agy },
   };
 }
 
@@ -442,6 +445,30 @@ router.put("/codex-home", (req, res) => {
   try {
     const resolved = setCodexHome(newPath);
     res.json({ ok: true, codex_home: resolved });
+  } catch (err) {
+    res.status(400).json({
+      error: { code: "INVALID_PATH", message: err.message },
+    });
+  }
+});
+
+// GET /api/settings/agy-home — get the active Antigravity data directory.
+router.get("/agy-home", (_req, res) => {
+  res.json({ agy_home: getAgyHome() });
+});
+
+// PUT /api/settings/agy-home — repoint the Antigravity summary poller. The 5s
+// poller re-reads the home each tick, so no watcher notification is needed.
+router.put("/agy-home", (req, res) => {
+  const { path: newPath } = req.body;
+  if (!newPath || typeof newPath !== "string") {
+    return res.status(400).json({
+      error: { code: "INVALID_PATH", message: "path is required and must be a string" },
+    });
+  }
+  try {
+    const resolved = setAgyHome(newPath);
+    res.json({ ok: true, agy_home: resolved });
   } catch (err) {
     res.status(400).json({
       error: { code: "INVALID_PATH", message: err.message },

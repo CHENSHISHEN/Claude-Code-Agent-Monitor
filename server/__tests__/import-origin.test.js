@@ -80,6 +80,8 @@ const newSource = (host = "u@box", config = {}) => {
     config.identity_file ?? null,
     config.remote_home ?? null,
     config.remote_codex_home ?? null,
+    config.remote_agy_home ?? null,
+    null,
     1
   );
   return stmts.getRemoteSource.get(id);
@@ -500,7 +502,7 @@ describe("source is stamped atomically with the row (Claude)", () => {
     assert.equal(stmts.getSession.get(sid).source, src.id);
     assert.equal(
       JSON.parse(stmts.getSession.get(sid).metadata).origin_host,
-      "collector-v2:3d8649ef744fd64b11f130f04af62689285cb0d4704d08bedf6b39c902c0477f"
+      "collector-v2:f3b9ec5049e90c884999bf5b73607580abc859097cc54d5c9dc740c3667f9f38"
     );
   });
 
@@ -531,7 +533,7 @@ describe("source atomic stamp (Codex)", () => {
     assert.equal(row.source, src.id);
     assert.equal(
       JSON.parse(row.metadata).origin_host,
-      "collector-v2:3d8649ef744fd64b11f130f04af62689285cb0d4704d08bedf6b39c902c0477f"
+      "collector-v2:f3b9ec5049e90c884999bf5b73607580abc859097cc54d5c9dc740c3667f9f38"
     );
   });
 });

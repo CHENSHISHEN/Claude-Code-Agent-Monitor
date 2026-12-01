@@ -78,6 +78,57 @@
   .input {
     @apply bg-surface-2 border border-border rounded-lg px-3 py-2 text-sm text-gray-200 placeholder-gray-500 focus:outline-none focus:border-accent focus:ring-1 focus:ring-accent/30 transition-colors;
   }
+
+  .config-panel {
+    @apply min-w-0 rounded-xl border border-border bg-surface-1;
+  }
+
+  .config-panel-header {
+    @apply flex min-h-[49px] items-center gap-2 border-b border-border px-4 py-2.5;
+  }
+
+  .config-panel-body {
+    @apply min-w-0 space-y-3 p-4;
+  }
+
+  .config-item-list {
+    @apply space-y-2;
+  }
+
+  .config-item-row {
+    @apply min-h-[118px] min-w-0 rounded-lg border border-border bg-surface-2 px-4 py-3 transition-colors hover:border-border/80;
+  }
+
+  .config-detail-row {
+    min-height: 140px;
+  }
+
+  .config-item-title {
+    @apply truncate font-mono text-sm text-gray-100;
+  }
+
+  .config-item-description {
+    @apply mt-1.5 line-clamp-2 break-words text-xs leading-relaxed text-gray-400;
+  }
+
+  .config-item-path {
+    @apply mt-2 truncate font-mono text-[10px] text-gray-500;
+  }
+
+  .config-file-dialog {
+    @apply flex w-full flex-col overflow-hidden rounded-xl border border-border bg-surface-1 shadow-2xl;
+    max-width: 92vw;
+    max-height: min(90dvh, calc(100dvh - 2rem));
+  }
+
+  .config-file-editor {
+    height: 88dvh;
+  }
+
+  .config-source-text {
+    font-size: clamp(12px, 0.65vw, 15px);
+    line-height: 1.55;
+  }
 }
 
 @layer utilities {

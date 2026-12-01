@@ -236,7 +236,7 @@
  *
  * ----------------------------------------------------------------------------- */
 
-import { useEffect, useRef, useState, useCallback, useSyncExternalStore } from "react";
+import { useEffect, useRef, useState, useCallback, useMemo, useSyncExternalStore } from "react";
 import { Link, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import {
@@ -248,6 +248,7 @@ import {
   SortAsc,
   Play,
   Server,
+  Laptop,
 } from "lucide-react";
 import { api } from "../lib/api";
 import type { RemoteSource } from "../lib/api";
@@ -303,6 +304,7 @@ type SessionProviderFilter = (typeof SESSION_PROVIDER_FILTERS)[number];
 const PROVIDER_FILTERS_BY_SCOPE: Record<ProviderScope, readonly SessionProviderFilter[]> = {
   claude: ["", "claude", "cursor"],
   codex: ["", "codex"],
+  agy: ["", "agy"],
   both: SESSION_PROVIDER_FILTERS,
 };
 
@@ -316,6 +318,7 @@ const PROVIDER_FILTERS_BY_SCOPE: Record<ProviderScope, readonly SessionProviderF
 export function Sessions() {
   const navigate = useNavigate();
   const { t } = useTranslation("sessions");
+  const { t: tNav } = useTranslation("nav");
   const [sessions, setSessions] = useState<Session[]>([]);
   const [total, setTotal] = useState(0);
   // The status filter lives in the URL so the command palette (and any shared
@@ -345,6 +348,9 @@ export function Sessions() {
   const [sortBy, setSortBy] = useState<SessionSort>("time");
   const [sortDesc, setSortDesc] = useState(true);
   const [directories, setDirectories] = useState<string[]>([]);
+  // cwd → machine ids that have sessions in it, so the directory filter can
+  // badge each row with its machine when several sources are in scope.
+  const [cwdSources, setCwdSources] = useState<Record<string, string[]>>({});
   // Global data scope (which source machines to show). Included in `load`'s deps
   // so switching scope re-fetches; the actual `sources` param is injected by the
   // api layer (see lib/api.ts applyScope).
@@ -403,9 +409,29 @@ export function Sessions() {
       .facets()
       .then((res) => {
         setDirectories(res.cwds);
+        setCwdSources(res.cwdSources ?? {});
       })
       .catch(console.error);
-  }, []);
+  }, [scope]);
+
+  // Machine badge for each directory row — only meaningful when the scope
+  // spans several machines ("all"); a single-source view would repeat the same
+  // label on every row.
+  const directorySourceHints = useMemo(() => {
+    if (scope.mode !== "all") return new Map<string, string>();
+    const hints = new Map<string, string>();
+    for (const [dir, ids] of Object.entries(cwdSources)) {
+      if (!ids?.length) continue;
+      hints.set(
+        dir,
+        // Distinct, null-normalized sources — one badge per machine.
+        [...new Set(ids.map((id) => id || "local"))]
+          .map((id) => (id === "local" ? tNav("scopeLocal") : sourceLabels.get(id) || id))
+          .join(" · ")
+      );
+    }
+    return hints;
+  }, [cwdSources, scope.mode, sourceLabels, tNav]);
 
   // Load remote-source labels so remote-origin rows can show a friendly badge
   // instead of a raw `src_…` id. Refreshed when a source's status changes.
@@ -660,7 +686,11 @@ export function Sessions() {
         <div className="w-full shrink-0 sm:w-[280px] lg:w-[300px]">
           <MultiSelect
             label={t("directoryFilterLabel")}
-            options={directories.map((directory) => ({ value: directory, label: directory }))}
+            options={directories.map((directory) => ({
+              value: directory,
+              label: directory,
+              hint: directorySourceHints.get(directory),
+            }))}
             value={cwds}
             onChange={setCwds}
             allLabel={t("allDirectories")}
@@ -805,13 +835,21 @@ export function Sessions() {
                           </p>
                         </div>
                         <div className="flex shrink-0 items-center gap-2">
-                          {session.source && session.source !== "local" && (
+                          {session.source && session.source !== "local" ? (
                             <span
                               className="inline-flex items-center gap-1 text-[10px] font-semibold text-sky-300 bg-sky-500/10 border border-sky-500/25 px-1.5 py-0.5 rounded-full"
                               title={t("remoteSourceBadgeTitle", "Collected from a remote machine")}
                             >
                               <Server className="w-2.5 h-2.5" />
                               {sourceLabels.get(session.source) || session.source}
+                            </span>
+                          ) : (
+                            <span
+                              className="inline-flex items-center gap-1 text-[10px] font-semibold text-gray-400 bg-gray-500/10 border border-gray-500/25 px-1.5 py-0.5 rounded-full"
+                              title={t("localSourceBadgeTitle", "Collected on this machine")}
+                            >
+                              <Laptop className="w-2.5 h-2.5" />
+                              {t("localSourceBadge", "This machine")}
                             </span>
                           )}
                           {dashboardRunIds.has(session.id) && (

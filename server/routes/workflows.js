@@ -4,6 +4,9 @@
  */
 
 const { Router } = require("express");
+const fs = require("node:fs");
+const { createTranscriptLineReader } = require("../lib/snapshot-store");
+const { codexHarnessContext, codexReadSkills } = require("./sessions");
 const { db, stmts } = require("../db");
 const {
   parseProviders,
@@ -53,19 +56,29 @@ function scopedSessionExists(session, scopeOrStatus) {
 }
 
 // ── Helper: compute session duration in seconds ──
+// Imports and remote syncs stamp sessions.ended_at with the copy/sync moment,
+// which inflated aggregate durations with multi-day values. Where events
+// exist, the last event's created_at is the true final activity time, so
+// callers pass an end_hint computed as COALESCE(last event, ended_at).
 function durationSec(s) {
   if (!s.started_at) return 0;
   const end = s.ended_at || new Date().toISOString();
   return Math.max(0, (new Date(end) - new Date(s.started_at)) / 1000);
 }
 
+/**
+ * Correlated last-activity subquery shared by the duration-based aggregates:
+ * prefers the session's newest event timestamp over the raw ended_at column.
+ */
+const LAST_ACTIVITY = `(SELECT MAX(e.created_at) FROM events e WHERE e.session_id = s.id)`;
+
 // ── GET / — Aggregate workflow intelligence ──
-router.get("/", (req, res) => {
+router.get("/", async (req, res) => {
   try {
     const scope = requestScope(req);
     const data = {
       stats: getWorkflowStats(scope),
-      orchestration: getOrchestrationData(scope),
+      orchestration: await getOrchestrationData(scope),
       toolFlow: getToolFlowData(scope),
       effectiveness: getSubagentEffectiveness(scope),
       patterns: getWorkflowPatterns(scope),
@@ -223,8 +236,14 @@ function getWorkflowStats(statusFilter) {
   const totalAgents = db
     .prepare(`SELECT COUNT(*) as c FROM agents WHERE 1=1${sf.clause}`)
     .get(...sf.params).c;
+  // Compaction rows are short-lived pseudo-agents (subagent_type
+  // 'compaction'), not real delegated work — exclude them from every
+  // subagent metric, mirroring getAgentCooccurrence.
   const totalSubagents = db
-    .prepare(`SELECT COUNT(*) as c FROM agents WHERE type = 'subagent'${sf.clause}`)
+    .prepare(
+      `SELECT COUNT(*) as c FROM agents
+       WHERE type = 'subagent' AND (subagent_type IS NULL OR subagent_type != 'compaction')${sf.clause}`
+    )
     .get(...sf.params).c;
 
   // Average subagents per session
@@ -257,12 +276,16 @@ function getWorkflowStats(statusFilter) {
     .all(...sf.params);
   const avgDepth =
     depthRows.length > 0
-      ? +(depthRows.reduce((s, r) => s + r.max_depth, 0) / depthRows.length).toFixed(1)
+      ? +(depthRows.reduce((s, r) => s + r.max_depth, 0) / depthRows.length).toFixed(2)
       : 0;
 
-  // Average session duration
+  // Average session duration — same ended-session population as before, but
+  // the end bound is the last event when one exists (see durationSec note).
   const sessions = db
-    .prepare(`SELECT started_at, ended_at FROM sessions s WHERE ended_at IS NOT NULL${ss.clause}`)
+    .prepare(
+      `SELECT started_at, COALESCE(${LAST_ACTIVITY}, ended_at) AS ended_at
+       FROM sessions s WHERE ended_at IS NOT NULL${ss.clause}`
+    )
     .all(...ss.params);
   const totalDuration = sessions.reduce((s, sess) => s + durationSec(sess), 0);
   const avgDurationSec = sessions.length > 0 ? Math.round(totalDuration / sessions.length) : 0;
@@ -271,7 +294,9 @@ function getWorkflowStats(statusFilter) {
     (total, row) => total + row.compactions,
     0
   );
-  const avgCompactions = totalSessions > 0 ? +(totalCompactions / totalSessions).toFixed(1) : 0;
+  // Two decimals: with few subagent-bearing sessions the one-decimal average
+  // rounded a real 0.01–0.05 down to a misleading flat 0.
+  const avgCompactions = totalSessions > 0 ? +(totalCompactions / totalSessions).toFixed(2) : 0;
 
   // Most common tool flow (top 2-tool sequence)
   const topFlow = db
@@ -302,7 +327,194 @@ function getWorkflowStats(statusFilter) {
   };
 }
 
-function getOrchestrationData(statusFilter) {
+const harnessEventKind = new Map([
+  ["SessionStart", "start"],
+  ["UserPromptSubmit", "prompt"],
+  ["codex_user_message", "prompt"],
+  ["cursor_user_message", "prompt"],
+  ["PostToolUse", "observation"],
+  ["codex_exec_command_end", "observation"],
+  ["codex_mcp_tool_call_end", "observation"],
+  ["codex_web_search_end", "observation"],
+  ["SubagentStart", "agents"],
+  ["SubagentStop", "agents"],
+  ["PermissionRequest", "approvals"],
+  ["Notification", "notice"],
+  ["PostToolUseFailure", "error"],
+  ["APIError", "error"],
+  ["codex_error", "error"],
+  ["Stop", "turnEnd"],
+  ["RemoteTurn", "turnEnd"],
+  ["codex_task_complete", "turnEnd"],
+  ["Interrupted", "interrupted"],
+  ["codex_turn_aborted", "interrupted"],
+  ["SessionEnd", "end"],
+]);
+const hookEvents = new Set([
+  "SessionStart",
+  "UserPromptSubmit",
+  "PreToolUse",
+  "PostToolUse",
+  "PostToolUseFailure",
+  "SubagentStart",
+  "SubagentStop",
+  "PermissionRequest",
+  "Notification",
+  "Stop",
+  "SessionEnd",
+]);
+const codexCoverageCache = new Map();
+
+async function scanCodexCoverage(file) {
+  const coverage = new Set();
+  let observedTool = false;
+  let modelAfterObservation = false;
+  const tracked = [
+    "model",
+    "sandbox",
+    "tools",
+    "react",
+    "error",
+    "observation",
+    "mcp",
+    "commands",
+    "skills",
+  ];
+  for await (const line of createTranscriptLineReader(file)) {
+    if (coverage.size === tracked.length) break;
+    if (!/"(?:item_completed|task_started|turn_context|reasoning)"/.test(line)) continue;
+    let entry;
+    try {
+      entry = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    const payload = entry.payload;
+    if (entry.type === "turn_context") {
+      const context = codexHarnessContext(payload);
+      if (context?.sandbox_policy) coverage.add("sandbox");
+    } else if (entry.type === "event_msg" && payload?.type === "task_started") {
+      observedTool = false;
+      modelAfterObservation = false;
+    } else if (entry.type === "response_item" && payload?.type === "reasoning") {
+      if (observedTool) modelAfterObservation = true;
+    } else if (entry.type === "event_msg" && payload?.type === "item_completed") {
+      const item = payload.item;
+      if (item?.type === "AgentMessage") coverage.add("model");
+      if (item?.type === "CommandExecution" || item?.type === "McpToolCall") {
+        coverage.add("tools");
+        if (modelAfterObservation) coverage.add("react");
+        observedTool = true;
+        if (item.status === "failed") coverage.add("error");
+        if (item.status === "completed") coverage.add("observation");
+        if (item.type === "McpToolCall") coverage.add("mcp");
+        if (item.type === "CommandExecution") {
+          coverage.add("commands");
+          if (codexReadSkills(item).size) coverage.add("skills");
+        }
+      }
+    }
+  }
+  return coverage;
+}
+
+async function getCodexCoverage(file) {
+  try {
+    const stat = await fs.promises.stat(file);
+    const fingerprint = [stat.ino, stat.size, stat.mtimeMs].join(":");
+    const cached = codexCoverageCache.get(file);
+    if (cached?.fingerprint === fingerprint) return await cached.coverage;
+    if (codexCoverageCache.size >= 1024)
+      codexCoverageCache.delete(codexCoverageCache.keys().next().value);
+    const coverage = scanCodexCoverage(file);
+    codexCoverageCache.set(file, { fingerprint, coverage });
+    try {
+      return await coverage;
+    } catch {
+      if (codexCoverageCache.get(file)?.coverage === coverage) codexCoverageCache.delete(file);
+    }
+  } catch {
+    /* Imported sessions can outlive a local or remote transcript file. */
+  }
+  return [];
+}
+
+/** Count covered sessions per execution element, honoring the workflow scope. */
+async function getHarnessCoverage(scope, subagentScope) {
+  const perSession = new Map();
+  const record = (id, kinds) => {
+    let coverage = perSession.get(id);
+    if (!coverage) perSession.set(id, (coverage = new Set()));
+    for (const kind of kinds) coverage.add(kind);
+  };
+  const events = sessionIdFilter(scope, "session_id");
+  let currentSession;
+  let sawObservation = false;
+  for (const row of db
+    .prepare(
+      "SELECT session_id, event_type, tool_name FROM events WHERE 1=1" +
+        events.clause +
+        " ORDER BY session_id, id"
+    )
+    .iterate(...events.params)) {
+    const { session_id: id, event_type: type, tool_name: tool } = row;
+    const kind = harnessEventKind.get(type);
+    if (
+      id !== currentSession ||
+      kind === "prompt" ||
+      kind === "turnEnd" ||
+      kind === "interrupted"
+    ) {
+      currentSession = id;
+      sawObservation = false;
+    }
+    if (kind) record(id, [kind]);
+    if (hookEvents.has(type)) record(id, ["hooks"]);
+    if (kind === "turnEnd") record(id, ["model"]);
+    if (tool) {
+      record(id, ["tools"]);
+      if (/^(?:bash|shell|terminal|exec_command|run_terminal_command)$/i.test(tool))
+        record(id, ["commands"]);
+      if (/^(?:skill|activate_skill)$/i.test(tool) && type !== "PostToolUseFailure")
+        record(id, ["skills"]);
+      if (/^mcp(?:__|$)/i.test(tool)) record(id, ["mcp"]);
+      if (/^(?:multi_tool_use[._]+parallel|parallel)$/i.test(tool)) record(id, ["branch"]);
+      if (sawObservation && ["PreToolUse", "codex_tool_call"].includes(type)) record(id, ["react"]);
+    }
+    if (kind === "observation") sawObservation = true;
+  }
+
+  for (const row of db
+    .prepare(
+      "SELECT session_id, COUNT(*) AS children FROM agents WHERE type='subagent' AND COALESCE(subagent_type,'') != 'compaction'" +
+        subagentScope.clause +
+        " GROUP BY session_id"
+    )
+    .all(...subagentScope.params)) {
+    record(row.session_id, row.children > 1 ? ["agents", "branch"] : ["agents"]);
+  }
+
+  const ss = statusClause(scope);
+  const rollouts = db
+    .prepare(
+      "SELECT s.id, s.transcript_path FROM sessions s WHERE s.provider='codex' AND s.transcript_path IS NOT NULL" +
+        ss.clause
+    )
+    .all(...ss.params);
+  for (let i = 0; i < rollouts.length; i += 4) {
+    await Promise.all(
+      rollouts
+        .slice(i, i + 4)
+        .map(async ({ id, transcript_path }) => record(id, await getCodexCoverage(transcript_path)))
+    );
+  }
+  const totals = {};
+  for (const kinds of perSession.values())
+    for (const kind of kinds) totals[kind] = (totals[kind] || 0) + 1;
+  return totals;
+}
+
+async function getOrchestrationData(statusFilter) {
   const sf = sessionIdFilter(statusFilter);
   const ss = statusClause(statusFilter);
   const agentSessions = sessionIdFilter(statusFilter, "a.session_id");
@@ -323,7 +535,9 @@ function getOrchestrationData(statusFilter) {
       `SELECT subagent_type, COUNT(*) as count,
         SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END) as completed,
         SUM(CASE WHEN status = 'error' THEN 1 ELSE 0 END) as errors
-       FROM agents WHERE type = 'subagent' AND subagent_type IS NOT NULL${sf.clause}
+       FROM agents
+       WHERE type = 'subagent' AND subagent_type IS NOT NULL
+         AND subagent_type != 'compaction'${sf.clause}
        GROUP BY subagent_type ORDER BY count DESC`
     )
     .all(...sf.params);
@@ -337,7 +551,8 @@ function getOrchestrationData(statusFilter) {
         COUNT(*) as weight
        FROM agents a
        LEFT JOIN agents p ON a.parent_agent_id = p.id
-       WHERE a.type = 'subagent' AND a.subagent_type IS NOT NULL${agentSessions.clause}
+       WHERE a.type = 'subagent' AND a.subagent_type IS NOT NULL
+         AND a.subagent_type != 'compaction'${agentSessions.clause}
        GROUP BY source, target
        ORDER BY weight DESC`
     )
@@ -362,6 +577,7 @@ function getOrchestrationData(statusFilter) {
     subagentTypes,
     edges,
     outcomes,
+    execution: await getHarnessCoverage(statusFilter, sf),
     compactions: { total: totalCompactions, sessions: sessionsWithCompactions },
   };
 }
@@ -411,7 +627,8 @@ function getSubagentEffectiveness(statusFilter) {
         SUM(CASE WHEN a.status = 'error' THEN 1 ELSE 0 END) as errors,
         COUNT(DISTINCT a.session_id) as sessions
        FROM agents a
-       WHERE a.type = 'subagent' AND a.subagent_type IS NOT NULL${agentSessions.clause}
+       WHERE a.type = 'subagent' AND a.subagent_type IS NOT NULL
+         AND a.subagent_type != 'compaction'${agentSessions.clause}
        GROUP BY a.subagent_type
        ORDER BY total DESC
        LIMIT 12`
@@ -481,7 +698,8 @@ function getWorkflowPatterns(statusFilter) {
        FROM (
          SELECT session_id, subagent_type
          FROM agents
-         WHERE type = 'subagent' AND subagent_type IS NOT NULL${sf.clause}
+         WHERE type = 'subagent' AND subagent_type IS NOT NULL
+           AND subagent_type != 'compaction'${sf.clause}
          ORDER BY session_id, started_at ASC
        )
        GROUP BY session_id
@@ -489,32 +707,34 @@ function getWorkflowPatterns(statusFilter) {
     )
     .all(...sf.params);
 
-  // Count pattern frequencies
+  // Count pattern frequencies. Deduplicate per session: a pattern is counted
+  // once per session that contains it (full sequence or as a 2/3-step
+  // window), so `count` is "sessions exhibiting this pattern" and
+  // percentage = count / totalSessions stays honest (never > 100%).
   const patternCounts = {};
   const totalSessions = db
     .prepare(`SELECT COUNT(*) as c FROM sessions s WHERE 1=1${ss.clause}`)
     .get(...ss.params).c;
   for (const row of sessions) {
     const seq = row.sequence;
-    patternCounts[seq] = (patternCounts[seq] || 0) + 1;
-  }
-
-  // Also count 2-step and 3-step sub-patterns
-  for (const row of sessions) {
-    const steps = row.sequence.split("→");
+    const steps = seq.split("→");
+    const seen = new Set();
+    const add = (pattern) => {
+      if (seen.has(pattern)) return;
+      seen.add(pattern);
+      patternCounts[pattern] = (patternCounts[pattern] || 0) + 1;
+    };
+    add(seq);
     // 2-step windows
     for (let i = 0; i < steps.length - 1; i++) {
-      const sub = steps.slice(i, i + 2).join("→");
-      patternCounts[sub] = (patternCounts[sub] || 0) + 1;
+      add(steps.slice(i, i + 2).join("→"));
     }
     // 3-step windows
     for (let i = 0; i < steps.length - 2; i++) {
-      const sub = steps.slice(i, i + 3).join("→");
-      patternCounts[sub] = (patternCounts[sub] || 0) + 1;
+      add(steps.slice(i, i + 3).join("→"));
     }
   }
 
-  // Deduplicate: keep only patterns where the full sequence count >= 2-step count
   // Sort by frequency, take top 10
   const sorted = Object.entries(patternCounts)
     .filter(([, count]) => count >= 2)
@@ -526,11 +746,15 @@ function getWorkflowPatterns(statusFilter) {
       percentage: totalSessions > 0 ? +((count / totalSessions) * 100).toFixed(1) : 0,
     }));
 
-  // Also track solo sessions (no subagents)
+  // Also track solo sessions (no real subagents — compaction pseudo-agents
+  // don't count as delegation)
   const soloCount = db
     .prepare(
       `SELECT COUNT(*) as c FROM sessions s
-       WHERE NOT EXISTS (SELECT 1 FROM agents a WHERE a.session_id = s.id AND a.type = 'subagent')${ss.clause}`
+       WHERE NOT EXISTS (
+         SELECT 1 FROM agents a WHERE a.session_id = s.id AND a.type = 'subagent'
+           AND (a.subagent_type IS NULL OR a.subagent_type != 'compaction')
+       )${ss.clause}`
     )
     .get(...ss.params).c;
 
@@ -554,15 +778,29 @@ function getModelDelegation(statusFilter) {
     )
     .all(...ss.params);
 
-  // Model usage for subagents (via session model — best approximation)
-  const subagentModels = db
+  // The left column represents the session's main model. An unreported child
+  // model is kept unknown instead of being attributed to its parent model.
+  const links = db
     .prepare(
-      `SELECT s.model, COUNT(a.id) as agent_count
+      `SELECT s.model AS source_model,
+              COALESCE(NULLIF(NULLIF(CAST(json_extract(
+                CASE WHEN json_valid(a.metadata) THEN a.metadata END, '$.model'
+              ) AS TEXT), ''), '<synthetic>'), 'unknown') AS target_model,
+              COUNT(a.id) AS agent_count
        FROM agents a JOIN sessions s ON a.session_id = s.id
-       WHERE a.type = 'subagent' AND s.model IS NOT NULL${ss.clause}
-       GROUP BY s.model ORDER BY agent_count DESC`
+       WHERE a.type = 'subagent'
+         AND (a.subagent_type IS NULL OR a.subagent_type != 'compaction')${ss.clause}
+       GROUP BY source_model, target_model
+       ORDER BY agent_count DESC, source_model, target_model`
     )
     .all(...ss.params);
+  const subagentCounts = new Map();
+  for (const { target_model, agent_count } of links) {
+    subagentCounts.set(target_model, (subagentCounts.get(target_model) || 0) + agent_count);
+  }
+  const subagentModels = [...subagentCounts]
+    .map(([model, agent_count]) => ({ model, agent_count }))
+    .sort((a, b) => b.agent_count - a.agent_count || a.model.localeCompare(b.model));
 
   // Token cost per model — filter via session_id on token_usage table
   const sfToken = sessionIdFilter(statusFilter);
@@ -578,7 +816,12 @@ function getModelDelegation(statusFilter) {
     )
     .all(...sfToken.params);
 
-  return { mainModels, subagentModels, tokensByModel };
+  return {
+    mainModels,
+    subagentModels,
+    tokensByModel,
+    links: links.filter((link) => link.source_model),
+  };
 }
 
 function getErrorPropagation(statusFilter) {
@@ -682,7 +925,8 @@ function getConcurrencyData(statusFilter) {
       `SELECT
         a.id, a.name, a.type, a.subagent_type, a.status,
         a.started_at, a.ended_at, a.session_id,
-        s.started_at as session_start, s.ended_at as session_end
+        s.started_at as session_start,
+        COALESCE(${LAST_ACTIVITY}, s.ended_at) as session_end
        FROM agents a
        JOIN sessions s ON a.session_id = s.id
        WHERE s.ended_at IS NOT NULL${ss.clause}
@@ -743,7 +987,14 @@ function getSessionComplexity(statusFilter) {
     .all(...ss.params);
 
   const sessions = rows.map((r) => {
-    const dur = durationSec(r);
+    // Prefer the session's last event over the possibly sync-stamped ended_at.
+    const lastActivity = db
+      .prepare(`SELECT MAX(created_at) AS last FROM events WHERE session_id = ?`)
+      .get(r.id);
+    const dur = durationSec({
+      started_at: r.started_at,
+      ended_at: lastActivity?.last || r.ended_at,
+    });
     // Get token count for this session
     const tokens = db
       .prepare(
@@ -776,14 +1027,26 @@ function getCompactionImpact(statusFilter) {
   const perSession = allCompactions.slice(0, 50);
   const totalCompactions = allCompactions.reduce((total, row) => total + row.compactions, 0);
 
-  // Total baseline tokens (tokens "recovered" through compaction)
-  const recovered = db
-    .prepare(
-      `SELECT
-        SUM(baseline_input + baseline_output + baseline_cache_read + baseline_cache_write) as total
-       FROM token_usage WHERE 1=1${sf.clause}`
-    )
-    .get(...sf.params);
+  // Baseline tokens "recovered" through compaction, scoped to sessions that
+  // actually compacted — summing the whole scope's baseline would claim every
+  // untouched session's context was freed by compaction.
+  let tokensRecovered = 0;
+  if (allCompactions.length > 0) {
+    const ids = allCompactions.map((row) => row.session_id);
+    // Chunk to stay well under SQLite's host-parameter limit.
+    for (let i = 0; i < ids.length; i += 500) {
+      const chunk = ids.slice(i, i + 500);
+      const placeholders = chunk.map(() => "?").join(",");
+      const row = db
+        .prepare(
+          `SELECT
+            SUM(baseline_input + baseline_output + baseline_cache_read + baseline_cache_write) as total
+           FROM token_usage WHERE session_id IN (${placeholders})${sf.clause}`
+        )
+        .get(...chunk, ...sf.params);
+      tokensRecovered += row?.total || 0;
+    }
+  }
 
   // Sessions with compactions vs without
   const sessionsWithCompactions = allCompactions.length;
@@ -793,7 +1056,7 @@ function getCompactionImpact(statusFilter) {
 
   return {
     totalCompactions,
-    tokensRecovered: recovered?.total || 0,
+    tokensRecovered,
     perSession,
     sessionsWithCompactions,
     totalSessions,
@@ -804,12 +1067,14 @@ function getAgentCooccurrence(statusFilter) {
   const sf = sessionIdFilter(statusFilter);
   const firstAgentSessions = sessionIdFilter(statusFilter, "a1.session_id");
 
-  // Directed: which agent type runs AFTER which other type in the same session
-  // a1 started before a2 → edge a1 → a2 with count
+  // Directed: which agent type runs AFTER which other type in the same session.
+  // Weight is the number of SESSIONS exhibiting the ordered pair, not the raw
+  // pair count — the all-pairs join otherwise makes N same-type agents
+  // contribute N(N-1)/2 edges and explode the weight.
   const pairs = db
     .prepare(
       `SELECT a1.subagent_type as source, a2.subagent_type as target,
-              COUNT(*) as weight
+              COUNT(DISTINCT a1.session_id) as weight
        FROM agents a1
        JOIN agents a2 ON a1.session_id = a2.session_id
          AND a1.started_at < a2.started_at
@@ -879,11 +1144,15 @@ function hydrateWorkflow(row) {
 }
 
 // GET /runs — list workflow runs (filter by status or session_id), paginated.
+// Scope-aware: joins sessions so ?providers=/?sources= constrain the runs the
+// same way the analytics above are constrained (the bare prepared statements
+// in db.js carry no source/provider filtering).
 router.get("/runs", (req, res) => {
   try {
     const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 50, 1), 1000);
     const offset = Math.max(parseInt(req.query.offset, 10) || 0, 0);
-    if (!includesProvider(requestScope(req), "claude")) {
+    const scope = requestScope(req);
+    if (!includesProvider(scope, "claude")) {
       return res.json({ runs: [], total: 0, counts: {}, limit, offset });
     }
     const status = req.query.status && req.query.status !== "all" ? req.query.status : null;
@@ -891,20 +1160,56 @@ router.get("/runs", (req, res) => {
       ? resolveCursorSessionId(db, req.query.session_id)
       : null;
 
-    let rows;
-    if (sessionId) {
-      rows = stmts.listWorkflowsBySessionFilter.all(sessionId, limit, offset);
-    } else if (status) {
-      rows = stmts.listWorkflowsByStatus.all(status, limit, offset);
-    } else {
-      rows = stmts.listWorkflows.all(limit, offset);
+    const prov = providerColumnClause(scope.providers, "s.provider");
+    const src = sourceColumnClause(scope.sources, "s.source");
+    const conds = [];
+    const params = [];
+    if (status) {
+      conds.push("w.status = ?");
+      params.push(status);
     }
+    if (sessionId) {
+      conds.push("w.session_id = ?");
+      params.push(sessionId);
+    }
+    if (prov.clause) {
+      conds.push(prov.clause);
+      params.push(...prov.params);
+    }
+    if (src.clause) {
+      conds.push(src.clause);
+      params.push(...src.params);
+    }
+    const where = conds.length ? ` WHERE ${conds.join(" AND ")}` : "";
+    const base = ` FROM workflows w JOIN sessions s ON w.session_id = s.id${where}`;
 
-    const total = status
-      ? stmts.countWorkflowsByStatus.get(status).n
-      : stmts.countWorkflows.get().n;
+    const rows = db
+      .prepare(
+        `SELECT w.*${base} ORDER BY COALESCE(w.started_at, w.created_at) DESC LIMIT ? OFFSET ?`
+      )
+      .all(...params, limit, offset);
+    const total = db.prepare(`SELECT COUNT(*) AS n${base}`).get(...params).n;
+
+    // Status histogram across the provider/source scope (no status filter).
     const counts = {};
-    for (const r of stmts.workflowStatusCounts.all()) counts[r.status] = r.n;
+    const cntConds = [];
+    const cntParams = [];
+    if (prov.clause) {
+      cntConds.push(prov.clause);
+      cntParams.push(...prov.params);
+    }
+    if (src.clause) {
+      cntConds.push(src.clause);
+      cntParams.push(...src.params);
+    }
+    const cntWhere = cntConds.length ? ` WHERE ${cntConds.join(" AND ")}` : "";
+    for (const r of db
+      .prepare(
+        `SELECT w.status, COUNT(*) AS n FROM workflows w JOIN sessions s ON w.session_id = s.id${cntWhere} GROUP BY w.status`
+      )
+      .all(...cntParams)) {
+      counts[r.status] = r.n;
+    }
 
     res.json({ runs: rows.map(hydrateWorkflow), total, counts, limit, offset });
   } catch (err) {
@@ -921,7 +1226,9 @@ router.get("/runs/:runId", (req, res) => {
         .json({ error: { code: "WORKFLOW_NOT_FOUND", message: "Workflow run not found" } });
     }
     const wf = stmts.getWorkflow.get(req.params.runId);
-    if (!wf) {
+    // Scope check: the run's parent session must belong to the requested
+    // provider/source scope, matching the scoped /runs list above.
+    if (!wf || !scopedSessionExists(stmts.getSession.get(wf.session_id), requestScope(req))) {
       return res
         .status(404)
         .json({ error: { code: "WORKFLOW_NOT_FOUND", message: "Workflow run not found" } });

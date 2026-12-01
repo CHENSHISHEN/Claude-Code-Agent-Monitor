@@ -569,6 +569,10 @@ async function parseSubagentFile(filePath) {
     assistantMessages: assistantMessageCount,
     tokensByModel,
     toolNames: [...toolNames],
+    // Per-call count (NOT toolNames.length — that is deduplicated names, so a
+    // 50-call Bash agent must not report 1) and the chronologically last call.
+    toolCallCount: toolCalls.length,
+    lastToolName: toolCalls.length ? toolCalls[toolCalls.length - 1].name : null,
     thinkingBlockCount,
     toolEvents,
     spawnedChildren: [...spawnedChildren],

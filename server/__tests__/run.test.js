@@ -215,6 +215,21 @@ describe("/api/run", () => {
 
   // ── Resume validation ─────────────────────────────────────────────
 
+  it("passes an empty prompt to the runner when opening a saved conversation", async (test) => {
+    const sessionId = "deadbeef-cafe-1234-5678-feedfacefeed";
+    const spawn = test.mock.method(runs, "spawnRun", (args) => {
+      assert.equal(args.prompt, "");
+      assert.equal(args.resumeSessionId, sessionId);
+      return runs.__injectChildForTest({ child: makeFakeChild(), mode: "conversation" });
+    });
+    const { status } = await fetchJson("/api/run", {
+      method: "POST",
+      body: { prompt: "", mode: "conversation", resumeSessionId: sessionId },
+    });
+    assert.equal(status, 201);
+    assert.equal(spawn.mock.callCount(), 1);
+  });
+
   it("POST / rejects bad resumeSessionId format", async () => {
     const { status, body } = await fetchJson("/api/run", {
       method: "POST",

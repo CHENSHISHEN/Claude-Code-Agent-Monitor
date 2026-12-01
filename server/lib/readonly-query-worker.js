@@ -61,15 +61,7 @@ function readQuery(db, query) {
     if (rows.length === query.probe.limit) return rows;
     return readQuery(db, { ...query, op: "all" });
   }
-  if (query.op === "cost") {
-    return {
-      dailyTokens: readQuery(db, { ...query, op: "all" }),
-      rules: db.prepare("SELECT * FROM model_pricing ORDER BY display_name ASC").all(),
-      gptRules: db.prepare("SELECT * FROM gpt_model_pricing ORDER BY display_name ASC").all(),
-      cursorRules: db.prepare("SELECT * FROM cursor_model_pricing ORDER BY display_name ASC").all(),
-    };
-  }
-  if (query.op === "get" || query.op === "all") {
+  if (query.op === "get" || query.op === "all" || query.op === "cost") {
     if (typeof query.sql !== "string" || !/^\s*SELECT\b/i.test(query.sql))
       throw new Error("Only SELECT reads are supported");
     const sql =
@@ -81,6 +73,21 @@ function readQuery(db, query) {
           )
         : query.sql;
     const statement = db.prepare(sql);
+    if (query.op === "cost") {
+      const rates = {
+        rules: db.prepare("SELECT * FROM model_pricing ORDER BY display_name ASC").all(),
+        gptRules: db.prepare("SELECT * FROM gpt_model_pricing ORDER BY display_name ASC").all(),
+        cursorRules: db
+          .prepare("SELECT * FROM cursor_model_pricing ORDER BY display_name ASC")
+          .all(),
+      };
+      const params = query.params || [];
+      return query.usage
+        ? scoped
+            .projectTokenUsage(db, statement.iterate(...params), query.usage)
+            .then((dailyTokens) => ({ ...rates, dailyTokens }))
+        : { ...rates, dailyTokens: statement.all(...params) };
+    }
     return query.op === "get"
       ? statement.get(...(query.params || []))
       : statement.all(...(query.params || []));
@@ -110,7 +117,7 @@ function readQuery(db, query) {
   };
 }
 
-parentPort.on("message", ({ id, query }) => {
+parentPort.on("message", async ({ id, query }) => {
   const receivedAt = Date.now();
   const receivedClock = performance.now();
   const timing = { receivedAt };
@@ -132,7 +139,7 @@ parentPort.on("message", ({ id, query }) => {
     const readClock = performance.now();
     parentPort.postMessage({ id, started: true, timing: { ...timing } });
     started = true;
-    result = readQuery(db, query);
+    result = await readQuery(db, query);
     timing.readMs = performance.now() - readClock;
     db.exec("COMMIT");
   } catch (caught) {

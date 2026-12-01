@@ -314,3 +314,134 @@ export function styleForTool(toolName: string | undefined | null): ToolStyle {
   const key = toolName.toLowerCase().replace(/[^a-z0-9]/g, "");
   return STYLES[key] ?? VIOLET;
 }
+
+const TOOL_PURPOSE_ALIASES = {
+  command: [
+    "bash",
+    "exec",
+    "execcommand",
+    "shell",
+    "runcommand",
+    "terminal",
+    "powershell",
+    "pwsh",
+    "writestdin",
+    "terminalexec",
+  ],
+  read: [
+    "read",
+    "readfile",
+    "readtextfile",
+    "readmultiplefiles",
+    "fileview",
+    "view",
+    "viewimage",
+    "readmediafile",
+    "notebookread",
+    "readpdf",
+  ],
+  search: [
+    "grep",
+    "glob",
+    "rg",
+    "ripgrep",
+    "find",
+    "ls",
+    "listfiles",
+    "listdirectory",
+    "directorytree",
+    "search",
+    "searchfile",
+    "searchfiles",
+    "searchtext",
+    "searchcode",
+    "codebasesearch",
+    "filesearch",
+  ],
+  edit: [
+    "write",
+    "writefile",
+    "edit",
+    "editfile",
+    "multiedit",
+    "applypatch",
+    "replace",
+    "replaceinfile",
+    "notebookedit",
+    "movefile",
+    "deletefile",
+    "createdirectory",
+    "mkdir",
+  ],
+  web: ["web", "webrun", "websearch", "webfetch", "fetch", "urlfetch", "openurl", "searchweb"],
+  plan: [
+    "plan",
+    "updateplan",
+    "todowrite",
+    "todoread",
+    "taskcreate",
+    "taskget",
+    "taskupdate",
+    "tasklist",
+    "enterplanmode",
+    "exitplanmode",
+  ],
+  agent: [
+    "agent",
+    "subagent",
+    "task",
+    "workflow",
+    "spawnagent",
+    "waitagent",
+    "resumeagent",
+    "closeagent",
+    "listagents",
+    "sendinput",
+  ],
+  parallel: ["multitooluseparallel", "paralleltoolcalls"],
+  skill: ["skill", "loadskill", "useskill", "readskill", "listskills"],
+  interaction: [
+    "askuserquestion",
+    "requestuserinput",
+    "requestuserinputasync",
+    "confirm",
+    "permissionrequest",
+    "sendmessagetouserasync",
+  ],
+  schedule: ["schedulewakeup", "automationupdate", "setschedule", "reminder", "cron"],
+  mcp: ["mcp", "readmcpresource", "listmcpresources", "listmcpresourcetemplates"],
+} as const;
+
+export type ToolPurpose = keyof typeof TOOL_PURPOSE_ALIASES | "browser" | "other";
+
+/** Transport provenance is independent of a tool's action purpose. */
+export function mcpForTool(toolName: string | undefined) {
+  const match = toolName
+    ?.trim()
+    .replace(/^(?:functions|tools)\./, "")
+    .match(/^mcp__(.+?)__(.+)$/i);
+  return match ? { server: match[1]!, method: match[2]! } : undefined;
+}
+
+const PURPOSE_BY_ALIAS = new Map<string, ToolPurpose>();
+for (const purpose of Object.keys(TOOL_PURPOSE_ALIASES) as Array<
+  keyof typeof TOOL_PURPOSE_ALIASES
+>) {
+  for (const alias of TOOL_PURPOSE_ALIASES[purpose]) PURPOSE_BY_ALIAS.set(alias, purpose);
+}
+
+export function purposeForTool(toolName: string): ToolPurpose {
+  const name = toolName
+    .trim()
+    .toLowerCase()
+    .replace(/^(?:functions|tools)\./, "");
+  if (/(^|[._/])(?:browser|playwright|puppeteer|computer_?use|cua)([._/]|$)/.test(name))
+    return "browser";
+  const normalize = (value: string) => value.replace(/[^a-z0-9]/g, "");
+  const method = name.split(/__|[./]/).pop() || name;
+  return (
+    PURPOSE_BY_ALIAS.get(normalize(name)) ??
+    PURPOSE_BY_ALIAS.get(normalize(method)) ??
+    (name.startsWith("mcp__") ? "mcp" : "other")
+  );
+}

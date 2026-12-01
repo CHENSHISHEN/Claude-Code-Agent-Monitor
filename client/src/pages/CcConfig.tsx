@@ -39,6 +39,8 @@
  *   selected-source views agree.
  *
  * ## Local dependency edges
+ * - `../components/AgyConfigExplorer` — repository-local contract consumed by this module; review
+ *   its exports before changing assumptions here.
  * - `../components/CodexConfigExplorer` — repository-local contract consumed by this module; review
  *   its exports before changing assumptions here.
  * - `../components/PaletteActionProvider` — repository-local contract consumed by this module;
@@ -65,12 +67,18 @@
  *   its name, shape, or timing.
  *
  * ## Top-level implementation landmarks
+ * - `AGY_CONFIG_SLOTS` (variable) — top-level declaration that helps orient code review and focused
+ *   test selection.
  * - `BackupRow` (function) — top-level declaration that helps orient code review and focused test
  *   selection.
  * - `BackupsModal` (function) — top-level declaration that helps orient code review and focused
  *   test selection.
  * - `CcConfig` (function) — top-level declaration that helps orient code review and focused test
  *   selection.
+ * - `CODEX_CONFIG_SLOTS` (variable) — top-level declaration that helps orient code review and
+ *   focused test selection.
+ * - `CODEX_EXTRA_TABS` (variable) — top-level declaration that helps orient code review and focused
+ *   test selection.
  * - `CommandSnippet` (function) — top-level declaration that helps orient code review and focused
  *   test selection.
  * - `CONFIG_OPTION_GROUPS` (variable) — top-level declaration that helps orient code review and
@@ -83,6 +91,8 @@
  *   test selection.
  * - `CopyButton` (function) — top-level declaration that helps orient code review and focused test
  *   selection.
+ * - `countClaudeConfigTab` (function) — top-level declaration that helps orient code review and
+ *   focused test selection.
  * - `CurrentConfigPanel` (function) — top-level declaration that helps orient code review and
  *   focused test selection.
  * - `deriveActivePath` (function) — top-level declaration that helps orient code review and focused
@@ -159,6 +169,8 @@
  *   selection.
  * - `PluginsPanel` (function) — top-level declaration that helps orient code review and focused
  *   test selection.
+ * - `providerTabs` (function) — top-level declaration that helps orient code review and focused
+ *   test selection.
  * - `ProviderToggle` (function) — top-level declaration that helps orient code review and focused
  *   test selection.
  * - `renderMemoryIndex` (function) — top-level declaration that helps orient code review and
@@ -200,8 +212,6 @@
  * - `Tabs` (function) — top-level declaration that helps orient code review and focused test
  *   selection.
  * - `TABS` (variable) — top-level declaration that helps orient code review and focused test
- *   selection.
- * - `TabsProps` (interface) — top-level declaration that helps orient code review and focused test
  *   selection.
  * - `tabToArtifactType` (function) — top-level declaration that helps orient code review and
  *   focused test selection.
@@ -389,9 +399,12 @@ import {
   ChevronLeft,
   ChevronRight,
   ChevronDown,
+  Cpu,
+  SlidersHorizontal,
 } from "lucide-react";
 import { api } from "../lib/api";
 import { CodexConfigExplorer } from "../components/CodexConfigExplorer";
+import { AgyConfigExplorer } from "../components/AgyConfigExplorer";
 import { useUrlTab } from "../hooks/usePageShortcuts";
 import { usePaletteAction } from "../components/PaletteActionProvider";
 import { PaletteHint } from "../components/PaletteHint";
@@ -469,9 +482,9 @@ type TabKey =
   | "memory";
 
 /** One entry in the tab bar. */
-interface TabDef {
+interface TabDef<K extends string = TabKey> {
   /** Tab identifier, also used as the URL value. */
-  key: TabKey;
+  key: K;
   /** Lucide icon shown before the label. */
   icon: typeof Sparkles;
   /** Translation key (in the `ccConfig` namespace) for the tab label. */
@@ -509,6 +522,52 @@ const TABS: TabDef[] = [
   { key: "settings", icon: SettingsIcon, i18nKey: "tabs.settings" },
   { key: "outputStyles", icon: Palette, i18nKey: "tabs.outputStyles" },
 ];
+
+const CODEX_CONFIG_SLOTS = {
+  overview: "overview",
+  skills: "skills",
+  agents: "agents",
+  commands: "commands",
+  memory: "instructions",
+  plugins: "plugins",
+  mcp: "mcp",
+  hooks: "hooks",
+  settings: "settings",
+} as const;
+
+const CODEX_EXTRA_TABS = [
+  { key: "models", icon: Cpu, i18nKey: "codex.tabs.models" },
+  { key: "profiles", icon: SlidersHorizontal, i18nKey: "codex.tabs.profiles" },
+  { key: "projects", icon: FolderTree, i18nKey: "codex.tabs.projects" },
+  { key: "rules", icon: FileText, i18nKey: "codex.tabs.rules" },
+] as const;
+
+const AGY_CONFIG_SLOTS = {
+  overview: "overview",
+  skills: "skills",
+  agents: "agents",
+  commands: "commands",
+  mcp: "mcp",
+  settings: "settings",
+} as const;
+
+function providerTabs<K extends string>(
+  slots: Partial<Record<TabKey, K>>,
+  counts: Partial<Record<K, number>>,
+  extras: readonly TabDef<K>[] = []
+) {
+  return [
+    ...TABS.map((definition) => {
+      const panel = slots[definition.key];
+      return { ...definition, panel, count: panel === undefined ? undefined : counts[panel] };
+    }),
+    ...extras.map((definition) => ({
+      ...definition,
+      panel: definition.key,
+      count: counts[definition.key],
+    })),
+  ];
+}
 
 /**
  * Everything the explorer has fetched, one slot per data source. A null slot means not loaded yet
@@ -618,7 +677,7 @@ type Toast = { kind: "success" | "error"; message: string } | null;
  */
 export function CcConfig() {
   const { t } = useTranslation("ccConfig");
-  const [provider, setProvider] = useState<"claude" | "codex">("claude");
+  const [provider, setProvider] = useState<"claude" | "codex" | "agy">("claude");
   // URL-backed so the palette can open any Agent Config tab directly.
   const [tab, setTab] = useUrlTab(TAB_KEYS, "overview");
   const [scope, setScope] = useState<CcScope>("all");
@@ -627,10 +686,16 @@ export function CcConfig() {
   const [error, setError] = useState<string | null>(null);
   const [lastUpdated, setLastUpdated] = useState<Date | null>(null);
   const [search, setSearch] = useState("");
+  const [commandCounts, setCommandCounts] = useState<Partial<Record<typeof provider, number>>>({});
+  const reportCommandCount = useCallback((key: typeof provider, count: number) => {
+    setCommandCounts((current) =>
+      current[key] === count ? current : { ...current, [key]: count }
+    );
+  }, []);
   const searchRef = useRef<HTMLInputElement>(null);
   const [viewer, setViewer] = useState<{
     path: string;
-    data: CcFileResponse | null;
+    data: Pick<CcFileResponse, "text" | "truncated"> | null;
     error: string | null;
   } | null>(null);
   const [editor, setEditor] = useState<EditorState>(null);
@@ -915,7 +980,34 @@ export function CcConfig() {
       />
 
       {provider === "codex" ? (
-        <CodexConfigExplorer />
+        <CodexConfigExplorer
+          renderCommands={() => <CommandHistory provider="codex" onLoad={reportCommandCount} />}
+          renderToolbar={(current, onSelect, counts) => (
+            <Tabs
+              provider="codex"
+              current={current}
+              onSelect={onSelect}
+              tabs={providerTabs(
+                CODEX_CONFIG_SLOTS,
+                { ...counts, commands: commandCounts.codex },
+                CODEX_EXTRA_TABS
+              )}
+            />
+          )}
+        />
+      ) : provider === "agy" ? (
+        <AgyConfigExplorer
+          renderCommands={() => <CommandHistory provider="agy" onLoad={reportCommandCount} />}
+          onViewSettings={(file) => setViewer({ path: file.file, data: file, error: null })}
+          renderToolbar={(current, onSelect, counts) => (
+            <Tabs
+              provider="agy"
+              current={current}
+              onSelect={onSelect}
+              tabs={providerTabs(AGY_CONFIG_SLOTS, { ...counts, commands: commandCounts.agy })}
+            />
+          )}
+        />
       ) : (
         <>
           {error && (
@@ -925,18 +1017,29 @@ export function CcConfig() {
             </div>
           )}
 
-          <Tabs current={tab} onSelect={setTab} counts={data.overview?.counts} />
+          <Tabs
+            provider="claude"
+            current={tab}
+            onSelect={setTab}
+            tabs={TABS.map((entry) => ({
+              ...entry,
+              panel: entry.key,
+              count:
+                (entry.key === "commands" ? commandCounts.claude : undefined) ??
+                countClaudeConfigTab(entry.key, data.overview?.counts),
+            }))}
+          />
 
-          <div className="rounded-xl border border-border bg-surface-1">
+          <div className="config-panel">
             {tab !== "overview" && (
-              <div className="flex items-center gap-2 border-b border-border px-4 py-2.5">
+              <div className="config-panel-header">
                 <Search className="w-4 h-4 text-gray-500" />
                 <input
                   ref={searchRef}
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder={t("common.search")}
-                  className="h-7 bg-transparent text-sm text-gray-100 placeholder:text-gray-500 focus:outline-none flex-1"
+                  className="h-7 min-w-0 bg-transparent text-sm text-gray-100 placeholder:text-gray-500 focus:outline-none flex-1"
                 />
                 <PaletteHint />
                 {search && (
@@ -961,12 +1064,13 @@ export function CcConfig() {
                 )}
               </div>
             )}
-            <div className="p-4">
+            <div className="config-panel-body">
               <TabPanel
                 tab={tab}
                 data={data}
                 search={search}
                 onTabChange={setTab}
+                onCommandHistoryLoad={reportCommandCount}
                 onOpenFile={openViewer}
                 onEdit={openEdit}
                 onDelete={openDelete}
@@ -980,7 +1084,6 @@ export function CcConfig() {
             </div>
           </div>
 
-          {viewer && <FileViewer state={viewer} onClose={() => setViewer(null)} />}
           {editor && (
             <EditorModal state={editor} onClose={() => setEditor(null)} onSave={handleSave} />
           )}
@@ -995,6 +1098,7 @@ export function CcConfig() {
           {backupsOpen && <BackupsModal onClose={() => setBackupsOpen(false)} />}
         </>
       )}
+      {viewer && <FileViewer state={viewer} onClose={() => setViewer(null)} />}
     </div>
   );
 }
@@ -1004,9 +1108,9 @@ export function CcConfig() {
 /** Props for the Agent Config {@link Header}. */
 interface HeaderProps {
   /** Which explorer is shown. */
-  provider: "claude" | "codex";
+  provider: "claude" | "codex" | "agy";
   /** Switches between the Claude Code and Codex explorers. */
-  onProviderChange: (provider: "claude" | "codex") => void;
+  onProviderChange: (provider: "claude" | "codex" | "agy") => void;
   /** True while a fetch is in flight; spins the refresh icon. */
   loading: boolean;
   /** When the last successful fetch finished, shown as a time. */
@@ -1051,7 +1155,7 @@ function Header({
       })
     : "-";
   return (
-    <header className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
+    <header className="flex flex-col gap-3 lg:min-h-[56px] lg:flex-row lg:items-start lg:justify-between">
       <div className="flex items-start gap-3 min-w-0 flex-1">
         <div className="w-9 h-9 rounded-xl bg-accent/15 flex items-center justify-center flex-shrink-0">
           <Boxes className="w-4.5 h-4.5 text-accent" />
@@ -1108,15 +1212,15 @@ function Header({
   );
 }
 
-/** Pill toggle between the Claude Code and Codex explorers; Codex carries a BETA tag. */
+/** Pill toggle between the Claude Code, Codex, and Antigravity (agy) explorers. */
 function ProviderToggle({
   value,
   onChange,
 }: {
   /** Selected explorer. */
-  value: "claude" | "codex";
+  value: "claude" | "codex" | "agy";
   /** Called with the chosen explorer. */
-  onChange: (value: "claude" | "codex") => void;
+  onChange: (value: "claude" | "codex" | "agy") => void;
 }) {
   const { t } = useTranslation("ccConfig");
   return (
@@ -1124,16 +1228,13 @@ function ProviderToggle({
       className="inline-flex rounded-full border border-border bg-surface-2 p-0.5"
       aria-label={t("provider.aria", "Configuration provider")}
     >
-      {(["claude", "codex"] as const).map((option) => (
+      {(["claude", "codex", "agy"] as const).map((option) => (
         <button
           key={option}
           onClick={() => onChange(option)}
           className={`rounded-full px-2 py-px text-[10px] font-medium transition-colors ${value === option ? "bg-accent/20 text-accent" : "text-gray-400 hover:text-gray-200"}`}
         >
           {t(`provider.${option}.label`)}
-          {option === "codex" && (
-            <span className="ml-1 text-[9px] text-amber-400">{t("provider.beta", "BETA")}</span>
-          )}
         </button>
       ))}
     </div>
@@ -1169,21 +1270,18 @@ function ScopeToggle({ value, onChange }: { value: CcScope; onChange: (s: CcScop
 
 // ── Tabs ──────────────────────────────────────────────────────────────
 
-/** Props for {@link Tabs}. */
-interface TabsProps {
-  /** Active tab. */
-  current: TabKey;
-  /** Called when a tab is clicked. */
-  onSelect: (k: TabKey) => void;
-  /** Per-kind counts shown as badges; omitted until the overview has loaded. */
-  counts?: CcOverview["counts"];
-}
-
-/**
- * Horizontally scrollable tab bar with count badges. Shows left and right scroll arrows only when
- * there is hidden overflow in that direction, recomputed on scroll and on resize.
- */
-function Tabs({ current, onSelect, counts }: TabsProps) {
+/** The same icon, label and position represent each slot in every provider. */
+function Tabs<K extends string>({
+  provider,
+  current,
+  onSelect,
+  tabs,
+}: {
+  provider: "claude" | "codex" | "agy";
+  current: K;
+  onSelect: (tab: K) => void;
+  tabs: Array<TabDef<string> & { panel?: K; count?: number }>;
+}) {
   const { t } = useTranslation("ccConfig");
   const scrollRef = useRef<HTMLDivElement | null>(null);
   const [canScrollLeft, setCanScrollLeft] = useState(false);
@@ -1237,42 +1335,6 @@ function Tabs({ current, onSelect, counts }: TabsProps) {
     el.scrollBy({ left: dir * Math.max(200, el.clientWidth * 0.6), behavior: "smooth" });
   };
 
-  /**
-   * Badge count for a tab: user plus project counts where the overview splits them, or null when
-   * there is no count.
-   *
-   * @param key - Tab to count.
-   * @returns The count, or null.
-   */
-  const countFor = (key: TabKey): number | null => {
-    if (!counts) return null;
-    switch (key) {
-      case "skills":
-        return counts.skills.user + counts.skills.project;
-      case "agents":
-        return counts.agents.user + counts.agents.project;
-      case "commands":
-        return counts.commands.user + counts.commands.project;
-      case "outputStyles":
-        return counts.outputStyles.user + counts.outputStyles.project;
-      case "plugins":
-        return counts.plugins;
-      case "marketplaces":
-        return counts.marketplaces;
-      case "keybindings":
-        return counts.keybindings;
-      case "mcp":
-        return counts.mcpServers.user + counts.mcpServers.project;
-      case "hooks":
-        return Object.values(counts.hooks).reduce((a, b) => a + b, 0);
-      case "settings":
-        return counts.settingsFiles;
-      case "memory":
-        return counts.memory;
-      default:
-        return null;
-    }
-  };
   return (
     <div className="relative rounded-xl border border-border bg-surface-1">
       {/* Left edge gradient + chevron */}
@@ -1284,7 +1346,7 @@ function Tabs({ current, onSelect, counts }: TabsProps) {
       {canScrollLeft && (
         <button
           onClick={() => scrollByButton(-1)}
-          aria-label="scroll tabs left"
+          aria-label={t("codex.scrollLeft")}
           className="absolute left-1 top-1/2 -translate-y-1/2 z-20 rounded-md w-7 h-7 flex items-center justify-center bg-surface-2 border border-border text-gray-300 hover:text-gray-100 hover:bg-surface-3"
         >
           <ChevronLeft className="w-4 h-4" />
@@ -1293,32 +1355,53 @@ function Tabs({ current, onSelect, counts }: TabsProps) {
 
       <div
         ref={scrollRef}
+        role="tablist"
+        aria-label={t("toolbar.label")}
         className="flex gap-1 p-1 overflow-x-auto scroll-smooth [&::-webkit-scrollbar]:hidden"
         style={{ scrollbarWidth: "none" }}
       >
-        {TABS.map(({ key, icon: Icon, i18nKey }) => {
-          const c = countFor(key);
-          const active = current === key;
+        {tabs.map(({ key, panel, icon: Icon, i18nKey, count }) => {
+          const label = t(i18nKey);
+          const active = current === panel;
+          const unavailable = panel === undefined;
           return (
             <button
               key={key}
+              type="button"
+              role="tab"
+              aria-selected={active}
+              aria-label={label}
+              data-config-slot={key}
               data-tab-active={active ? "true" : undefined}
-              onClick={() => onSelect(key)}
+              disabled={unavailable}
+              title={
+                unavailable
+                  ? t("toolbar.unavailable", {
+                      section: label,
+                      provider: t(`provider.${provider}.label`),
+                    })
+                  : undefined
+              }
+              onClick={() => {
+                if (panel !== undefined) onSelect(panel);
+              }}
               className={`flex items-center gap-2 rounded-lg px-3 py-1.5 text-xs font-medium transition-colors flex-shrink-0 whitespace-nowrap ${
                 active
                   ? "bg-accent/15 text-accent border border-accent/30"
-                  : "text-gray-400 hover:text-gray-200 hover:bg-surface-3 border border-transparent"
+                  : unavailable
+                    ? "cursor-not-allowed border border-transparent text-gray-500"
+                    : "text-gray-400 hover:text-gray-200 hover:bg-surface-3 border border-transparent"
               }`}
             >
               <Icon className="w-3.5 h-3.5" />
-              <span>{t(i18nKey)}</span>
-              {c !== null && (
+              <span>{label}</span>
+              {key !== "overview" && (
                 <span
-                  className={`text-[10px] px-1.5 py-0.5 rounded-full font-semibold ${
+                  className={`min-w-6 rounded-full px-1 py-0.5 text-center text-[10px] font-semibold tabular-nums ${count === undefined && !unavailable ? "invisible" : ""} ${
                     active ? "bg-accent/20 text-accent" : "bg-surface-3 text-gray-400"
                   }`}
                 >
-                  {c}
+                  {unavailable ? "—" : (count ?? "0")}
                 </span>
               )}
             </button>
@@ -1335,7 +1418,7 @@ function Tabs({ current, onSelect, counts }: TabsProps) {
       {canScrollRight && (
         <button
           onClick={() => scrollByButton(1)}
-          aria-label="scroll tabs right"
+          aria-label={t("codex.scrollRight")}
           className="absolute right-1 top-1/2 -translate-y-1/2 z-20 rounded-md w-7 h-7 flex items-center justify-center bg-surface-2 border border-border text-gray-300 hover:text-gray-100 hover:bg-surface-3"
         >
           <ChevronRight className="w-4 h-4" />
@@ -1343,6 +1426,36 @@ function Tabs({ current, onSelect, counts }: TabsProps) {
       )}
     </div>
   );
+}
+
+function countClaudeConfigTab(key: TabKey, counts?: CcOverview["counts"]): number | undefined {
+  if (!counts) return undefined;
+  switch (key) {
+    case "skills":
+      return counts.skills.user + counts.skills.project;
+    case "agents":
+      return counts.agents.user + counts.agents.project;
+    case "commands":
+      return counts.commands.user + counts.commands.project;
+    case "outputStyles":
+      return counts.outputStyles.user + counts.outputStyles.project;
+    case "plugins":
+      return counts.plugins;
+    case "marketplaces":
+      return counts.marketplaces;
+    case "keybindings":
+      return counts.keybindings;
+    case "mcp":
+      return counts.mcpServers.user + counts.mcpServers.project;
+    case "hooks":
+      return Object.values(counts.hooks).reduce((a, b) => a + b, 0);
+    case "settings":
+      return counts.settingsFiles;
+    case "memory":
+      return counts.memory;
+    default:
+      return undefined;
+  }
 }
 
 // ── Tab panel switch ──────────────────────────────────────────────────
@@ -1357,6 +1470,8 @@ interface TabPanelProps {
   search: string;
   /** Switches tab, used by the Overview tiles. */
   onTabChange: (tab: TabKey) => void;
+  /** Updates the toolbar after command history loads. */
+  onCommandHistoryLoad: (provider: "claude" | "codex" | "agy", count: number) => void;
   /** Opens a file in the read-only viewer. */
   onOpenFile: (path: string) => void;
   /** Opens the editor for an existing artifact. */
@@ -1394,6 +1509,7 @@ function TabPanel({
   data,
   search,
   onTabChange,
+  onCommandHistoryLoad,
   onOpenFile,
   onEdit,
   onDelete,
@@ -1431,14 +1547,24 @@ function TabPanel({
       );
     case "commands":
       return (
-        <MdItemList
-          items={data.commands}
-          search={search}
-          onOpen={onOpenFile}
-          onEdit={onEdit}
-          onDelete={onDelete}
-          kind="commands"
-        />
+        <div className="space-y-4">
+          <CommandHistory
+            provider="claude"
+            search={search}
+            definitions={[...(data.commands ?? []), ...(data.skills ?? [])]}
+            onLoad={onCommandHistoryLoad}
+          />
+          {!!data.commands?.length && (
+            <MdItemList
+              items={data.commands}
+              search={search}
+              onOpen={onOpenFile}
+              onEdit={onEdit}
+              onDelete={onDelete}
+              kind="commands"
+            />
+          )}
+        </div>
       );
     case "outputStyles":
       return (
@@ -1863,6 +1989,97 @@ function RootRow({
 
 // ── MD-item generic list (skills/agents/commands/output-styles) ───────
 
+/** Recorded commands, including built-ins and skills invoked from the local CLI. */
+function CommandHistory({
+  provider,
+  search = "",
+  definitions = [],
+  onLoad,
+}: {
+  provider: "claude" | "codex" | "agy";
+  search?: string;
+  definitions?: CcMdItem[];
+  onLoad: (provider: "claude" | "codex" | "agy", count: number) => void;
+}) {
+  const { t } = useTranslation("ccConfig");
+  const [items, setItems] = useState<Array<{ name: string; count: number }> | null>(null);
+  const [failed, setFailed] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    api.ccConfig.commandHistory(provider).then(
+      (result) => {
+        if (!cancelled) {
+          setItems(result.items);
+          onLoad(provider, result.items.length);
+        }
+      },
+      () => {
+        if (!cancelled) setFailed(true);
+      }
+    );
+    return () => {
+      cancelled = true;
+    };
+  }, [provider, onLoad]);
+
+  if (failed)
+    return (
+      <p role="alert" className="text-sm text-red-300">
+        {t("commandHistory.error")}
+      </p>
+    );
+  if (!items) return <SkeletonRows n={3} />;
+  const installed = new Map(
+    definitions.flatMap((item) =>
+      item.frontmatter.description ? [[item.name, item.frontmatter.description] as const] : []
+    )
+  );
+  const query = search.toLowerCase().trim();
+  const matches = items
+    .map(({ name, count }) => ({
+      name,
+      count,
+      description:
+        installed.get(name.slice(1)) ??
+        t("commandHistory.descriptions." + name.slice(1), {
+          defaultValue: t("commandHistory.noDescription"),
+          keySeparator: ".",
+        }),
+    }))
+    .filter(
+      ({ name, description }) =>
+        name.toLowerCase().includes(query) || description.toLowerCase().includes(query)
+    );
+  return (
+    <section aria-label={t("commandHistory.title")}>
+      <h2 className="mb-2 text-sm font-medium text-gray-300">{t("commandHistory.title")}</h2>
+      {matches.length === 0 ? (
+        <p className="rounded-lg border border-border bg-surface-2 px-4 py-3 text-xs text-gray-400">
+          {t(search && items.length ? "common.empty" : "commandHistory.empty")}
+        </p>
+      ) : (
+        <ul className="config-item-list">
+          {matches.map(({ name, count, description }) => (
+            <li
+              key={name}
+              className="flex items-center justify-between gap-3 rounded-lg border border-border bg-surface-2 px-4 py-3"
+            >
+              <div className="min-w-0">
+                <code className="block truncate text-sm text-gray-100">{name}</code>
+                <p className="mt-1 line-clamp-2 break-words text-xs text-gray-400">{description}</p>
+              </div>
+              <span className="shrink-0 rounded-full bg-surface-3 px-2 py-0.5 text-xs tabular-nums text-gray-300">
+                {t("commandHistory.uses", { count })}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
 /** Props for {@link MdItemList}. */
 interface MdItemListProps {
   /** Items to list, or null while loading. */
@@ -1901,19 +2118,23 @@ function MdItemList({ items, search, onOpen, onEdit, onDelete, kind }: MdItemLis
     const q = search.toLowerCase();
     return items.filter((it) => {
       if (!q) return true;
-      const blob = [it.name, it.frontmatter.description, it.frontmatter.name]
+      const blob = [
+        kind === "commands" ? `/${it.name}` : it.name,
+        it.frontmatter.description,
+        it.frontmatter.name,
+      ]
         .filter(Boolean)
         .join(" ")
         .toLowerCase();
       return blob.includes(q);
     });
-  }, [items, search]);
+  }, [items, search, kind]);
 
   if (!filtered) return <SkeletonRows n={6} />;
   if (filtered.length === 0) return <Empty />;
 
   return (
-    <div className="space-y-2">
+    <div className="config-item-list">
       {filtered.map((it) => (
         <MdItemCard
           key={`${it.scope}:${it.name}`}
@@ -1967,11 +2188,13 @@ function MdItemCard({ item, onOpen, onEdit, onDelete, kind }: MdItemCardProps) {
       .trim()
       .slice(0, 200);
   return (
-    <div className="rounded-lg border border-border bg-surface-2 px-4 py-3 hover:border-border/80 transition-colors">
+    <div className={kind === "agents" ? "config-item-row config-detail-row" : "config-item-row"}>
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2">
-            <span className="font-mono text-sm text-gray-100 truncate">{item.name}</span>
+            <span className="config-item-title">
+              {kind === "commands" ? `/${item.name}` : item.name}
+            </span>
             <ScopeBadge scope={item.scope} />
             {item.frontmatter.model && (
               <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-accent/10 text-accent border border-accent/20">
@@ -1979,18 +2202,16 @@ function MdItemCard({ item, onOpen, onEdit, onDelete, kind }: MdItemCardProps) {
               </span>
             )}
           </div>
-          {description && (
-            <p className="mt-1.5 text-xs text-gray-400 leading-relaxed line-clamp-2">
-              {description}
-            </p>
-          )}
+          {description && <p className="config-item-description">{description}</p>}
           {kind === "agents" && item.frontmatter.tools && (
-            <div className="mt-2 text-[11px] text-gray-500">
+            <div className="mt-2 truncate text-[11px] text-gray-500" title={item.frontmatter.tools}>
               <span className="text-gray-500">{t("agents.tools")}:</span>{" "}
               <span className="font-mono text-gray-400">{item.frontmatter.tools}</span>
             </div>
           )}
-          <div className="mt-2 font-mono text-[10px] text-gray-600 truncate">{filePath}</div>
+          <div className="config-item-path" title={filePath}>
+            {filePath}
+          </div>
         </div>
         <div className="flex flex-col gap-1.5 flex-shrink-0">
           <button
@@ -2000,20 +2221,26 @@ function MdItemCard({ item, onOpen, onEdit, onDelete, kind }: MdItemCardProps) {
             <ExternalLink className="w-3 h-3" />
             {t("common.viewSource")}
           </button>
-          <button
-            onClick={() => onEdit(artifactType, { scope: item.scope, name: item.name, filePath })}
-            className="text-[11px] font-medium px-2 py-1 rounded-md border border-border bg-surface-1 hover:bg-surface-3 text-gray-300 hover:text-gray-100 inline-flex items-center gap-1.5"
-          >
-            <Pencil className="w-3 h-3" />
-            {t("edit.editButton")}
-          </button>
-          <button
-            onClick={() => onDelete(artifactType, item.scope, item.name, filePath)}
-            className="text-[11px] font-medium px-2 py-1 rounded-md border border-red-500/30 bg-red-500/5 hover:bg-red-500/15 text-red-300 inline-flex items-center gap-1.5"
-          >
-            <Trash2 className="w-3 h-3" />
-            {t("edit.deleteButton")}
-          </button>
+          {!item.readOnly && (
+            <>
+              <button
+                onClick={() =>
+                  onEdit(artifactType, { scope: item.scope, name: item.name, filePath })
+                }
+                className="text-[11px] font-medium px-2 py-1 rounded-md border border-border bg-surface-1 hover:bg-surface-3 text-gray-300 hover:text-gray-100 inline-flex items-center gap-1.5"
+              >
+                <Pencil className="w-3 h-3" />
+                {t("edit.editButton")}
+              </button>
+              <button
+                onClick={() => onDelete(artifactType, item.scope, item.name, filePath)}
+                className="text-[11px] font-medium px-2 py-1 rounded-md border border-red-500/30 bg-red-500/5 hover:bg-red-500/15 text-red-300 inline-flex items-center gap-1.5"
+              >
+                <Trash2 className="w-3 h-3" />
+                {t("edit.deleteButton")}
+              </button>
+            </>
+          )}
         </div>
       </div>
     </div>
@@ -2103,7 +2330,7 @@ function PluginCard({ plugin: p }: { plugin: CcPlugin }) {
       });
   }
   return (
-    <div className="rounded-lg border border-border bg-surface-2 px-4 py-3">
+    <div className="config-item-row">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-2 flex-wrap">
@@ -2291,7 +2518,7 @@ function McpPanel({ data, search }: { data: CcMcpResponse | null; search: string
 function McpCard({ server }: { server: CcMcpServer }) {
   const { t } = useTranslation("ccConfig");
   return (
-    <div className="rounded-lg border border-border bg-surface-2 px-4 py-3">
+    <div className="config-item-row config-detail-row">
       <div className="flex items-center gap-2 flex-wrap">
         <span className="font-mono text-sm text-gray-100">{server.name}</span>
         <span className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-surface-3 text-gray-400 border border-border">
@@ -2715,7 +2942,7 @@ function SettingsBlock({
   const { t } = useTranslation("ccConfig");
   const [showRaw, setShowRaw] = useState(false);
   return (
-    <div className="rounded-lg border border-border bg-surface-2">
+    <div className="config-item-row p-0">
       <div className="border-b border-border px-4 py-2.5 flex items-center gap-2 flex-wrap">
         <ScopeBadge scope={source.scope} />
         <span className="font-mono text-[11px] text-gray-500 truncate flex-1 min-w-0">
@@ -2747,7 +2974,11 @@ function SettingsBlock({
             {JSON.stringify(source.data, null, 2)}
           </pre>
         ) : (
-          <SettingsKeyValueList data={source.data as Record<string, unknown> | null | undefined} />
+          <div className="max-h-96 overflow-auto">
+            <SettingsKeyValueList
+              data={source.data as Record<string, unknown> | null | undefined}
+            />
+          </div>
         ))}
     </div>
   );
@@ -3967,7 +4198,11 @@ function FileViewer({
   onClose,
 }: {
   /** File path plus its loaded contents or load error. */
-  state: { path: string; data: CcFileResponse | null; error: string | null };
+  state: {
+    path: string;
+    data: Pick<CcFileResponse, "text" | "truncated"> | null;
+    error: string | null;
+  };
   /** Closes the viewer. */
   onClose: () => void;
 }) {
@@ -3985,10 +4220,13 @@ function FileViewer({
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-4xl max-h-[85vh] rounded-xl border border-border bg-surface-1 flex flex-col"
+        className="config-file-dialog"
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("common.viewSource")}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-2 border-b border-border px-4 py-2.5">
+        <div className="flex shrink-0 items-center gap-2 border-b border-border px-4 py-2.5">
           <FileText className="w-4 h-4 text-gray-500" />
           <span className="font-mono text-[12px] text-gray-300 truncate flex-1">{state.path}</span>
           <CopyButton value={state.path} />
@@ -4000,7 +4238,7 @@ function FileViewer({
             <X className="w-4 h-4" />
           </button>
         </div>
-        <div className="overflow-auto p-4">
+        <div className="min-h-0 overflow-auto p-4">
           {state.error ? (
             <div className="text-sm text-red-300 inline-flex items-center gap-2">
               <AlertCircle className="w-4 h-4" />
@@ -4009,7 +4247,7 @@ function FileViewer({
           ) : !state.data ? (
             <div className="text-sm text-gray-500">…</div>
           ) : (
-            <pre className="text-[11px] font-mono text-gray-200 whitespace-pre-wrap break-words">
+            <pre className="config-source-text font-mono text-gray-200 whitespace-pre-wrap break-words">
               {state.data.text}
               {state.data.truncated && (
                 <span className="text-gray-500 italic">
@@ -4135,10 +4373,13 @@ function EditorModal({ state, onClose, onSave }: EditorModalProps) {
       onClick={onClose}
     >
       <div
-        className="relative w-full max-w-4xl max-h-[90vh] rounded-xl border border-border bg-surface-1 flex flex-col"
+        className="config-file-dialog config-file-editor"
+        role="dialog"
+        aria-modal="true"
+        aria-label={titleText}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="flex items-center gap-2 border-b border-border px-4 py-2.5">
+        <div className="flex shrink-0 items-center gap-2 border-b border-border px-4 py-2.5">
           <Pencil className="w-4 h-4 text-gray-500" />
           <span className="text-sm font-medium text-gray-100 flex-1 truncate">{titleText}</span>
           <button
@@ -4150,9 +4391,9 @@ function EditorModal({ state, onClose, onSave }: EditorModalProps) {
           </button>
         </div>
 
-        <div className="overflow-auto p-4 space-y-3">
+        <div className="flex min-h-0 flex-1 flex-col gap-3 overflow-auto p-4">
           {isCreate && state.type !== "memory" && (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+            <div className="grid shrink-0 grid-cols-1 md:grid-cols-2 gap-3">
               <div>
                 <label className="block text-[11px] font-semibold uppercase tracking-wider text-gray-500 mb-1">
                   {t("edit.nameLabel")}
@@ -4205,18 +4446,19 @@ function EditorModal({ state, onClose, onSave }: EditorModalProps) {
             </div>
           )}
 
-          <div>
+          <div className="flex min-h-24 flex-1 flex-col">
             <label className="block text-[11px] font-semibold uppercase tracking-wider text-gray-500 mb-1">
               {t("edit.contentLabel")}
             </label>
             {loading ? (
-              <div className="h-72 rounded-md border border-border bg-surface-2 animate-pulse" />
+              <div className="flex-1 rounded-md border border-border bg-surface-2 animate-pulse" />
             ) : (
               <textarea
                 value={content}
                 onChange={(e) => setContent(e.target.value)}
                 spellCheck={false}
-                className="w-full h-72 bg-surface-2 border border-border rounded-md px-3 py-2 text-[11px] font-mono text-gray-100 placeholder:text-gray-500 focus:outline-none focus:border-accent/50 resize-y"
+                aria-label={t("edit.contentLabel")}
+                className="config-source-text min-h-0 w-full flex-1 resize-none rounded-md border border-border bg-surface-2 px-3 py-2 font-mono text-gray-100 placeholder:text-gray-500 focus:border-accent/50 focus:outline-none"
               />
             )}
           </div>
@@ -4229,7 +4471,7 @@ function EditorModal({ state, onClose, onSave }: EditorModalProps) {
           )}
         </div>
 
-        <div className="border-t border-border px-4 py-3 flex items-center justify-end gap-2">
+        <div className="flex shrink-0 items-center justify-end gap-2 border-t border-border px-4 py-3">
           <button
             onClick={onClose}
             className="text-[12px] font-medium px-3 py-1.5 rounded-md border border-border bg-surface-2 hover:bg-surface-3 text-gray-300"

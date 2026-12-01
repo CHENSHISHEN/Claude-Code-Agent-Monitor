@@ -126,7 +126,7 @@
             "applicationCategory": "DeveloperApplication",
             "applicationSubCategory": "Monitoring and observability",
             "operatingSystem": "macOS, Windows, Linux",
-            "softwareVersion": "2.5.0",
+            "softwareVersion": "2.6.0",
             "license": "https://opensource.org/licenses/MIT",
             "isAccessibleForFree": true,
             "image": "https://hoangsonww.github.io/Claude-Code-Agent-Monitor/og-image.png",
@@ -1099,13 +1099,7 @@
                   <div class="feature-icon ic-violet">🔬</div>
                   <h3 id="feat-session-detail">Session Detail</h3>
                   <p>
-                    Open any session for overview counters, top-tool and subagent breakdowns, a
-                    collapsible agent tree, and a chronological event timeline. When task state
-                    exists, an owner-aware panel adds a segmented donut, active task, completion
-                    bar, and paginated rows. The conversation view renders Markdown, highlighted
-                    code, tool blocks, slash-command output, renames, and correctly attributed
-                    queued messages. Waiting sessions explain why and for how long; export the
-                    record as JSON or share its permalink.
+                    Harness Flow connects loaded replies in one vertical DAG and opens at the latest turn. Scroll the canvas or use the colored rail to jump. Each main node previews its recorded turn. Codex separates human input from injected context, and captures structured MCP calls and successful skill file reads. Detail tabs apply highlights immediately to all loaded turns. Use Locate matches to bring the highlight into view. Model response cards keep tools and shell commands in separate scrolling columns, with the same batch totals as ReAct.
                   </p>
                 </div>
                 <div class="feature-card">
@@ -1166,11 +1160,7 @@
                   <div class="feature-icon ic-cyan">📊</div>
                   <h3 id="feat-analytics">Analytics</h3>
                   <p>
-                    Compare model tokens, tool frequency, agent types, session outcomes, and total
-                    input, output, and cache spend. A 52-week activity heatmap and 30-day cost and
-                    session sparklines reveal longer trends, while WebSocket refresh and a live
-                    indicator keep current values clear. Responsive charts adapt to mobile screens;
-                    long legends paginate with localized controls without changing compact legends.
+                    Explore tokens with stacked bars or lines, a linked treemap, model rankings, and a left-aligned 53-week calendar with activity statistics. Bars retain the same width across grains, with gaps for sparse periods. Navigation stays above every view. Model and token filters apply across charts, while the calendar loads history separately. Input, output and cache metrics preserve recorded counts.
                   </p>
                 </div>
                 <div class="feature-card">
@@ -5683,6 +5673,9 @@ xattr -cr "/Applications/Claude Code Monitor.app"</code></pre>
         <section id="config-explorer">
           <div class="section-label">◈ Integrations</div>
           <h2>Agent Config</h2>
+          <p>Claude Code, Codex, and Antigravity share the configuration toolbar, panel spacing, and full-width list rows. Source viewers and editors scale with the viewport. Unavailable sections stay visible with a dash. Codex keeps models, profiles, projects, and rules at the end and reuses its recent in-memory overview. Codex and Antigravity list their local custom subagent definitions.</p>
+          <p>Agent Config shows used slash commands from local history. In Workflows, choose a session to inspect its execution flow and select a model to highlight its recorded delegation links.</p>
+          <p>The global orchestration graph shows recorded execution elements for the current scope. Hover over the turn rail for the conversation preview and use the match arrows to navigate. Slash-command history shows descriptions when available. Open a saved conversation with an empty prompt to read its history and send a follow-up.</p>
 
           <div class="screenshot-gallery">
             <div class="screenshot-card">
@@ -5712,8 +5705,7 @@ xattr -cr "/Applications/Claude Code Monitor.app"</code></pre>
             outside the dashboard.
           </p>
           <p>
-            Configuration file reads canonicalize the target and allowed roots, so symlinks cannot
-            escape the trusted Claude directories.
+            File previews check canonical paths. A skill installed as a directory link directly under the user's Claude skills directory can expose its regular SKILL.md for read-only preview.
           </p>
           <p>
             The same page also has a <strong>Codex</strong> switch. Its workspace shows defaults,
@@ -7322,7 +7314,7 @@ npm run install-hooks</code></pre>
     <!-- Body-content translations — must load before script.js so the
          i18n engine sees window.__WIKI_CONTENT_I18N. Both are deferred, so they
          run in document order. -->
-    <script src="i18n-content.js?v=126" defer></script>
+    <script src="i18n-content.js?v=142" defer></script>
     <script src="script.js?v=59" defer></script>
     <script>
       (function () {

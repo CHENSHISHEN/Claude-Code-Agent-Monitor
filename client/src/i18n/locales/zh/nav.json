@@ -1,6 +1,5 @@
 {
   "brand": "Agent 仪表盘",
-  "brandSub": "Claude Code 监控",
   "dashboard": "仪表盘",
   "agentBoard": "Kanban 看板",
   "sessions": "会话",
@@ -100,9 +99,10 @@
     "actionClearRecents": "清除最近命令",
     "actionApiDocs": "打开 API 参考",
     "provider": {
-      "both": "Claude 与 Codex 数据",
+      "both": "所有 Agents",
       "claude": "仅 Claude 数据",
-      "codex": "仅 Codex 数据"
+      "codex": "仅 Codex 数据",
+      "agy": "仅 Antigravity 数据"
     },
     "on": "开",
     "off": "关",
@@ -125,5 +125,10 @@
     "actionMuteTabby": "静音 Tabby",
     "actionReportIssue": "在 GitHub 上报告问题",
     "actionReleases": "查看发布说明"
-  }
+  },
+  "dataScope": "数据范围",
+  "scopeHint": "筛选下方所有页面",
+  "scopeAll": "全部来源",
+  "scopeLocal": "本机",
+  "scopeCustom": "已选 {{n}} 个"
 }

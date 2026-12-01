@@ -477,6 +477,7 @@ const WORKFLOW_AGGREGATE_EXAMPLE = {
       { status: "error", count: 79 },
     ],
     compactions: { total: 96, sessions: 71 },
+    execution: { prompt: 352, model: 334, tools: 292, skills: 91, mcp: 65, sandbox: 39 },
   },
   toolFlow: {
     transitions: [{ source: "Read", target: "Edit", value: 3120 }],
@@ -505,7 +506,10 @@ const WORKFLOW_AGGREGATE_EXAMPLE = {
   },
   modelDelegation: {
     mainModels: [{ model: "claude-opus-4-8", agent_count: 290, session_count: 290 }],
-    subagentModels: [{ model: "claude-opus-4-8", agent_count: 980 }],
+    subagentModels: [{ model: "claude-sonnet-4-6", agent_count: 980 }],
+    links: [
+      { source_model: "claude-opus-4-8", target_model: "claude-sonnet-4-6", agent_count: 980 },
+    ],
     tokensByModel: [
       {
         model: "claude-opus-4-8",
@@ -1720,7 +1724,7 @@ const paths = {
       tags: ["Workflows"],
       summary: "Get workflow intelligence aggregates",
       description:
-        "Returns the full workflow-intelligence aggregate powering the Workflows analytics page — 11 sections in one payload: `stats` (headline counters: sessions, agents, subagents, success rate, avg depth/duration, compactions, top tool flow), `orchestration` (subagent-type breakdown + delegation edges + outcomes), `toolFlow` (tool-to-tool transitions + tool counts), `effectiveness` (per-subagent-type success rate, avg duration, weekly trend), `patterns` (frequent subagent sequences + solo-session share), `modelDelegation` (model usage for main/sub agents + tokens by model), `errorPropagation` (errors by depth/type + error rate), `concurrency` (averaged agent swim-lane start/end), `complexity` (per-session agent/token/duration rows), `compaction` (compaction counts + tokens recovered), and `cooccurrence` (directed subagent-after-subagent pairs). `status`, `sources`, and `providers` scope every section. Codex tool flow is derived from its persisted `response_item` calls and Codex compactions from `context_compacted` events; Claude-only Workflow-tool journals are not represented as Codex runs. Errors use the SHORT `{ error: { message } }` shape.",
+        "Returns the full workflow-intelligence aggregate powering the Workflows analytics page — 11 sections in one payload: `stats` (headline counters: sessions, agents, subagents, success rate, avg depth/duration, compactions, top tool flow), `orchestration` (subagent types, delegation edges, execution coverage by distinct session, and outcomes), `toolFlow` (tool-to-tool transitions + tool counts), `effectiveness` (per-subagent-type success rate, avg duration, weekly trend), `patterns` (frequent subagent sequences + solo-session share), `modelDelegation` (recorded main and subagent models, observed pairs in links, and tokens by model), `errorPropagation` (errors by depth/type + error rate), `concurrency` (averaged agent swim-lane start/end), `complexity` (per-session agent/token/duration rows), `compaction` (compaction counts + tokens recovered), and `cooccurrence` (directed subagent-after-subagent pairs). `status`, `sources`, and `providers` scope every section. Codex tool flow is derived from its persisted `response_item` calls and Codex compactions from `context_compacted` events; Claude-only Workflow-tool journals are not represented as Codex runs. Errors use the SHORT `{ error: { message } }` shape.",
       operationId: "getWorkflowIntelligence",
       parameters: [
         { $ref: "#/components/parameters/WorkflowStatusQuery" },

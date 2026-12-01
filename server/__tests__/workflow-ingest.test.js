@@ -215,8 +215,11 @@ describe("mapState", () => {
     assert.equal(mapState("running"), "working");
     assert.equal(mapState("queued"), "working");
     assert.equal(mapState("in_progress"), "working");
-    assert.equal(mapState("anything-unknown"), "completed");
-    assert.equal(mapState(null), "completed");
+    assert.equal(mapState("cancelled"), "error");
+    assert.equal(mapState("timeout"), "error");
+    // Unknown/null states stay pending — they must not count as completed.
+    assert.equal(mapState("anything-unknown"), "working");
+    assert.equal(mapState(null), "working");
   });
 });
 
@@ -399,8 +402,48 @@ describe("live running workflow (no terminal journal)", () => {
     const runId = "wf_live77";
     const runDir = path.join(ROOT, SESSION_ID, "subagents", "workflows", runId);
     fs.mkdirSync(runDir, { recursive: true });
-    // a1 finished (has a result event), a2 still running (started only)
-    fs.writeFileSync(path.join(runDir, "agent-a1.jsonl"), agentJsonl("claude-opus-4-8", 3000, 800));
+    // a1 finished (has a result event), a2 still running (started only).
+    // a1 calls the SAME tool twice — toolCalls must count per call (2), not
+    // the deduplicated name list length (1).
+    fs.writeFileSync(
+      path.join(runDir, "agent-a1.jsonl"),
+      [
+        { type: "user", timestamp: "2026-02-01T00:00:00.000Z", message: { content: "go" } },
+        {
+          type: "assistant",
+          timestamp: "2026-02-01T00:00:01.000Z",
+          message: {
+            model: "claude-opus-4-8",
+            content: [
+              { type: "tool_use", id: "t1", name: "WebSearch", input: { q: "a" } },
+              { type: "tool_use", id: "t2", name: "WebSearch", input: { q: "b" } },
+            ],
+            usage: {
+              input_tokens: 3000,
+              output_tokens: 800,
+              cache_read_input_tokens: 0,
+              cache_creation_input_tokens: 0,
+            },
+          },
+        },
+        {
+          type: "assistant",
+          timestamp: "2026-02-01T00:00:03.000Z",
+          message: {
+            model: "claude-opus-4-8",
+            content: [{ type: "tool_use", id: "t3", name: "Bash", input: { cmd: "ls" } }],
+            usage: {
+              input_tokens: 0,
+              output_tokens: 0,
+              cache_read_input_tokens: 0,
+              cache_creation_input_tokens: 0,
+            },
+          },
+        },
+      ]
+        .map((l) => JSON.stringify(l))
+        .join("\n")
+    );
     fs.writeFileSync(path.join(runDir, "agent-a2.jsonl"), agentJsonl("claude-opus-4-8", 1500, 200));
     fs.writeFileSync(
       path.join(runDir, "journal.jsonl"),
@@ -436,7 +479,9 @@ describe("live running workflow (no terminal journal)", () => {
     assert.equal(a2.state, "running", "a2 only started → running");
     assert.equal(a3.state, "running", "a3 queued (started, no transcript) → running");
     assert.equal(a3.tokens, 0, "queued agent has no tokens yet");
-    assert.ok(a1.tokens > 0 && a1.toolCalls >= 1);
+    assert.equal(a1.toolCalls, 3, "per-call count, not deduplicated tool names");
+    assert.equal(a1.lastToolName, "Bash", "chronologically last call wins");
+    assert.ok(a1.tokens > 0);
     assert.ok(a1.resultPreview, "finished agent carries its result");
 
     // inner agents linked + live workflow tokens folded under the workflow tier

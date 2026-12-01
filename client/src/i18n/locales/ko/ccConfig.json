@@ -3,7 +3,6 @@
   "subtitle": "로컬 Agent 설정을 확인하고 이해하세요.",
   "provider": {
     "aria": "설정 제공자",
-    "beta": "베타",
     "claude": {
       "label": "Claude Code",
       "subtitle": "플러그인, 스킬, Subagent, MCP 서버, hooks, 설정 등 Claude Code 구성을 한눈에 확인하세요."
@@ -11,7 +10,29 @@
     "codex": {
       "label": "Codex",
       "subtitle": "로컬 Codex 설정, 모델, 프로필, MCP 서버, 스킬, hooks, 규칙을 관리합니다."
+    },
+    "agy": {
+      "label": "Antigravity",
+      "subtitle": "로컬 Antigravity(agy) 홈의 읽기 전용 보기 — 설정, MCP 서버, 내장 스킬."
     }
+  },
+  "agy": {
+    "model": "모델",
+    "agentMode": "에이전트 모드",
+    "mcp": "MCP 서버",
+    "builtinSkills": "내장 스킬",
+    "allowedCommands": "허용된 명령",
+    "trustedWorkspaces": "신뢰한 워크스페이스",
+    "verbosity": "상세도",
+    "nonWorkspaceAccess": "워크스페이스 외 접근",
+    "enabled": "켜짐",
+    "disabled": "꺼짐",
+    "mcpTitle": "MCP 서버",
+    "mcpTools": "도구 {{count}}개",
+    "builtinSkillsTitle": "내장 스킬",
+    "settingsFile": "settings.json",
+    "empty": "항목이 없습니다",
+    "loadError": "Antigravity 설정을 불러오지 못했습니다: {{message}}"
   },
   "codex": {
     "title": "Codex 설정",
@@ -88,6 +109,10 @@
       "instructions": "지침"
     }
   },
+  "toolbar": {
+    "label": "Agent 구성 섹션",
+    "unavailable": "{{provider}} 구성 보기에서 {{section}}을(를) 사용할 수 없습니다"
+  },
   "refresh": "새로고침",
   "refreshing": "새로고침 중…",
   "lastUpdated": "마지막 업데이트: {{time}}",
@@ -138,6 +163,50 @@
     "scopeLabel": "범위",
     "noFrontmatter": "프론트매터 없음",
     "redactedNotice": "/token|secret|password|key|auth/i와 일치하는 값은 서버 측에서 마스킹 처리됩니다."
+  },
+  "commandHistory": {
+    "noDescription": "로컬 설명을 찾을 수 없습니다",
+    "descriptions": {
+      "resume": "이전 대화를 열어 계속합니다",
+      "model": "현재 대화의 모델을 확인하거나 변경합니다",
+      "clear": "새 대화 컨텍스트를 시작합니다",
+      "exit": "대화형 세션을 종료합니다",
+      "usage": "계정 또는 모델의 사용량과 제한을 확인합니다",
+      "ide": "IDE에 연결하고 통합을 관리합니다",
+      "plan": "계획 모드로 전환합니다",
+      "effort": "모델의 추론 강도를 설정합니다",
+      "rename": "대화 표시 이름을 변경합니다",
+      "memory": "에이전트의 영구 지침을 보거나 편집합니다",
+      "context": "컨텍스트 창 사용량을 확인합니다",
+      "config": "구성 메뉴를 엽니다",
+      "compact": "이전 컨텍스트를 요약하여 공간을 확보합니다",
+      "skills": "사용 가능한 스킬을 찾아봅니다",
+      "mcp": "MCP 서버를 확인하거나 관리합니다",
+      "plugin": "플러그인을 찾아보고 관리합니다",
+      "status": "세션과 환경의 현재 상태를 확인합니다",
+      "stats": "사용량 및 활동 통계를 봅니다",
+      "color": "세션 색상을 변경합니다",
+      "doctor": "설치 및 환경 문제를 진단합니다",
+      "rewind": "대화의 이전 지점으로 돌아갑니다",
+      "statusline": "CLI 상태 줄을 구성합니다",
+      "cost": "세션의 토큰 사용량과 예상 비용을 봅니다",
+      "copy": "가장 최근 답변을 복사합니다",
+      "insights": "사용량 및 워크플로 보고서를 생성합니다",
+      "logout": "현재 계정에서 로그아웃합니다",
+      "init": "프로젝트 지침을 초기화합니다",
+      "help": "사용 가능한 명령과 도움말을 표시합니다",
+      "diff": "작업 디렉터리의 변경 내용을 봅니다",
+      "permissions": "도구 권한을 확인하거나 변경합니다",
+      "tasks": "백그라운드 또는 위임 작업을 봅니다",
+      "add-dir": "세션에 작업 디렉터리를 추가합니다",
+      "branch": "대화의 새 분기를 생성합니다",
+      "export": "대화를 내보냅니다",
+      "quota": "남은 할당량과 재설정 시간을 확인합니다"
+    },
+    "title": "사용한 슬래시 명령",
+    "empty": "이 에이전트의 로컬 기록에 슬래시 명령이 없습니다.",
+    "error": "슬래시 명령 기록을 불러올 수 없습니다.",
+    "uses": "실행 {{count}}회"
   },
   "skills": {
     "name": "이름",

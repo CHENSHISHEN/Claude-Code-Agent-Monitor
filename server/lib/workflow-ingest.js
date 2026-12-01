@@ -86,6 +86,16 @@ function mapState(state) {
     case "error":
     case "failed":
       return "error";
+    // Terminal-but-not-successful outcomes count as failures so the success
+    // rate cannot be inflated by states the dashboard doesn't recognize as
+    // completions.
+    case "cancelled":
+    case "canceled":
+    case "timeout":
+    case "timed_out":
+    case "aborted":
+    case "interrupted":
+      return "error";
     case "running":
     case "working":
     case "active":
@@ -97,7 +107,9 @@ function mapState(state) {
     case "success":
       return "completed";
     default:
-      return "completed";
+      // Unknown states must never default to "completed" — treat them as
+      // still pending so they stay out of the success-rate denominator.
+      return "working";
   }
 }
 
@@ -474,14 +486,18 @@ async function ingestLiveWorkflow(dbModule, sessionId, sessionDir, runId, script
     const done = doneResults.has(agentId);
     const state = done ? "done" : "running";
     const aTok = parsed ? bucketTotal(parsed.tokensByModel) : 0;
-    const tools = parsed && parsed.toolNames ? parsed.toolNames : [];
+    // parsed.toolCallCount is the per-call count; parsed.toolNames is the
+    // deduplicated name list, which must never back a call counter.
+    const toolCallCount =
+      parsed && typeof parsed.toolCallCount === "number" ? parsed.toolCallCount : 0;
+    const lastToolName = parsed && parsed.lastToolName ? parsed.lastToolName : null;
     const startedAt = parsed && parsed.startedAt ? parsed.startedAt : null;
     const endedAt = parsed && parsed.endedAt ? parsed.endedAt : null;
     const durationMs = startedAt && endedAt ? Date.parse(endedAt) - Date.parse(startedAt) : null;
     const label = parsed && parsed.task ? shortLabel(parsed.task) : null;
     if (parsed && parsed.model && !model) model = parsed.model;
     totalTokens += aTok;
-    totalToolCalls += tools.length;
+    totalToolCalls += toolCallCount;
     if (startedAt) {
       const ts = Date.parse(startedAt);
       if (!earliest || ts < earliest) earliest = ts;
@@ -499,9 +515,9 @@ async function ingestLiveWorkflow(dbModule, sessionId, sessionDir, runId, script
       model: parsed ? parsed.model : null,
       state,
       tokens: aTok,
-      toolCalls: tools.length,
+      toolCalls: toolCallCount,
       durationMs,
-      lastToolName: tools.length ? tools[tools.length - 1] : null,
+      lastToolName,
       promptPreview: parsed ? parsed.task : null,
       resultPreview: done ? safeStringify(doneResults.get(agentId)) : null,
     });

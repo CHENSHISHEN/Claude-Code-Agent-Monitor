@@ -18,6 +18,7 @@ const http = require("http");
 // Isolate the DB and disable background pollers/probes before loading server.
 const TEST_DB = path.join(os.tmpdir(), `dashboard-remote-test-${Date.now()}-${process.pid}.db`);
 process.env.DASHBOARD_DB_PATH = TEST_DB;
+process.env.DASHBOARD_CODEX_HOME = `${TEST_DB}-codex`;
 process.env.DASHBOARD_REMOTE_SYNC_MS = "0";
 process.env.DASHBOARD_LIVENESS_PROBE = "0";
 
@@ -114,6 +115,34 @@ describe("remote-sync validateSourceInput", () => {
     assert.equal(v.remoteCodexHome, "wsl:~/.codex");
   });
 
+  it("accepts an independent remote Antigravity home and null clears it", () => {
+    const v = remoteSync.validateSourceInput({
+      label: "x",
+      host: "mybox",
+      remote_agy_home: "~/.gemini/antigravity-cli",
+    });
+    assert.equal(v.remoteAgyHome, "~/.gemini/antigravity-cli");
+    const cleared = remoteSync.validateSourceInput(
+      { label: "x", host: "mybox", remote_agy_home: null },
+      true
+    );
+    assert.equal(cleared.remoteAgyHome, null);
+  });
+
+  it("accepts a secondary Antigravity home and null clears it", () => {
+    const v = remoteSync.validateSourceInput({
+      label: "x",
+      host: "mybox",
+      remote_agy_home_alt: "/home/claude/.gemini/antigravity-cli",
+    });
+    assert.equal(v.remoteAgyHomeAlt, "/home/claude/.gemini/antigravity-cli");
+    const cleared = remoteSync.validateSourceInput(
+      { label: "x", host: "mybox", remote_agy_home_alt: null },
+      true
+    );
+    assert.equal(cleared.remoteAgyHomeAlt, null);
+  });
+
   const rejects = [
     [
       "leading-dash host (ssh option injection)",
@@ -138,6 +167,11 @@ describe("remote-sync validateSourceInput", () => {
     [
       "relative remote_codex_home",
       { label: "x", host: "a", remote_codex_home: "rel/path" },
+      "INVALID_REMOTE_HOME",
+    ],
+    [
+      "relative remote_agy_home_alt",
+      { label: "x", host: "a", remote_agy_home_alt: "rel/path" },
       "INVALID_REMOTE_HOME",
     ],
     [
@@ -463,6 +497,8 @@ describe("remote Codex staging import", () => {
         null,
         null,
         null,
+        null,
+        null,
         1
       );
       fs.mkdirSync(path.dirname(rollout), { recursive: true });
@@ -625,6 +661,10 @@ describe("source scoping across data endpoints", () => {
     const res = await get("/api/sessions/facets");
     assert.ok(res.body.sources.includes("local"));
     assert.ok(res.body.sources.includes("src_scope"));
+    // Per-directory machine map for the directory-filter badges.
+    assert.deepEqual(res.body.cwdSources["/local"], ["local"]);
+    assert.deepEqual(res.body.cwdSources["/remote"], ["src_scope"]);
+    assert.deepEqual(res.body.cwds, Object.keys(res.body.cwdSources).sort());
   });
 
   it("sessions?sources=local excludes the remote session", async () => {
@@ -663,6 +703,48 @@ describe("source scoping across data endpoints", () => {
   it("analytics respects the source scope", async () => {
     const remote = await get("/api/analytics?sources=src_scope");
     assert.equal(remote.body.overview.total_sessions, 1);
+  });
+
+  it("analytics and cost respect the from/to time range", async () => {
+    // One session pinned far in the past with token usage; every other session
+    // in this suite starts "now", so a window around the old day isolates it.
+    const oldIso = "2026-01-10T12:00:00.000Z";
+    stmts.insertCodexSession.run(
+      "range-old",
+      "Old",
+      "completed",
+      "/range",
+      "gpt-5.1",
+      "local",
+      oldIso,
+      oldIso,
+      null
+    );
+    stmts.upsertTokenUsage.run("range-old", "gpt-5.1", 111, 22, 0, 0);
+
+    const onlyOld = await get("/api/analytics?from=2026-01-10&to=2026-01-10");
+    assert.equal(onlyOld.body.overview.total_sessions, 1);
+    assert.equal(onlyOld.body.tokens.total_input, 111);
+    assert.equal(onlyOld.body.tokens.total_output, 22);
+
+    const before = await get("/api/analytics?to=2026-01-09");
+    assert.equal(before.body.overview.total_sessions, 0);
+    assert.equal(before.body.tokens.total_input, 0);
+
+    const after = await get("/api/analytics?from=2026-01-11");
+    assert.ok(after.body.overview.total_sessions >= 1); // the "now" sessions
+    assert.equal(after.body.tokens.total_input, 0); // old usage excluded
+
+    // The cost endpoint honors the same window.
+    const costOld = await get("/api/pricing/cost?from=2026-01-10&to=2026-01-10");
+    const costNone = await get("/api/pricing/cost?to=2026-01-09");
+    assert.ok(costOld.body.total_cost >= 0);
+    assert.equal(costNone.body.total_cost, 0);
+
+    // Malformed dates are rejected, not silently ignored.
+    const bad = await get("/api/analytics?from=not-a-date");
+    assert.equal(bad.status, 400);
+    assert.equal(bad.body.error.code, "INVALID_RANGE");
   });
 
   it("events?sources=src_scope only returns the remote session's events", async () => {
@@ -736,13 +818,24 @@ describe("remote failure stale fallback", () => {
 
   it("includes an old session when its remote source reports an SSH error", () => {
     const sourceId = "src_stale_error";
-    stmts.insertRemoteSource.run(sourceId, "Offline", "offline@example", null, null, null, null, 1);
+    stmts.insertRemoteSource.run(
+      sourceId,
+      "Offline",
+      "offline@example",
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      1
+    );
     addRemoteSession(sourceId, "remote-stale-error");
     stmts.setRemoteSourceStatus.run("error", "connection timed out", sourceId);
 
     const staleIds = new Set(
       stmts.findStaleSessions
-        .all("__remote-test__", STALE_MINUTES, STALE_MINUTES, STALE_MINUTES)
+        .all("__remote-test__", STALE_MINUTES, STALE_MINUTES, STALE_MINUTES, STALE_MINUTES)
         .map((row) => row.id)
     );
     assert.ok(staleIds.has("remote-stale-error"));
@@ -758,6 +851,8 @@ describe("remote failure stale fallback", () => {
       null,
       null,
       null,
+      null,
+      null,
       1
     );
     addRemoteSession(sourceId, "remote-stale-syncing");
@@ -766,7 +861,7 @@ describe("remote failure stale fallback", () => {
 
     const staleIds = new Set(
       stmts.findStaleSessions
-        .all("__remote-test__", STALE_MINUTES, STALE_MINUTES, STALE_MINUTES)
+        .all("__remote-test__", STALE_MINUTES, STALE_MINUTES, STALE_MINUTES, STALE_MINUTES)
         .map((row) => row.id)
     );
     assert.ok(staleIds.has("remote-stale-syncing"));
@@ -774,7 +869,18 @@ describe("remote failure stale fallback", () => {
 
   it("keeps an old session out of the global sweep while its source remains healthy", () => {
     const sourceId = "src_stale_healthy";
-    stmts.insertRemoteSource.run(sourceId, "Healthy", "healthy@example", null, null, null, null, 1);
+    stmts.insertRemoteSource.run(
+      sourceId,
+      "Healthy",
+      "healthy@example",
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      1
+    );
     addRemoteSession(sourceId, "remote-stale-healthy");
     stmts.setRemoteSourceSyncResult.run(
       "ok",
@@ -783,12 +889,13 @@ describe("remote failure stale fallback", () => {
       "{}",
       "ok",
       "ok",
+      null,
       sourceId
     );
 
     const staleIds = new Set(
       stmts.findStaleSessions
-        .all("__remote-test__", STALE_MINUTES, STALE_MINUTES, STALE_MINUTES)
+        .all("__remote-test__", STALE_MINUTES, STALE_MINUTES, STALE_MINUTES, STALE_MINUTES)
         .map((row) => row.id)
     );
     assert.ok(!staleIds.has("remote-stale-healthy"));
@@ -796,7 +903,18 @@ describe("remote failure stale fallback", () => {
 
   it("applies stale fallback per provider when a mixed source loses only Claude history", () => {
     const sourceId = "src_stale_mixed";
-    stmts.insertRemoteSource.run(sourceId, "Mixed", "mixed@example", null, null, null, null, 1);
+    stmts.insertRemoteSource.run(
+      sourceId,
+      "Mixed",
+      "mixed@example",
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      1
+    );
     addRemoteSession(sourceId, "remote-stale-mixed-claude");
     addRemoteSession(sourceId, "remote-stale-mixed-codex");
     db.prepare("UPDATE sessions SET provider = 'codex' WHERE id = ?").run(
@@ -809,12 +927,13 @@ describe("remote failure stale fallback", () => {
       "{}",
       "unavailable",
       "ok",
+      null,
       sourceId
     );
 
     const staleIds = new Set(
       stmts.findStaleSessions
-        .all("__remote-test__", STALE_MINUTES, STALE_MINUTES, STALE_MINUTES)
+        .all("__remote-test__", STALE_MINUTES, STALE_MINUTES, STALE_MINUTES, STALE_MINUTES)
         .map((row) => row.id)
     );
     assert.ok(staleIds.has("remote-stale-mixed-claude"));

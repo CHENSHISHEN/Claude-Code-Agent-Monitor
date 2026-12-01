@@ -3,7 +3,6 @@
   "subtitle": "Inspect and understand your local agent setup.",
   "provider": {
     "aria": "Configuration provider",
-    "beta": "BETA",
     "claude": {
       "label": "Claude Code",
       "subtitle": "Your Claude Code setup at a glance — plugins, skills, subagents, MCP servers, hooks, and settings."
@@ -11,7 +10,29 @@
     "codex": {
       "label": "Codex",
       "subtitle": "Manage your local Codex configuration, models, profiles, MCP servers, skills, hooks, and rules."
+    },
+    "agy": {
+      "label": "Antigravity",
+      "subtitle": "Read-only view of your local Antigravity (agy) home — settings, MCP servers, and built-in skills."
     }
+  },
+  "agy": {
+    "model": "Model",
+    "agentMode": "Agent mode",
+    "mcp": "MCP servers",
+    "builtinSkills": "Built-in skills",
+    "allowedCommands": "Allowed commands",
+    "trustedWorkspaces": "Trusted workspaces",
+    "verbosity": "Verbosity",
+    "nonWorkspaceAccess": "Non-workspace access",
+    "enabled": "Enabled",
+    "disabled": "Disabled",
+    "mcpTitle": "MCP servers",
+    "mcpTools": "{{count}} tools",
+    "builtinSkillsTitle": "Built-in skills",
+    "settingsFile": "settings.json",
+    "empty": "Nothing found",
+    "loadError": "Failed to load Antigravity config: {{message}}"
   },
   "codex": {
     "title": "Codex configuration",
@@ -88,6 +109,10 @@
       "instructions": "Instructions"
     }
   },
+  "toolbar": {
+    "label": "Agent configuration sections",
+    "unavailable": "{{section}} is unavailable in the {{provider}} configuration view"
+  },
   "refresh": "Refresh",
   "refreshing": "Refreshing…",
   "lastUpdated": "Last updated {{time}}",
@@ -138,6 +163,50 @@
     "scopeLabel": "Scope",
     "noFrontmatter": "No frontmatter",
     "redactedNotice": "Values matching /token|secret|password|key|auth/i are redacted server-side."
+  },
+  "commandHistory": {
+    "noDescription": "No local description available",
+    "descriptions": {
+      "resume": "Open a previous conversation",
+      "model": "View or switch the model for this conversation",
+      "clear": "Start with a fresh conversation context",
+      "exit": "Exit the interactive session",
+      "usage": "View account or model usage and limits",
+      "ide": "Connect an IDE and manage its integration",
+      "plan": "Enter planning mode to prepare changes",
+      "effort": "Set the model’s reasoning effort",
+      "rename": "Change the conversation’s display name",
+      "memory": "View or edit the agent’s persistent instructions",
+      "context": "See how the context window is used",
+      "config": "Open the configuration menu",
+      "compact": "Summarize earlier context to free up space",
+      "skills": "Browse available skills",
+      "mcp": "Inspect or manage MCP servers",
+      "plugin": "Browse and manage plugins",
+      "status": "Show the current session and environment status",
+      "stats": "View usage and activity statistics",
+      "color": "Change the session color",
+      "doctor": "Diagnose installation and environment issues",
+      "rewind": "Return to an earlier conversation point",
+      "statusline": "Configure the CLI status line",
+      "cost": "View session token usage and estimated cost",
+      "copy": "Copy the most recent response",
+      "insights": "Generate a usage and workflow report",
+      "logout": "Sign out of the current account",
+      "init": "Initialize project instructions",
+      "help": "List available commands and help",
+      "diff": "View changes in the working directory",
+      "permissions": "Review or change tool permissions",
+      "tasks": "View background or delegated tasks",
+      "add-dir": "Add a workspace directory for this session",
+      "branch": "Start a branch from the current conversation",
+      "export": "Export the conversation",
+      "quota": "View remaining quotas and reset times"
+    },
+    "title": "Used slash commands",
+    "empty": "No slash commands are recorded in this agent’s local history.",
+    "error": "Could not load slash command history.",
+    "uses": "Invocations · {{count}}"
   },
   "skills": {
     "name": "Name",

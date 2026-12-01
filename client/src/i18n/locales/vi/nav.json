@@ -1,6 +1,5 @@
 {
   "brand": "Bảng điều khiển Agent",
-  "brandSub": "Giám sát Claude Code",
   "dashboard": "Tổng quan",
   "agentBoard": "Bảng Kanban",
   "sessions": "Phiên",
@@ -100,9 +99,10 @@
     "actionClearRecents": "Xóa các lệnh gần đây",
     "actionApiDocs": "Mở tài liệu API",
     "provider": {
-      "both": "dữ liệu Claude và Codex",
+      "both": "Tất cả agent",
       "claude": "chỉ dữ liệu Claude",
-      "codex": "chỉ dữ liệu Codex"
+      "codex": "chỉ dữ liệu Codex",
+      "agy": "chỉ dữ liệu Antigravity"
     },
     "on": "Bật",
     "off": "Tắt",
@@ -125,5 +125,10 @@
     "actionMuteTabby": "Tắt tiếng Tabby",
     "actionReportIssue": "Báo lỗi trên GitHub",
     "actionReleases": "Xem ghi chú phát hành"
-  }
+  },
+  "dataScope": "Phạm vi dữ liệu",
+  "scopeHint": "Lọc mọi trang phía dưới",
+  "scopeAll": "Tất cả nguồn",
+  "scopeLocal": "Máy này",
+  "scopeCustom": "Đã chọn {{n}}"
 }

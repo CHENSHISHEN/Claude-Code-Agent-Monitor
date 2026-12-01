@@ -230,13 +230,22 @@ const schemas = {
         items: { type: "string" },
         example: ["local", "4d1f0e2a-7b9c-4c33-8a21-9e0f7b6d4c11"],
       },
+      cwdSources: {
+        type: "object",
+        description:
+          "Map of each cwd in `cwds` to the distinct data-source ids that have sessions in it. Lets the directory filter badge each row with its machine(s) when several sources are in scope.",
+        additionalProperties: { type: "array", items: { type: "string" } },
+        example: {
+          "/Users/son/WebstormProjects/Claude-Code-Agent-Monitor": ["local"],
+        },
+      },
     },
   },
 
   RemoteSource: {
     type: "object",
     description:
-      "A configured remote SSH machine the dashboard pulls Claude Code and Codex history from. NO secrets are stored on this record — SSH authentication defers entirely to the host's SSH stack (ssh-agent, `~/.ssh/config`, and key files). `host` is an SSH destination (`user@host`) or a `~/.ssh/config` alias.",
+      "A configured remote SSH machine the dashboard pulls Claude Code, Codex, and Antigravity (agy) history from. NO secrets are stored on this record — SSH authentication defers entirely to the host's SSH stack (ssh-agent, `~/.ssh/config`, and key files). `host` is an SSH destination (`user@host`) or a `~/.ssh/config` alias.",
     required: [
       "id",
       "label",
@@ -245,10 +254,13 @@ const schemas = {
       "identity_file",
       "remote_home",
       "remote_codex_home",
+      "remote_agy_home",
+      "remote_agy_home_alt",
       "enabled",
       "status",
       "claude_status",
       "codex_status",
+      "agy_status",
       "last_error",
       "last_sync_at",
       "last_sync_counts",
@@ -298,6 +310,20 @@ const schemas = {
           "Optional remote Codex home to read rollout transcripts and native session titles from; null defaults to the remote `~/.codex`.",
         example: "~/.codex",
       },
+      remote_agy_home: {
+        type: "string",
+        nullable: true,
+        description:
+          "Optional remote Antigravity home; null defaults to the remote `~/.gemini/antigravity-cli`. Only its summary database and optional history.jsonl are mirrored.",
+        example: "~/.gemini/antigravity-cli",
+      },
+      remote_agy_home_alt: {
+        type: "string",
+        nullable: true,
+        description:
+          "Optional second Antigravity home on the same machine (another OS user); null disables it. Its summary database and optional history.jsonl are folded into the same source.",
+        example: "/home/claude/.gemini/antigravity-cli",
+      },
       enabled: {
         type: "boolean",
         description: "Whether this source is eligible for scheduled/manual syncs.",
@@ -324,6 +350,14 @@ const schemas = {
         description:
           "Provider-specific Codex mirror state. `unavailable` means no Codex sessions directory was found on an otherwise reachable source.",
         example: "unavailable",
+      },
+      agy_status: {
+        type: "string",
+        nullable: true,
+        enum: ["idle", "syncing", "ok", "unavailable", "error"],
+        description:
+          "Provider-specific Antigravity mirror state. `unavailable` means no summary database was found on an otherwise reachable source.",
+        example: "ok",
       },
       last_error: {
         type: "string",
@@ -404,6 +438,18 @@ const schemas = {
         description: "Optional remote Codex home; defaults to the remote `~/.codex`.",
         example: "~/.codex",
       },
+      remote_agy_home: {
+        type: "string",
+        description:
+          "Optional remote Antigravity home; defaults to the remote `~/.gemini/antigravity-cli`.",
+        example: "~/.gemini/antigravity-cli",
+      },
+      remote_agy_home_alt: {
+        type: "string",
+        description:
+          "Optional second Antigravity home on the same machine (another OS user); its summary database is folded into this source.",
+        example: "/home/claude/.gemini/antigravity-cli",
+      },
       enabled: {
         type: "boolean",
         description: "Whether the source is enabled for syncing (default true).",
@@ -423,6 +469,12 @@ const schemas = {
       identity_file: { type: "string", nullable: true, example: "~/.ssh/id_ed25519" },
       remote_home: { type: "string", nullable: true, example: "~/.claude" },
       remote_codex_home: { type: "string", nullable: true, example: "~/.codex" },
+      remote_agy_home: { type: "string", nullable: true, example: "~/.gemini/antigravity-cli" },
+      remote_agy_home_alt: {
+        type: "string",
+        nullable: true,
+        example: "/home/claude/.gemini/antigravity-cli",
+      },
       enabled: { type: "boolean", example: false },
     },
   },
@@ -613,6 +665,46 @@ const schemas = {
     properties: {
       ok: { type: "boolean", enum: [true] },
       codex_home: { type: "string", example: "/Users/son/.codex" },
+    },
+  },
+
+  SettingsAgyHomeResponse: {
+    type: "object",
+    description:
+      "The Antigravity (agy) data directory the dashboard polls for conversation summaries. Defaults to DASHBOARD_AGY_HOME, then `~/.gemini/antigravity-cli`.",
+    required: ["agy_home"],
+    properties: {
+      agy_home: {
+        type: "string",
+        description: "Absolute path to the active local Antigravity data directory.",
+        example: "/Users/son/.gemini/antigravity-cli",
+      },
+    },
+  },
+
+  SettingsAgyHomeUpdateRequest: {
+    type: "object",
+    description:
+      "Request body for changing the Antigravity data directory. A leading `~` is expanded to the user's home directory; the resolved path must be absolute and point to an existing directory.",
+    required: ["path"],
+    properties: {
+      path: {
+        type: "string",
+        description:
+          "New Antigravity data directory. A leading `~/` is expanded before validation. Must resolve to an absolute existing directory.",
+        example: "~/.gemini/antigravity-cli",
+      },
+    },
+  },
+
+  SettingsAgyHomeUpdateResponse: {
+    type: "object",
+    description:
+      "Confirmation that DASHBOARD_AGY_HOME was updated and persisted to `.env`. The 5s summary poller picks the new directory up on its next tick — no server restart needed.",
+    required: ["ok", "agy_home"],
+    properties: {
+      ok: { type: "boolean", enum: [true] },
+      agy_home: { type: "string", example: "/Users/son/.gemini/antigravity-cli" },
     },
   },
 
@@ -893,7 +985,7 @@ const paths = {
       tags: ["Sessions"],
       summary: "List session facet values",
       description:
-        "Returns the distinct facet values for the Sessions page filters: the non-empty working directories (the `cwd` column, sorted ascending) in `cwds`, and the distinct data-source ids (the `sessions.source` column) in `sources`. `sources` always includes the built-in `local` history plus any configured remote SSH machines. Always returns a 200 with (possibly empty) arrays.",
+        "Returns the distinct facet values for the Sessions page filters: the non-empty working directories (the `cwd` column, sorted ascending) in `cwds`, and the distinct data-source ids (the `sessions.source` column) in `sources`. `cwdSources` maps each cwd to its distinct source ids so the directory filter can badge rows by machine. `sources` always includes the built-in `local` history plus any configured remote SSH machines. Always returns a 200 with (possibly empty) arrays.",
       operationId: "listSessionFacets",
       responses: {
         200: {
@@ -906,6 +998,13 @@ const paths = {
                   "/Users/son/WebstormProjects/Claude-Code-Agent-Monitor",
                   "/Users/son/code/another-project",
                 ],
+                cwdSources: {
+                  "/Users/son/WebstormProjects/Claude-Code-Agent-Monitor": ["local"],
+                  "/Users/son/code/another-project": [
+                    "local",
+                    "4d1f0e2a-7b9c-4c33-8a21-9e0f7b6d4c11",
+                  ],
+                },
                 sources: ["local", "4d1f0e2a-7b9c-4c33-8a21-9e0f7b6d4c11"],
               },
             },
@@ -938,10 +1037,13 @@ const paths = {
                     identity_file: "~/.ssh/id_ed25519",
                     remote_home: "~/.claude",
                     remote_codex_home: "~/.codex",
+                    remote_agy_home: "~/.gemini/antigravity-cli",
+                    remote_agy_home_alt: null,
                     enabled: true,
                     status: "ok",
                     claude_status: "ok",
                     codex_status: "ok",
+                    agy_status: "ok",
                     last_error: null,
                     last_sync_at: "2026-07-22T18:41:55.117Z",
                     last_sync_counts: {
@@ -970,7 +1072,7 @@ const paths = {
       tags: ["Remote Sources"],
       summary: "Register a remote data source",
       description:
-        "Registers a remote SSH source. `label` and `host` are required; `host` is an SSH destination (`user@host`) or a `~/.ssh/config` alias. Optional `ssh_port`, `identity_file`, `remote_home`, `remote_codex_home`, and `enabled` fine-tune the connection. No credentials are accepted or stored — auth defers to the host SSH stack. Returns the created source (201). Validation failures return 400 `{ error: { code, message } }` with one of the codes INVALID_LABEL, INVALID_HOST, INVALID_PORT, INVALID_IDENTITY_FILE, INVALID_REMOTE_HOME.",
+        "Registers a remote SSH source. `label` and `host` are required; `host` is an SSH destination (`user@host`) or a `~/.ssh/config` alias. Optional `ssh_port`, `identity_file`, `remote_home`, `remote_codex_home`, `remote_agy_home`, `remote_agy_home_alt`, and `enabled` fine-tune the connection. No credentials are accepted or stored — auth defers to the host SSH stack. Returns the created source (201). Validation failures return 400 `{ error: { code, message } }` with one of the codes INVALID_LABEL, INVALID_HOST, INVALID_PORT, INVALID_IDENTITY_FILE, INVALID_REMOTE_HOME.",
       operationId: "createRemoteSource",
       requestBody: {
         required: true,
@@ -983,7 +1085,7 @@ const paths = {
                 value: { label: "Work laptop", host: "studio" },
               },
               full: {
-                summary: "Full — explicit port, key, and both remote homes",
+                summary: "Full — explicit port, key, and all three remote homes",
                 value: {
                   label: "Work laptop",
                   host: "son@studio.local",
@@ -991,6 +1093,8 @@ const paths = {
                   identity_file: "~/.ssh/id_ed25519",
                   remote_home: "~/.claude",
                   remote_codex_home: "~/.codex",
+                  remote_agy_home: "~/.gemini/antigravity-cli",
+                  remote_agy_home_alt: null,
                   enabled: true,
                 },
               },
@@ -1013,10 +1117,13 @@ const paths = {
                   identity_file: "~/.ssh/id_ed25519",
                   remote_home: "~/.claude",
                   remote_codex_home: "~/.codex",
+                  remote_agy_home: "~/.gemini/antigravity-cli",
+                  remote_agy_home_alt: null,
                   enabled: true,
                   status: "idle",
                   claude_status: null,
                   codex_status: null,
+                  agy_status: null,
                   last_error: null,
                   last_sync_at: null,
                   last_sync_counts: null,
@@ -1106,10 +1213,13 @@ const paths = {
                   identity_file: "~/.ssh/id_ed25519",
                   remote_home: "~/.claude",
                   remote_codex_home: "~/.codex",
+                  remote_agy_home: null,
+                  remote_agy_home_alt: null,
                   enabled: false,
                   status: "ok",
                   claude_status: "ok",
                   codex_status: "unavailable",
+                  agy_status: "unavailable",
                   last_error: null,
                   last_sync_at: "2026-07-22T18:41:55.117Z",
                   last_sync_counts: {
@@ -1509,6 +1619,69 @@ const paths = {
                 error: {
                   code: "INVALID_PATH",
                   message: "Directory does not exist: /Users/son/.codex",
+                },
+              },
+            },
+          },
+        },
+      },
+    },
+  },
+
+  "/api/settings/agy-home": {
+    get: {
+      tags: ["Settings"],
+      summary: "Get the active Antigravity data directory",
+      description:
+        "Returns the local Antigravity (agy) directory the dashboard polls for conversation summaries. Resolves to DASHBOARD_AGY_HOME, then `<homedir>/.gemini/antigravity-cli`.",
+      operationId: "getAgyHome",
+      responses: {
+        200: {
+          description: "Current Antigravity data directory",
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/SettingsAgyHomeResponse" },
+              example: { agy_home: "/Users/son/.gemini/antigravity-cli" },
+            },
+          },
+        },
+      },
+    },
+    put: {
+      tags: ["Settings"],
+      summary: "Update the Antigravity data directory",
+      description:
+        "Changes the Antigravity directory used for summary discovery. A leading `~/` in `path` is expanded; the result must be an existing absolute directory. On success, DASHBOARD_AGY_HOME is applied immediately and persisted to the project `.env`; the 5s summary poller switches on its next tick without a server restart.",
+      operationId: "updateAgyHome",
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: { $ref: "#/components/schemas/SettingsAgyHomeUpdateRequest" },
+            example: { path: "~/.gemini/antigravity-cli" },
+          },
+        },
+      },
+      responses: {
+        200: {
+          description: "Antigravity data directory updated",
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/SettingsAgyHomeUpdateResponse" },
+              example: { ok: true, agy_home: "/Users/son/.gemini/antigravity-cli" },
+            },
+          },
+        },
+        400: {
+          description:
+            "Invalid path — `path` missing or not a string, or the resolved path is not absolute / does not exist / is not a directory (code INVALID_PATH).",
+          content: {
+            "application/json": {
+              schema: { $ref: "#/components/schemas/ErrorResponse" },
+              example: {
+                error: {
+                  code: "INVALID_PATH",
+                  message: "Directory does not exist: /Users/son/.gemini/antigravity-cli",
                 },
               },
             },
