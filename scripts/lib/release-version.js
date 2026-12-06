@@ -27,7 +27,13 @@ const GENERATED_PATHS = Object.freeze([
   "plugins/*/.claude-plugin/plugin.json",
   "plugins/*/.codex-plugin/plugin.json",
 ]);
-const SWEEP_IGNORED_FILES = new Set(["server/__tests__/release-version-bump.test.js"]);
+// Files that name other releases on purpose: the changelog keeps every past version, and the
+// CLA workflow pins a third-party action whose tag can equal a release of this project.
+const SWEEP_IGNORED_FILES = new Set([
+  ".github/workflows/cla.yml",
+  "CHANGELOG.md",
+  "server/__tests__/release-version-bump.test.js",
+]);
 
 function parseVersion(value) {
   const match = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(String(value));
