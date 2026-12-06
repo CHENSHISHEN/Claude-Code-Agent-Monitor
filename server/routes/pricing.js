@@ -382,6 +382,38 @@ function calculateCursorCost(tokenRows, pricingRules) {
   };
 }
 
+/** Cost of gateway-metered usage, per provider and model. */
+function gatewayCostBreakdown(rows) {
+  const map = new Map();
+  for (const row of rows) {
+    const key = `${row.provider}|${row.model}`;
+    const entry = map.get(key) || {
+      provider: row.provider,
+      model: row.model,
+      speed: "standard",
+      inference_geo: "global",
+      service_tier: "standard",
+      input_tokens: 0,
+      output_tokens: 0,
+      cache_read_tokens: 0,
+      cache_write_tokens: 0,
+      cache_write_1h_tokens: 0,
+      web_search_requests: 0,
+      web_fetch_requests: 0,
+      code_execution_requests: 0,
+      matched_rule: null,
+      _cost: 0,
+    };
+    entry.input_tokens += row.input_tokens || 0;
+    entry.output_tokens += row.output_tokens || 0;
+    entry.cache_read_tokens += row.cache_read_tokens || 0;
+    entry.cache_write_tokens += row.cache_write_tokens || 0;
+    entry._cost += row.gateway_cost || 0;
+    map.set(key, entry);
+  }
+  return [...map.values()].map(({ _cost, ...entry }) => ({ ...entry, cost: round4(_cost) }));
+}
+
 /** Combine provider accounting without ever applying one provider's rate card to another. */
 function calculateProviderCost(
   tokenRows,
@@ -390,6 +422,25 @@ function calculateProviderCost(
   cursorPricingRules = [],
   asOf
 ) {
+  // Usage a gateway already priced carries that cost instead of a rate card.
+  const gateway = tokenRows.filter((row) => row.gateway);
+  if (gateway.length) {
+    const rest = calculateProviderCost(
+      tokenRows.filter((row) => !row.gateway),
+      claudePricingRules,
+      gptPricingRules,
+      cursorPricingRules,
+      asOf
+    );
+    return {
+      total_cost: round4(
+        rest.total_cost + gateway.reduce((sum, row) => sum + (row.gateway_cost || 0), 0)
+      ),
+      breakdown: [...rest.breakdown, ...gatewayCostBreakdown(gateway)],
+      feature_costs: rest.feature_costs,
+      unpriced_models: rest.unpriced_models,
+    };
+  }
   const claudeRows = tokenRows.filter(
     (row) => row.provider !== "codex" && row.provider !== "cursor"
   );
@@ -430,6 +481,8 @@ function calculateDailyCosts(dailyTokenRows, pricingRules, gptPricingRules, curs
       web_search_requests: row.web_search_requests,
       web_fetch_requests: row.web_fetch_requests,
       code_execution_requests: row.code_execution_requests,
+      // A gateway-metered row keeps the cost the gateway billed.
+      ...(row.gateway ? { gateway: 1, gateway_cost: row.gateway_cost } : {}),
     });
     rowsByDate.set(row.date, rows);
   }

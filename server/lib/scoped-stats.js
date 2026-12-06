@@ -7,7 +7,9 @@
  * instants) so the Analytics page can narrow its metrics to today / 24h / 7d /
  * 30d / a custom span. Sessions window on `started_at`; event-driven metrics
  * window on `events.created_at` so a long-running session's fresh activity
- * still lands in a "today" view.
+ * still lands in a "today" view. Token usage of a (source, provider) pair that
+ * a magpie gateway meters is read from the gateway's rows (lib/gateway-usage.js)
+ * instead of from transcripts.
  * @author Son Nguyen <hoangson091104@gmail.com>
  */
 
@@ -21,6 +23,7 @@ const {
 const { getCodexHome, findCompressedCodexRollouts } = require("./codex-home");
 const { pickMoreComplete } = require("./snapshot-store");
 const { readTimedTranscriptUsage } = require("./token-usage");
+const { gatewayCoverage, gatewayUsageEnabled, gatewayUsageRows } = require("./gateway-usage");
 
 function placeholders(values) {
   return values.map(() => "?").join(",");
@@ -286,6 +289,10 @@ function usageProjectionQuery(sources, providers, range, tzOffset, timeZone, gra
       timeZone,
       granularity,
       codexHome: includeLocalCodex ? getCodexHome() : null,
+      // Gateway rows stand in for the transcripts of the pairs they cover.
+      gateway: gatewayUsageEnabled(),
+      sources,
+      providers,
     },
   };
 }
@@ -357,26 +364,47 @@ function cursorCalls(db, sessionId) {
     }));
 }
 
+const timedCallKey = (call) => `${call.at}:${call.input}:${call.output}:${call.cacheRead}`;
+
+/**
+ * Every call a thread recorded in the given rollouts. Codex resumes a thread
+ * in a new file, so one thread spans several segments; a segment kept in both
+ * history folders collapses through its file name and checkpoint.
+ */
 async function compressedCodexCalls(files, model, from) {
+  const calls = new Map();
   for (const file of files || []) {
     try {
-      const stat = fs.statSync(file);
-      if (stat.mtimeMs < from) continue;
-      const calls = await readTimedTranscriptUsage(file, "codex", model);
-      if (calls.length) return calls;
+      if (fs.statSync(file).mtimeMs < from) continue;
+      for (const call of await readTimedTranscriptUsage(file, "codex", model))
+        calls.set(`${path.basename(file)}:${call.checkpoint}`, call);
     } catch {
       /* The same rollout may also be available in the other history folder. */
     }
   }
-  return [];
+  return [...calls.values()].sort((a, b) => a.at - b.at);
 }
 
-/** Allocate persisted totals to recorded calls, then attribute the remainder to session start. */
-async function projectTokenUsage(db, rows, { range, tzOffset, timeZone, granularity, codexHome }) {
+/**
+ * Allocate persisted totals to recorded calls, then attribute the remainder to
+ * session start. A (source, provider) pair that a gateway meters leaves this
+ * path entirely — its sessions and archives are not read — and is answered
+ * from the gateway's rows, at the cost the gateway billed.
+ */
+async function projectTokenUsage(
+  db,
+  rows,
+  { range, tzOffset, timeZone, granularity, codexHome, gateway, sources, providers }
+) {
   const days = new Map();
   const from = range?.from ? Date.parse(range.from) : -Infinity;
   const to = range?.to ? Date.parse(range.to) : Infinity;
-  const archives = codexHome ? findCompressedCodexRollouts(codexHome, to) : new Map();
+  const covered = gateway ? gatewayCoverage(db, sources, providers) : null;
+  const metered = (session) => covered.has(`${session.source}|${session.provider}`);
+  const archives =
+    codexHome && !covered?.has("local|codex")
+      ? findCompressedCodexRollouts(codexHome, to)
+      : new Map();
   const coveredArchives = new Set();
   const ancestorCheckpoints = new Map();
 
@@ -420,7 +448,7 @@ async function projectTokenUsage(db, rows, { range, tzOffset, timeZone, granular
   }
   const offsetMs =
     (Number.isFinite(tzOffset) && Math.abs(tzOffset) <= 24 * 60 ? tzOffset : 0) * 60000;
-  const add = (at, bucket, counts, estimated) => {
+  const add = (at, bucket, counts, estimated, cost) => {
     if (
       !Number.isFinite(at) ||
       at < from ||
@@ -459,6 +487,10 @@ async function projectTokenUsage(db, rows, { range, tzOffset, timeZone, granular
     }
     for (const field of USAGE_COLUMNS) daily[field] += counts[field];
     if (estimated) daily.estimated_tokens += usageTokenTotal(counts);
+    if (cost !== undefined) {
+      daily.gateway = 1;
+      daily.gateway_cost = (daily.gateway_cost || 0) + cost;
+    }
   };
 
   const allocateSession = async (sessionRows) => {
@@ -510,7 +542,7 @@ async function projectTokenUsage(db, rows, { range, tzOffset, timeZone, granular
       if (session.provider === "cursor") {
         for (const call of cursorCalls(db, session.session_id)) allocate(call);
       } else {
-        let found = false;
+        const liveCalls = new Set();
         for (const file of transcriptSources(session)) {
           try {
             const calls = await readTimedTranscriptUsage(
@@ -518,16 +550,21 @@ async function projectTokenUsage(db, rows, { range, tzOffset, timeZone, granular
               session.provider,
               session.session_model
             );
-            found ||= calls.length > 0;
-            for (const call of calls) allocate(call);
+            for (const call of calls) {
+              liveCalls.add(timedCallKey(call));
+              allocate(call);
+            }
           } catch {
             /* A removed or unreadable transcript leaves its aggregate available. */
           }
         }
-        if (!found && compressed) {
+        if (compressed) {
+          // The segments a resumed thread keeps as archives, less any call the
+          // live transcript already provided.
           const calls = await compressedCodexCalls(compressed, session.session_model, from);
           const isReplay = await replayedCodexCheckpoints(session.session_id, calls);
-          for (const call of calls) allocate(call, isReplay(call));
+          for (const call of calls)
+            if (!liveCalls.has(timedCallKey(call))) allocate(call, isReplay(call));
         }
       }
     }
@@ -538,12 +575,14 @@ async function projectTokenUsage(db, rows, { range, tzOffset, timeZone, granular
   let sessionRows = [];
   for (const row of rows) {
     if (sessionRows.length && row.session_id !== sessionRows[0].session_id) {
-      await allocateSession(sessionRows);
+      if (!covered || !metered(sessionRows[0])) await allocateSession(sessionRows);
       sessionRows = [];
     }
     sessionRows.push(row);
   }
-  if (sessionRows.length) await allocateSession(sessionRows);
+  if (sessionRows.length && (!covered || !metered(sessionRows[0]))) {
+    await allocateSession(sessionRows);
+  }
 
   if (archives.size) {
     const owner = db.prepare(`SELECT s.provider, s.source, s.model,
@@ -584,6 +623,34 @@ async function projectTokenUsage(db, rows, { range, tzOffset, timeZone, granular
             );
           }
         })
+      );
+    }
+  }
+  if (covered?.size) {
+    // Each request the gateway metered, at its own time and cost.
+    for (const row of gatewayUsageRows(db, sources, providers, from, to)) {
+      add(
+        row.at,
+        {
+          provider: row.provider,
+          model: row.model,
+          speed: null,
+          inference_geo: null,
+          service_tier: null,
+          context_size: null,
+        },
+        {
+          input_tokens: row.input_tokens,
+          output_tokens: row.output_tokens,
+          cache_read_tokens: row.cache_read_tokens,
+          cache_write_tokens: row.cache_write_tokens,
+          cache_write_1h_tokens: 0,
+          web_search_requests: 0,
+          web_fetch_requests: 0,
+          code_execution_requests: 0,
+        },
+        false,
+        row.cost
       );
     }
   }

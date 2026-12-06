@@ -101,6 +101,8 @@
  *   freshness and cleanup semantics.
  * - `useEffect` — lifecycle/state dependency detected in this module; preserve dependency freshness
  *   and cleanup semantics.
+ * - `useMemo` — lifecycle/state dependency detected in this module; preserve dependency freshness
+ *   and cleanup semantics.
  * - `useNavigate` — lifecycle/state dependency detected in this module; preserve dependency
  *   freshness and cleanup semantics.
  * - `usePaletteAction` — lifecycle/state dependency detected in this module; preserve dependency
@@ -117,6 +119,8 @@
  *   and cleanup semantics.
  *
  * ## Translation namespaces
+ * - `nav` — visible copy resolves through this namespace; key and interpolation parity applies to
+ *   every supported locale.
  * - `sessions` — visible copy resolves through this namespace; key and interpolation parity applies
  *   to every supported locale.
  *
@@ -298,7 +302,7 @@ function isTransientProcessSession(session: Session): boolean {
  *  `""` is the "all" pseudo-filter the server treats as no status constraint. */
 const SESSION_FILTERS = ["", "active", "waiting", "completed", "error", "abandoned"] as const;
 /** Stored session providers accepted by the page-local provider filter. */
-const SESSION_PROVIDER_FILTERS = ["", "claude", "cursor", "codex", "agy"] as const;
+const SESSION_PROVIDER_FILTERS = ["", "claude", "cursor", "codex", "agy", "opencode"] as const;
 type SessionProviderFilter = (typeof SESSION_PROVIDER_FILTERS)[number];
 /** Provider choices that make sense inside each global product scope. */
 const PROVIDER_FILTERS_BY_SCOPE: Record<ProviderScope, readonly SessionProviderFilter[]> = {
@@ -382,6 +386,7 @@ export function Sessions() {
     cursor: t("providerCursor"),
     codex: t("providerCodex"),
     agy: t("providerAgy"),
+    opencode: t("providerOpencode"),
   };
   const PROVIDER_FILTER_OPTIONS = availableProviderFilters.map((value) => ({
     value,

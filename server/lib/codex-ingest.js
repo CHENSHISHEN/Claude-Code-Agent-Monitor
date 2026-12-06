@@ -954,7 +954,18 @@ function applyCodexTranscriptLifecycle(sessionId, record) {
 function applyTokenSnapshot(sessionId, model, speed, tokenInfo, previous) {
   const total = tokenInfo.total_token_usage;
   if (!total) return previous;
-  const delta = codexTokenDelta(total, previous);
+  const running = codexTokenDelta(total, previous);
+  // A resumed or forked rollout opens with the cumulative counters of the
+  // thread it continues, which the earlier files already counted. While
+  // nothing from this file has been counted, the explicit last call is the
+  // only usage its snapshot adds. A fresh rollout opens with total == last,
+  // so the rule changes nothing there.
+  const last = tokenInfo.last_token_usage;
+  const opening =
+    Object.values(previous || {}).every((value) => !value) &&
+    Number.isFinite(last?.input_tokens) &&
+    Number.isFinite(last?.output_tokens);
+  const delta = opening ? codexTokenDelta(last) : running;
   // Codex maps reasoning from output_tokens_details; it is already included
   // in output_tokens, not an additional billable output category.
   const output = delta.output;
@@ -970,7 +981,7 @@ function applyTokenSnapshot(sessionId, model, speed, tokenInfo, previous) {
       delta.write
     );
   }
-  return delta.current;
+  return running.current;
 }
 
 /** Guard remote-import identity before either cursor can write session data. */
@@ -1067,10 +1078,17 @@ function ingestCodexToolEvents(transcriptPath, options = {}) {
     if (!window.capped) break;
   }
   if (failed && events.length === 0) return { changed: false, events: [], failed: true };
-  // Do not touch `sessions.updated_at` for a historical analytics backfill:
-  // that timestamp drives card freshness and must remain the session's actual
-  // activity time. A live append reaches the main ingest path too, which
-  // touches the session after this tool cursor finishes.
+  // Touch updated_at when new tool events are found in a live (active) session
+  // so the working-idle watchdog does not misfire. Historical backfills skip
+  // this: their timestamps must reflect actual activity, not import time.
+  if (
+    events.length > 0 &&
+    session.status === "active" &&
+    options.liveTranscripts instanceof Set &&
+    options.liveTranscripts.has(path.resolve(transcriptPath))
+  ) {
+    stmts.touchSession.run(session.id);
+  }
   return {
     changed: events.length > 0,
     created: false,
@@ -1709,6 +1727,24 @@ function reconcileCodexSessionLiveness({
       }
       if (Date.now() - lastActivityMs >= workingIdleMs) {
         didChange = setCodexWaiting(session.id, "interrupted");
+      }
+    } else if (session.awaiting_reason === "interrupted" && session.transcript_path) {
+      // Safety valve: an "interrupted" session whose rollout is still being
+      // written to is not actually idle — restore it to working.
+      try {
+        const mtimeMs = fs.statSync(session.transcript_path).mtimeMs;
+        if (Date.now() - mtimeMs < workingIdleMs) {
+          didChange = setCodexWorking(session.id);
+          // Preserve the real activity clock — setCodexWorking sets
+          // updated_at to now, but idle detection must measure from
+          // the last rollout write, not the recovery time.
+          if (didChange) {
+            const rolloutTime = new Date(mtimeMs).toISOString();
+            stmts.restoreSessionUpdatedAt.run(rolloutTime, session.id, rolloutTime);
+          }
+        }
+      } catch {
+        // stat failure — leave the current state alone.
       }
     }
     if (didChange) {

@@ -64,6 +64,8 @@
  * ## Top-level implementation landmarks
  * - `EMPTY_FORM` (variable) — top-level declaration that helps orient code review and focused test
  *   selection.
+ * - `GatewayUsage` (function) — top-level declaration that helps orient code review and focused
+ *   test selection.
  * - `REMOTE_PROVIDER_ORDER` (variable) — top-level declaration that helps orient code review and
  *   focused test selection.
  * - `RemoteSources` (function) — top-level declaration that helps orient code review and focused
@@ -242,13 +244,20 @@ const EMPTY_FORM: RemoteSourceInput = {
   identity_file: "",
   remote_home: "",
   remote_codex_home: "",
+  remote_codex_home_alt: "",
   remote_agy_home: "",
   remote_agy_home_alt: "",
+  remote_opencode_home: "",
+  remote_magpie_bin: "",
+  remote_magpie_gateways: "",
   enabled: true,
 };
 
-/** Order in which per-provider status chips are shown. */
-const REMOTE_PROVIDER_ORDER: RemoteProvider[] = ["claude", "codex", "agy"];
+/**
+ * Order in which per-provider status chips are shown. OpenCode is an optional
+ * collector: it only appears for a source configured with an OpenCode directory.
+ */
+const REMOTE_PROVIDER_ORDER: RemoteProvider[] = ["claude", "codex", "agy", "opencode"];
 
 /** Compact status pill for a source's last-known sync state. */
 function StatusPill({ status }: { status: RemoteSource["status"] }) {
@@ -271,6 +280,36 @@ function StatusPill({ status }: { status: RemoteSource["status"] }) {
         className={`w-1.5 h-1.5 rounded-full bg-current ${s.pulse ? "animate-pulse-dot" : ""}`}
       />
       {s.label}
+    </span>
+  );
+}
+
+/**
+ * How the last sync read a source's magpie gateways: one entry per gateway, or
+ * why none could be read. A gateway that failed is shown with its reason.
+ */
+function GatewayUsage({
+  result,
+}: {
+  result: NonNullable<RemoteSource["last_sync_counts"]>["magpie_gateways"];
+}) {
+  const { t } = useTranslation("settings");
+  const gateways = result?.gateways ?? [];
+  return (
+    <span className={result?.status === "error" ? "text-red-300 break-words" : undefined}>
+      {t("remoteSources.gatewayUsage", "Gateway usage")}:{" "}
+      {gateways.length
+        ? gateways
+            .map((gateway) =>
+              gateway.status === "ok"
+                ? t("remoteSources.gatewayOk", "{{port}}: ok", { port: gateway.port })
+                : t("remoteSources.gatewayFailed", "{{port}}: {{error}}", {
+                    port: gateway.port,
+                    error: gateway.error || t("remoteSources.providerStatus.error", "error"),
+                  })
+            )
+            .join(" · ")
+        : result?.error || t("remoteSources.providerStatus.error", "error")}
     </span>
   );
 }
@@ -375,8 +414,12 @@ export function RemoteSources() {
       identity_file: s.identity_file || "",
       remote_home: s.remote_home || "",
       remote_codex_home: s.remote_codex_home || "",
+      remote_codex_home_alt: s.remote_codex_home_alt || "",
       remote_agy_home: s.remote_agy_home || "",
       remote_agy_home_alt: s.remote_agy_home_alt || "",
+      remote_opencode_home: s.remote_opencode_home || "",
+      remote_magpie_bin: s.remote_magpie_bin || "",
+      remote_magpie_gateways: s.remote_magpie_gateways || "",
       enabled: s.enabled,
     });
     setEditingId(s.id);
@@ -401,9 +444,20 @@ export function RemoteSources() {
       identity_file: form.identity_file?.trim() ? form.identity_file.trim() : null,
       remote_home: form.remote_home?.trim() ? form.remote_home.trim() : null,
       remote_codex_home: form.remote_codex_home?.trim() ? form.remote_codex_home.trim() : null,
+      remote_codex_home_alt: form.remote_codex_home_alt?.trim()
+        ? form.remote_codex_home_alt.trim()
+        : null,
       remote_agy_home: form.remote_agy_home?.trim() ? form.remote_agy_home.trim() : null,
       remote_agy_home_alt: form.remote_agy_home_alt?.trim()
         ? form.remote_agy_home_alt.trim()
+        : null,
+      // Blank collectors are switched off: null clears them on the server.
+      remote_opencode_home: form.remote_opencode_home?.trim()
+        ? form.remote_opencode_home.trim()
+        : null,
+      remote_magpie_bin: form.remote_magpie_bin?.trim() ? form.remote_magpie_bin.trim() : null,
+      remote_magpie_gateways: form.remote_magpie_gateways?.trim()
+        ? form.remote_magpie_gateways.trim()
         : null,
       enabled: form.enabled,
     };
@@ -755,6 +809,31 @@ export function RemoteSources() {
               </p>
             </div>
             <div className="sm:col-span-2">
+              <label
+                htmlFor="remote-source-codex-home-alt"
+                className="block text-xs text-gray-500 mb-1"
+              >
+                {t("remoteSources.fieldRemoteCodexHomeAlt", "Second Codex home (optional)")}
+              </label>
+              <input
+                id="remote-source-codex-home-alt"
+                className="input w-full font-mono"
+                aria-describedby="remote-source-codex-home-alt-hint"
+                placeholder="/home/other-user/.codex"
+                value={form.remote_codex_home_alt ?? ""}
+                onChange={(e) => setForm((f) => ({ ...f, remote_codex_home_alt: e.target.value }))}
+              />
+              <p
+                id="remote-source-codex-home-alt-hint"
+                className="mt-1 text-[11px] text-gray-500 leading-snug"
+              >
+                {t(
+                  "remoteSources.fieldRemoteCodexHomeAltHint",
+                  "Another OS user's Codex home on the same machine (an absolute path); its sessions merge into this source. Leave blank when the machine has only one install."
+                )}
+              </p>
+            </div>
+            <div className="sm:col-span-2">
               <label htmlFor="remote-source-agy-home" className="block text-xs text-gray-500 mb-1">
                 {t("remoteSources.fieldRemoteAgyHome", "Remote Antigravity home (optional)")}
               </label>
@@ -798,6 +877,81 @@ export function RemoteSources() {
                 {t(
                   "remoteSources.fieldRemoteAgyHomeAltHint",
                   "Another OS user's Antigravity home on the same machine; its summaries merge into this source. Leave blank when the machine has only one install."
+                )}
+              </p>
+            </div>
+            <div className="sm:col-span-2">
+              <label
+                htmlFor="remote-source-opencode-home"
+                className="block text-xs text-gray-500 mb-1"
+              >
+                {t("remoteSources.fieldRemoteOpencodeHome", "OpenCode data directory (optional)")}
+              </label>
+              <input
+                id="remote-source-opencode-home"
+                className="input w-full font-mono"
+                aria-describedby="remote-source-opencode-home-hint"
+                placeholder="~/.local/share/opencode"
+                value={form.remote_opencode_home ?? ""}
+                onChange={(e) => setForm((f) => ({ ...f, remote_opencode_home: e.target.value }))}
+              />
+              <p
+                id="remote-source-opencode-home-hint"
+                className="mt-1 text-[11px] text-gray-500 leading-snug"
+              >
+                {t(
+                  "remoteSources.fieldRemoteOpencodeHomeHint",
+                  "Collects the login user's OpenCode sessions: titles, directories, token usage, your prompts and tool calls. Leave blank to skip OpenCode. Needs python3 on the remote machine."
+                )}
+              </p>
+            </div>
+            <div className="sm:col-span-2">
+              <label
+                htmlFor="remote-source-magpie-bin"
+                className="block text-xs text-gray-500 mb-1"
+              >
+                {t("remoteSources.fieldRemoteMagpieBin", "magpie binary (optional)")}
+              </label>
+              <input
+                id="remote-source-magpie-bin"
+                className="input w-full font-mono"
+                aria-describedby="remote-source-magpie-bin-hint"
+                placeholder="~/.local/bin/magpie"
+                value={form.remote_magpie_bin ?? ""}
+                onChange={(e) => setForm((f) => ({ ...f, remote_magpie_bin: e.target.value }))}
+              />
+              <p
+                id="remote-source-magpie-bin-hint"
+                className="mt-1 text-[11px] text-gray-500 leading-snug"
+              >
+                {t(
+                  "remoteSources.fieldRemoteMagpieBinHint",
+                  "Runs magpie sessions --json as the login user on every sync, to add token usage to this machine's Antigravity sessions. Leave blank to skip."
+                )}
+              </p>
+            </div>
+            <div className="sm:col-span-2">
+              <label
+                htmlFor="remote-source-magpie-gateways"
+                className="block text-xs text-gray-500 mb-1"
+              >
+                {t("remoteSources.fieldRemoteMagpieGateways", "magpie gateways (optional)")}
+              </label>
+              <input
+                id="remote-source-magpie-gateways"
+                className="input w-full font-mono"
+                aria-describedby="remote-source-magpie-gateways-hint"
+                placeholder="3425, 3426"
+                value={form.remote_magpie_gateways ?? ""}
+                onChange={(e) => setForm((f) => ({ ...f, remote_magpie_gateways: e.target.value }))}
+              />
+              <p
+                id="remote-source-magpie-gateways-hint"
+                className="mt-1 text-[11px] text-gray-500 leading-snug"
+              >
+                {t(
+                  "remoteSources.fieldRemoteMagpieGatewaysHint",
+                  "Loopback ports of this machine's magpie gateways, like 3425 or 3425,3426. On every sync their per-request usage is read for the Analytics page, in place of what the transcripts of Claude Code, Codex and OpenCode hold. Leave blank to read transcripts only. Needs python3 on the remote machine."
                 )}
               </p>
             </div>
@@ -865,14 +1019,21 @@ export function RemoteSources() {
                 ? t("remoteSources.providerCodex", "Codex")
                 : provider === "agy"
                   ? t("remoteSources.providerAgy", "Antigravity")
-                  : t("remoteSources.providerClaude", "Claude Code");
+                  : provider === "opencode"
+                    ? t("remoteSources.providerOpencode", "OpenCode")
+                    : t("remoteSources.providerClaude", "Claude Code");
             /** Last sync state of one provider for this source; idle when unknown. */
             const providerState = (provider: RemoteProvider): RemoteProviderStatus =>
               (provider === "codex"
                 ? s.codex_status
                 : provider === "agy"
                   ? s.agy_status
-                  : s.claude_status) || "idle";
+                  : provider === "opencode"
+                    ? s.opencode_status
+                    : s.claude_status) || "idle";
+            /** Whether this source is set up to collect a provider's data. */
+            const collects = (provider: RemoteProvider) =>
+              provider !== "opencode" || !!s.remote_opencode_home;
             /**
              * Chip classes for a sync state: green for ok, gray for unavailable, red for error,
              * amber while syncing.
@@ -917,12 +1078,20 @@ export function RemoteSources() {
                     </div>
                     <div className="mt-1.5 flex flex-wrap gap-1.5">
                       {REMOTE_PROVIDER_ORDER.map((provider) => {
-                        const home =
+                        if (!collects(provider)) return null;
+                        const mainHome =
                           provider === "codex"
                             ? s.remote_codex_home || "~/.codex"
                             : provider === "agy"
                               ? s.remote_agy_home || "~/.gemini/antigravity-cli"
-                              : s.remote_home || "~/.claude";
+                              : provider === "opencode"
+                                ? s.remote_opencode_home || ""
+                                : s.remote_home || "~/.claude";
+                        // A second Codex home (another OS user) collects beside the main one.
+                        const home =
+                          provider === "codex" && s.remote_codex_home_alt
+                            ? `${mainHome} + ${s.remote_codex_home_alt}`
+                            : mainHome;
                         const state = providerState(provider);
                         return (
                           <span
@@ -957,10 +1126,11 @@ export function RemoteSources() {
                     {s.last_sync_counts?.providers && (
                       <div className="mt-1 flex flex-wrap gap-x-3 gap-y-1 text-[10px] text-gray-500">
                         {REMOTE_PROVIDER_ORDER.map((provider) => {
+                          if (!collects(provider)) return null;
                           const details = s.last_sync_counts?.providers?.[provider];
                           if (!details) return null;
                           return (
-                            <span key={provider}>
+                            <span key={provider} title={details.error || undefined}>
                               {providerTitle(provider)}:{" "}
                               {details.status === "ok"
                                 ? t("remoteSources.providerSessions", "{{n}} sessions", {
@@ -973,6 +1143,26 @@ export function RemoteSources() {
                             </span>
                           );
                         })}
+                        {s.remote_magpie_bin && s.last_sync_counts?.magpie && (
+                          <span
+                            className={
+                              s.last_sync_counts.magpie.status === "error"
+                                ? "text-red-300 break-words"
+                                : undefined
+                            }
+                          >
+                            {t("remoteSources.magpieUsage", "Antigravity usage")}:{" "}
+                            {s.last_sync_counts.magpie.status === "ok"
+                              ? t("remoteSources.providerSessions", "{{n}} sessions", {
+                                  n: s.last_sync_counts.magpie.sessions_updated || 0,
+                                })
+                              : s.last_sync_counts.magpie.error ||
+                                t("remoteSources.providerStatus.error", "error")}
+                          </span>
+                        )}
+                        {s.remote_magpie_gateways && s.last_sync_counts?.magpie_gateways && (
+                          <GatewayUsage result={s.last_sync_counts.magpie_gateways} />
+                        )}
                       </div>
                     )}
                     {(s.status === "error" || s.status === "syncing") && s.last_error && (

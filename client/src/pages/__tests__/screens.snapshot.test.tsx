@@ -129,6 +129,8 @@
  *   preserve the observable contract or update the test with rationale.
  * - `Run` — executable behavior named by this suite; preserve the observable contract or update the
  *   test with rationale.
+ * - `says when token usage comes from gateways, and when a read is overdue` — executable behavior
+ *   named by this suite; preserve the observable contract or update the test with rationale.
  * - `screen snapshots` — executable behavior named by this suite; preserve the observable contract
  *   or update the test with rationale.
  * - `scrolls to the section a deep link names` — executable behavior named by this suite; preserve
@@ -1235,6 +1237,76 @@ describe("screen snapshots", () => {
     expect(row.getByRole("cell", { name: "25" })).toBeInTheDocument();
     expect(screen.getByText(/dates for 25 tokens/i)).toBeInTheDocument();
     expect(screen.getByRole("heading", { name: "Tokens by model" })).toBeInTheDocument();
+  });
+  it("says when token usage comes from gateways, and when a read is overdue", async () => {
+    const baseline = await vi.mocked(api.analytics.get)();
+    type GatewayUsage = NonNullable<Awaited<ReturnType<typeof api.analytics.get>>["gateway_usage"]>;
+    const sources: GatewayUsage["sources"] = [
+      {
+        source: "local",
+        label: null,
+        status: "ok",
+        stale: false,
+        last_sync_at: "2026-06-10T07:00:00.000Z",
+        error: null,
+        gateways: 1,
+      },
+      {
+        source: "src_box",
+        label: "Box",
+        status: "ok",
+        stale: false,
+        last_sync_at: "2026-06-10T06:59:00.000Z",
+        error: null,
+        gateways: 2,
+      },
+    ];
+    const original = vi.mocked(api.analytics.get).getMockImplementation();
+    try {
+      vi.mocked(api.analytics.get).mockResolvedValue({
+        ...baseline,
+        gateway_usage: { applies: true, stale: false, sources },
+      });
+      const { unmount } = render(
+        <MemoryRouter initialEntries={["/analytics?tab=tokens"]}>
+          <Analytics />
+        </MemoryRouter>
+      );
+      // The last read is the newest one across the sources in scope.
+      const note = await screen.findByText(
+        /Token usage on this machine, Box is read from magpie gateways instead of transcripts/
+      );
+      expect(note.textContent).toMatch(/\(last read 07:00( AM)?\)\.$/);
+      expect(note).toHaveClass("text-gray-400");
+      unmount();
+
+      vi.mocked(api.analytics.get).mockResolvedValue({
+        ...baseline,
+        gateway_usage: {
+          applies: true,
+          stale: true,
+          sources: [
+            { ...sources[0]!, status: "error", stale: true, error: "connection refused" },
+            { ...sources[1]!, stale: true, last_sync_at: "2026-06-09T06:59:00.000Z" },
+            { ...sources[1]!, source: "src_new", label: null, stale: true, last_sync_at: null },
+          ],
+        },
+      });
+      render(
+        <MemoryRouter initialEntries={["/analytics?tab=tokens"]}>
+          <Analytics />
+        </MemoryRouter>
+      );
+      // Each overdue source is named with its reason: failed, late, never read.
+      const warning = await screen.findByText(/Magpie gateway usage is out of date/);
+      expect(warning).toHaveClass("text-red-300");
+      expect(warning.textContent).toMatch(
+        /^Magpie gateway usage is out of date \(this machine: connection refused; Box: last read 06:59( AM)?; src_new: not read yet\): tokens and cost may lag behind\.$/
+      );
+      expect(screen.queryByText(/is read from magpie gateways/)).toBeNull();
+    } finally {
+      if (original) vi.mocked(api.analytics.get).mockImplementation(original);
+    }
   });
   it("links token chart, model treemap, metric selection and the annual calendar", async () => {
     const baseline = await vi.mocked(api.analytics.get)();

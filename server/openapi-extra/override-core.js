@@ -307,6 +307,9 @@ const paths = {
         "Tokens and costs use recorded call times when available. `estimated_tokens` identifies " +
         "usage assigned to session start, and `tokens_by_model` groups usage by provider and model. " +
         "The local Codex scope includes compressed rollouts before their sessions are imported. " +
+        "For a source with magpie gateways configured, the Claude Code, Codex and OpenCode usage " +
+        "in scope is read from those gateways rather than from transcripts, at the cost the " +
+        "gateway billed; `gateway_usage` names those sources and how recent their reads are. " +
         "Pass `time_zone` for token day boundaries. Pass `tz_offset` as " +
         "the minutes value from JS `Date.prototype.getTimezoneOffset()` (e.g. `420` for " +
         "PDT). When omitted or non-numeric, the server buckets in UTC.",

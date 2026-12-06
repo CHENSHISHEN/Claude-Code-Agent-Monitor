@@ -190,6 +190,10 @@ async function showRemote({ args }) {
     ["Identity", s.identity_file || c.dim("ssh default")],
     ["Claude home", s.remote_home || c.dim("~/.claude")],
     ["Codex home", s.remote_codex_home || c.dim("~/.codex")],
+    s.remote_codex_home_alt ? ["Codex home (2nd)", s.remote_codex_home_alt] : null,
+    s.remote_opencode_home ? ["OpenCode home", s.remote_opencode_home] : null,
+    s.remote_magpie_bin ? ["magpie", s.remote_magpie_bin] : null,
+    s.remote_magpie_gateways ? ["magpie gateways", s.remote_magpie_gateways] : null,
     ["Sessions", String(s.session_count ?? 0)],
     [
       "Last sync",

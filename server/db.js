@@ -379,6 +379,9 @@ db.exec(`
     cache_write_input_tokens INTEGER NOT NULL DEFAULT 0,
     output_tokens INTEGER NOT NULL DEFAULT 0,
     reasoning_output_tokens INTEGER NOT NULL DEFAULT 0,
+    -- Set once a cursor's opening snapshot is known to have been counted as
+    -- the rollout's own call; see server/lib/inherited-usage-repair.js.
+    opening_unrepaired INTEGER NOT NULL DEFAULT 0,
     updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ', 'now'))
   );
 
@@ -471,12 +474,12 @@ db.exec(`
   ON events(session_id, event_type, json_extract(data, '$.uuid'))
   WHERE json_valid(data) = 1
     AND event_type IN ('RemoteToolEvent', 'RemoteTurn');
-  -- Subagent JSONL import dedups each tool event with
-  -- "WHERE agent_id = ? AND event_type = ? AND data LIKE '%tool_use_id%'".
-  -- Without an agent_id index that is a full events-table scan per tool event;
+  -- Subagent JSONL import reads each subagent's recorded tool events once with
+  -- "WHERE agent_id = ? AND event_type IN ('PreToolUse', 'PostToolUse')".
+  -- Without an agent_id index that is a full events-table scan per subagent;
   -- on a large DB a single re-import (e.g. the startup sync sweep re-touching a
   -- session with many subagents) becomes tens of seconds and blocks the event
-  -- loop. This composite narrows each dedup to the agent's events of that type.
+  -- loop. This composite narrows the read to the agent's own tool events.
   CREATE INDEX IF NOT EXISTS idx_events_agent_type ON events(agent_id, event_type);
   -- The agent and session lists compute "last activity" with a correlated
   -- MAX(created_at) per row; without these the subquery walks every event of
@@ -1373,13 +1376,18 @@ db.exec(`
     identity_file TEXT,
     remote_home TEXT,
     remote_codex_home TEXT,
+    remote_codex_home_alt TEXT,
     remote_agy_home TEXT,
     remote_agy_home_alt TEXT,
+    remote_opencode_home TEXT,
+    remote_magpie_bin TEXT,
+    remote_magpie_gateways TEXT,
     enabled INTEGER NOT NULL DEFAULT 1,
     status TEXT NOT NULL DEFAULT 'idle' CHECK(status IN ('idle','syncing','ok','error')),
     claude_status TEXT,
     codex_status TEXT,
     agy_status TEXT,
+    opencode_status TEXT,
     last_error TEXT,
     last_sync_at TEXT,
     last_sync_counts TEXT,
@@ -1418,10 +1426,71 @@ try {
   db.prepare("ALTER TABLE remote_sources ADD COLUMN remote_agy_home_alt TEXT").run();
 }
 try {
+  db.prepare("SELECT remote_codex_home_alt FROM remote_sources LIMIT 1").get();
+} catch {
+  db.prepare("ALTER TABLE remote_sources ADD COLUMN remote_codex_home_alt TEXT").run();
+}
+try {
   db.prepare("SELECT agy_status FROM remote_sources LIMIT 1").get();
 } catch {
   db.prepare("ALTER TABLE remote_sources ADD COLUMN agy_status TEXT").run();
 }
+// Optional collectors on a source: OpenCode's local store, the login user's
+// magpie binary (Antigravity usage), that machine's magpie gateways (per-request
+// usage, see lib/gateway-usage.js), and the OpenCode leg's own sync state.
+// All nullable — a source that configures neither behaves exactly as before.
+for (const column of [
+  "remote_opencode_home",
+  "remote_magpie_bin",
+  "remote_magpie_gateways",
+  "opencode_status",
+]) {
+  try {
+    db.prepare(`SELECT ${column} FROM remote_sources LIMIT 1`).get();
+  } catch {
+    db.prepare(`ALTER TABLE remote_sources ADD COLUMN ${column} TEXT`).run();
+  }
+}
+
+// Token usage as the magpie gateways metered it, one row per request. It is a
+// copy of each gateway's own listing, kept per source machine and loopback
+// port, and holds only usage fields. `gateway_sync_state` records when each
+// gateway was last read, so a late or failing read can be shown as such.
+db.exec(`
+  CREATE TABLE IF NOT EXISTS gateway_usage (
+    source TEXT NOT NULL,
+    port INTEGER NOT NULL,
+    at INTEGER NOT NULL,
+    agent TEXT NOT NULL,
+    model TEXT NOT NULL,
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    cache_read_tokens INTEGER NOT NULL DEFAULT 0,
+    cache_write_tokens INTEGER NOT NULL DEFAULT 0,
+    -- The dashboard provider this agent's usage is reported under; NULL for
+    -- agents the dashboard does not report from gateway rows.
+    provider TEXT,
+    cost REAL NOT NULL DEFAULT 0,
+    status INTEGER NOT NULL DEFAULT 0,
+    session_id TEXT,
+    kind TEXT,
+    PRIMARY KEY (source, port, at, agent, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens)
+  ) WITHOUT ROWID;
+
+  CREATE INDEX IF NOT EXISTS idx_gateway_usage_provider
+    ON gateway_usage(source, provider, at);
+
+  CREATE TABLE IF NOT EXISTS gateway_sync_state (
+    source TEXT NOT NULL,
+    port INTEGER NOT NULL,
+    last_sync_at INTEGER,
+    last_full_at INTEGER,
+    status TEXT NOT NULL DEFAULT 'ok',
+    last_error TEXT,
+    row_count INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (source, port)
+  );
+`);
 
 // Migrate webhook_targets for first-class providers. Earlier installs created
 // the table with a 4-value `type` CHECK (slack/discord/teams/generic) and no
@@ -1538,6 +1607,20 @@ try {
   db.prepare(
     "ALTER TABLE token_usage ADD COLUMN baseline_cache_write INTEGER NOT NULL DEFAULT 0"
   ).run();
+}
+
+// Migrate: flag Codex ingest cursors that predate the opening-snapshot rule.
+// An earlier build counted a resumed rollout's whole opening total, which
+// carries what the thread's earlier segments had already used. The one-time
+// repair (server/lib/inherited-usage-repair.js) revisits exactly these cursors;
+// cursors written since start out cleared.
+try {
+  db.prepare("SELECT opening_unrepaired FROM codex_ingest_state LIMIT 1").get();
+} catch {
+  db.prepare(
+    "ALTER TABLE codex_ingest_state ADD COLUMN opening_unrepaired INTEGER NOT NULL DEFAULT 0"
+  ).run();
+  db.prepare("UPDATE codex_ingest_state SET opening_unrepaired = 1").run();
 }
 
 // Migrate: re-key token_usage by pricing dimensions (speed / inference_geo /
@@ -1697,7 +1780,17 @@ db.prepare(
               )
             )
             OR (
-              COALESCE(sessions.provider, 'claude') NOT IN ('codex', 'agy')
+              COALESCE(sessions.provider, 'claude') = 'opencode'
+              AND (
+                COALESCE(rs.opencode_status, rs.status) IN ('error', 'unavailable')
+                OR (
+                  COALESCE(rs.opencode_status, rs.status) = 'syncing'
+                  AND rs.updated_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 hour')
+                )
+              )
+            )
+            OR (
+              COALESCE(sessions.provider, 'claude') NOT IN ('codex', 'agy', 'opencode')
               AND (
                 COALESCE(rs.claude_status, rs.status) IN ('error', 'unavailable')
                 OR (
@@ -1882,6 +1975,18 @@ const stmts = {
   insertAgySession: db.prepare(
     "INSERT INTO sessions (id, name, status, cwd, model, provider, source, started_at, ended_at, updated_at, metadata, card_prompt_preview) VALUES (?, ?, ?, ?, ?, 'agy', ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), ?, ?)"
   ),
+  // OpenCode sessions come from a snapshot of its local store on a remote
+  // source (see lib/opencode-ingest.js) and take the same one-statement insert.
+  // Unlike updateSession, the update below is not COALESCE-based: the snapshot
+  // is the whole truth for an OpenCode session, so the title, status and end
+  // time (including clearing it when the session is running again) are written
+  // as given.
+  insertOpencodeSession: db.prepare(
+    "INSERT INTO sessions (id, name, status, cwd, model, provider, source, started_at, ended_at, updated_at, metadata, card_prompt_preview) VALUES (?, ?, ?, ?, ?, 'opencode', ?, ?, ?, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), ?, ?)"
+  ),
+  updateOpencodeSession: db.prepare(
+    "UPDATE sessions SET name = ?, status = ?, cwd = ?, model = ?, ended_at = ?, metadata = ?, card_prompt_preview = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?"
+  ),
   updateSession: db.prepare(
     "UPDATE sessions SET name = COALESCE(?, name), status = COALESCE(?, status), ended_at = COALESCE(?, ended_at), metadata = COALESCE(?, metadata), updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?"
   ),
@@ -1951,8 +2056,8 @@ const stmts = {
   getRemoteSource: db.prepare("SELECT * FROM remote_sources WHERE id = ?"),
   insertRemoteSource: db.prepare(
     `INSERT INTO remote_sources (
-       id, label, host, ssh_port, identity_file, remote_home, remote_codex_home, remote_agy_home, remote_agy_home_alt, enabled
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+       id, label, host, ssh_port, identity_file, remote_home, remote_codex_home, remote_codex_home_alt, remote_agy_home, remote_agy_home_alt, enabled
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ),
   updateRemoteSource: db.prepare(
     `UPDATE remote_sources SET
@@ -1962,6 +2067,7 @@ const stmts = {
        identity_file = ?,
        remote_home = ?,
        remote_codex_home = ?,
+       remote_codex_home_alt = ?,
        remote_agy_home = ?,
        remote_agy_home_alt = ?,
        enabled = COALESCE(?, enabled),
@@ -1988,6 +2094,64 @@ const stmts = {
        claude_status = ?, codex_status = ?, agy_status = ?,
        updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
      WHERE id = ?`
+  ),
+
+  // The optional collectors are edited on their own so the positional INSERT
+  // and UPDATE above keep their argument lists.
+  updateRemoteSourceCollectors: db.prepare(
+    `UPDATE remote_sources SET
+       remote_opencode_home = ?, remote_magpie_bin = ?, remote_magpie_gateways = ?,
+       updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+     WHERE id = ?`
+  ),
+  setRemoteSourceOpencodeStatus: db.prepare(
+    `UPDATE remote_sources SET
+       opencode_status = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+     WHERE id = ?`
+  ),
+
+  // Gateway-metered usage (lib/gateway-usage.js). Args, in order:
+  //   source, port, at, agent, model, input, output, cache_read, cache_write,
+  //   provider, cost, status, session_id, kind
+  insertGatewayUsage: db.prepare(`
+    INSERT OR IGNORE INTO gateway_usage (
+      source, port, at, agent, model, input_tokens, output_tokens,
+      cache_read_tokens, cache_write_tokens, provider, cost, status, session_id, kind
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `),
+  // A sync replaces what it re-read: everything from the listing's oldest row on.
+  // Args: source, port, at.
+  deleteGatewayUsageSince: db.prepare(
+    `DELETE FROM gateway_usage WHERE source = ? AND port = ? AND at >= ?`
+  ),
+  // Args: source, port. A NULL port selects every gateway of that source.
+  deleteGatewayUsage: db.prepare(
+    `DELETE FROM gateway_usage WHERE source = ? AND (? IS NULL OR port = ?)`
+  ),
+  getGatewaySyncState: db.prepare(`SELECT * FROM gateway_sync_state WHERE source = ? AND port = ?`),
+  listGatewaySyncStates: db.prepare(
+    `SELECT * FROM gateway_sync_state WHERE source = ? ORDER BY port ASC`
+  ),
+  countGatewayUsage: db.prepare(
+    `SELECT COUNT(*) AS n FROM gateway_usage WHERE source = ? AND port = ?`
+  ),
+  // Args: source, port, last_sync_at, last_full_at, row_count.
+  setGatewaySyncResult: db.prepare(`
+    INSERT INTO gateway_sync_state (source, port, last_sync_at, last_full_at, status, last_error, row_count)
+    VALUES (?, ?, ?, ?, 'ok', NULL, ?)
+    ON CONFLICT(source, port) DO UPDATE SET
+      last_sync_at = excluded.last_sync_at, last_full_at = excluded.last_full_at,
+      status = 'ok', last_error = NULL, row_count = excluded.row_count
+  `),
+  // Args: source, port, last_error. A failed read keeps the last success.
+  setGatewaySyncError: db.prepare(`
+    INSERT INTO gateway_sync_state (source, port, status, last_error)
+    VALUES (?, ?, 'error', ?)
+    ON CONFLICT(source, port) DO UPDATE SET status = 'error', last_error = excluded.last_error
+  `),
+  // Args: source, port. A NULL port selects every gateway of that source.
+  deleteGatewaySyncState: db.prepare(
+    `DELETE FROM gateway_sync_state WHERE source = ? AND (? IS NULL OR port = ?)`
   ),
 
   getAgent: db.prepare("SELECT * FROM agents WHERE id = ?"),
@@ -2106,7 +2270,17 @@ const stmts = {
            )
          )
          OR (
-           COALESCE(s.provider, 'claude') NOT IN ('codex', 'agy')
+           COALESCE(s.provider, 'claude') = 'opencode'
+           AND (
+             COALESCE(rs.opencode_status, rs.status) IN ('error', 'unavailable')
+             OR (
+               COALESCE(rs.opencode_status, rs.status) = 'syncing'
+               AND rs.updated_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-' || ? || ' minutes')
+             )
+           )
+         )
+         OR (
+           COALESCE(s.provider, 'claude') NOT IN ('codex', 'agy', 'opencode')
            AND (
              COALESCE(rs.claude_status, rs.status) IN ('error', 'unavailable')
              OR (
@@ -2127,6 +2301,17 @@ const stmts = {
   listEvents: db.prepare("SELECT * FROM events ORDER BY created_at DESC, id DESC LIMIT ? OFFSET ?"),
   listEventsBySession: db.prepare(
     "SELECT * FROM events WHERE session_id = ? ORDER BY created_at DESC, id DESC"
+  ),
+  // OpenCode events carry a stable `data.event_key` (the message or tool call
+  // id), so a re-import can update an existing row in place — a tool call that
+  // finished, a prompt that was edited — instead of appending a duplicate.
+  listSessionOpencodeEvents: db.prepare(
+    `SELECT id, event_type, json_extract(data, '$.event_key') AS event_key, tool_name, summary,
+            json_extract(data, '$.status') AS status
+     FROM events WHERE session_id = ? AND event_type IN ('opencode_user_message', 'opencode_tool_call')`
+  ),
+  updateEventContent: db.prepare(
+    "UPDATE events SET tool_name = ?, summary = ?, data = ? WHERE id = ?"
   ),
   // Task progress reads `data` only from TaskCreated / TaskCompleted rows;
   // lifecycle rows act purely as owner boundaries (see observationFromEvent

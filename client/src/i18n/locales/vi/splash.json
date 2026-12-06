@@ -23,7 +23,7 @@
     },
     "both": {
       "label": "Tất cả",
-      "description": "Tất cả phiên Claude Code, Cursor, Codex và Antigravity, mức sử dụng và chi phí."
+      "description": "Tất cả phiên Claude Code, Cursor, Codex, Antigravity và OpenCode, mức sử dụng và chi phí."
     },
     "continue": "Tiếp tục đến bảng điều khiển"
   },

@@ -325,6 +325,8 @@ export const STATUS_TO_EVENT_TYPES: Record<string, string[]> = {
     "codex_user_message",
     "codex_task_started",
     "codex_tool_call",
+    "opencode_user_message",
+    "opencode_tool_call",
   ],
   waiting: [
     "PostToolUse",

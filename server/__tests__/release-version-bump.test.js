@@ -192,7 +192,7 @@ describe("release surface planning", () => {
 });
 
 describe("previous version sweep", () => {
-  it("reports forgotten shipping values while allowing dependencies, specs, and pre-version history", () => {
+  it("reports forgotten shipping values while allowing deliberate references", () => {
     const root = fs.mkdtempSync(path.join(os.tmpdir(), "ccam-release-sweep-"));
     write(root, "forgotten.yaml", "image: ccam-dashboard:2.3.0\n");
     write(root, "other-release.yaml", "image: example:12.3.0\n");
@@ -203,6 +203,8 @@ describe("previous version sweep", () => {
     write(root, "server/__tests__/release-version-bump.test.js", 'fixture = "2.3.0";\n');
     write(root, "docs/superpowers/specs/history.md", "2.3.0 design example\n");
     write(root, "docs/HISTORY.md", "pre-v2.3.0 sessions used the old schema\n");
+    write(root, "CHANGELOG.md", "## [2.3.0] - 2026-01-02\n");
+    write(root, ".github/workflows/cla.yml", "        uses: example/action@v2.3.0\n");
 
     assert.deepEqual(
       findUnexpectedPreviousVersion({
@@ -218,6 +220,8 @@ describe("previous version sweep", () => {
           "server/__tests__/release-version-bump.test.js",
           "docs/superpowers/specs/history.md",
           "docs/HISTORY.md",
+          "CHANGELOG.md",
+          ".github/workflows/cla.yml",
         ],
       }),
       [{ path: "forgotten.yaml", line: 1, text: "image: ccam-dashboard:2.3.0" }]

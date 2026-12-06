@@ -3,7 +3,7 @@
 openapi: 3.0.3
 info:
   title: Agent Dashboard for Claude Code, Cursor, and Codex API
-  version: 2.6.0
+  version: 2.6.2
   description: HTTP API for real-time Claude Code, Cursor, and Codex session monitoring, agent lifecycle tracking, analytics, provider-specific pricing, hooks ingestion, and workflow intelligence.
   contact:
     name: Son Nguyen
@@ -598,7 +598,7 @@ components:
         version:
           type: string
           description: Dashboard release version from package.json
-          example: 2.6.0
+          example: 2.6.2
         timestamp:
           type: string
           format: date-time
@@ -1254,6 +1254,60 @@ components:
         estimated_tokens:
           type: integer
           description: Token count attributed to session start because call time is unavailable.
+        gateway_usage:
+          type: object
+          description: Which sources in scope have their Claude Code, Codex and OpenCode usage read from magpie gateways instead of from transcripts (lib/gateway-usage.js), and how recent those reads are. Absent while DASHBOARD_GATEWAY_USAGE=0.
+          required:
+            - applies
+            - stale
+            - sources
+          properties:
+            applies:
+              type: boolean
+              description: True when at least one (source, provider) pair in scope is read from a gateway.
+            stale:
+              type: boolean
+              description: True when a source's last read failed or is more than 15 minutes old, so its numbers may lag.
+            sources:
+              type: array
+              items:
+                type: object
+                required:
+                  - source
+                  - label
+                  - status
+                  - stale
+                  - last_sync_at
+                  - error
+                  - gateways
+                properties:
+                  source:
+                    type: string
+                    description: Source id, or `local` for this machine.
+                    example: local
+                  label:
+                    type: string
+                    nullable: true
+                    description: Display name of a remote source; null for this machine.
+                  status:
+                    type: string
+                    enum:
+                      - ok
+                      - error
+                  stale:
+                    type: boolean
+                  last_sync_at:
+                    type: string
+                    nullable: true
+                    format: date-time
+                    description: Last successful read, or null before the first one.
+                  error:
+                    type: string
+                    nullable: true
+                    description: Why the last read failed, or null.
+                  gateways:
+                    type: integer
+                    description: How many gateways the source names.
         tokens_by_model:
           type: array
           items:
@@ -4742,7 +4796,7 @@ components:
               - local
     RemoteSource:
       type: object
-      description: A configured remote SSH machine the dashboard pulls Claude Code, Codex, and Antigravity (agy) history from. NO secrets are stored on this record — SSH authentication defers entirely to the host's SSH stack (ssh-agent, `~/.ssh/config`, and key files). `host` is an SSH destination (`user@host`) or a `~/.ssh/config` alias.
+      description: A configured remote SSH machine the dashboard pulls Claude Code, Codex, and Antigravity (agy) history from. It can also collect OpenCode sessions and Antigravity token usage (`magpie`) when the matching optional paths are set. NO secrets are stored on this record — SSH authentication defers entirely to the host's SSH stack (ssh-agent, `~/.ssh/config`, and key files). `host` is an SSH destination (`user@host`) or a `~/.ssh/config` alias.
       required:
         - id
         - label
@@ -4751,13 +4805,18 @@ components:
         - identity_file
         - remote_home
         - remote_codex_home
+        - remote_codex_home_alt
         - remote_agy_home
         - remote_agy_home_alt
+        - remote_opencode_home
+        - remote_magpie_bin
+        - remote_magpie_gateways
         - enabled
         - status
         - claude_status
         - codex_status
         - agy_status
+        - opencode_status
         - last_error
         - last_sync_at
         - last_sync_counts
@@ -4796,6 +4855,11 @@ components:
           nullable: true
           description: Optional remote Codex home to read rollout transcripts and native session titles from; null defaults to the remote `~/.codex`.
           example: ~/.codex
+        remote_codex_home_alt:
+          type: string
+          nullable: true
+          description: Optional second Codex home on the same machine (another OS user); null disables it. Its rollout transcripts are folded into the same source's Codex result.
+          example: /home/claude/.codex
         remote_agy_home:
           type: string
           nullable: true
@@ -4806,6 +4870,21 @@ components:
           nullable: true
           description: Optional second Antigravity home on the same machine (another OS user); null disables it. Its summary database and optional history.jsonl are folded into the same source.
           example: /home/claude/.gemini/antigravity-cli
+        remote_opencode_home:
+          type: string
+          nullable: true
+          description: Optional OpenCode data directory on the same machine; null disables the collector. Only session titles, directories, token usage, the user's prompts and tool-call summaries are read.
+          example: ~/.local/share/opencode
+        remote_magpie_bin:
+          type: string
+          nullable: true
+          description: Optional path to the remote `magpie` binary; its `sessions --json --limit 5000` output adds token usage to this source's Antigravity sessions. Null disables it.
+          example: ~/.local/bin/magpie
+        remote_magpie_gateways:
+          type: string
+          nullable: true
+          description: Loopback ports of the machine's magpie gateways, `3425` or `3425,3426`. On every sync their per-request usage is read for the Analytics page in place of the transcripts of Claude Code, Codex and OpenCode; the usage then carries the cost the gateway billed. Null reads transcripts only.
+          example: 3425,3426
         enabled:
           type: boolean
           description: Whether this source is eligible for scheduled/manual syncs.
@@ -4852,6 +4931,17 @@ components:
             - error
           description: Provider-specific Antigravity mirror state. `unavailable` means no summary database was found on an otherwise reachable source.
           example: ok
+        opencode_status:
+          type: string
+          nullable: true
+          enum:
+            - idle
+            - syncing
+            - ok
+            - unavailable
+            - error
+          description: OpenCode collector state. Null while no OpenCode directory is configured; `unavailable` means the store or python3 is missing on an otherwise reachable source.
+          example: ok
         last_error:
           type: string
           nullable: true
@@ -4867,7 +4957,7 @@ components:
           type: object
           nullable: true
           additionalProperties: true
-          description: Combined counters from the last sync plus optional provider-specific results for Claude Code and Codex, or null if never synced.
+          description: Combined counters from the last sync plus optional provider-specific results for Claude Code, Codex, Antigravity and OpenCode, and the outcomes of the magpie collector and of the machine's gateways, or null if never synced.
           example:
             imported: 9
             skipped: 41
@@ -4882,6 +4972,20 @@ components:
                 sessions_tagged: 50
               codex:
                 status: unavailable
+              opencode:
+                status: ok
+                imported: 2
+                sessions_tagged: 2
+            magpie:
+              status: ok
+              sessions_updated: 2
+            magpie_gateways:
+              status: ok
+              gateways:
+                - port: 3425
+                  status: ok
+                  period: today
+                  rows: 12
         created_at:
           type: string
           format: date-time
@@ -4923,6 +5027,10 @@ components:
           type: string
           description: Optional remote Codex home; defaults to the remote `~/.codex`.
           example: ~/.codex
+        remote_codex_home_alt:
+          type: string
+          description: Optional second Codex home on the same machine (another OS user); its rollouts are folded into this source.
+          example: /home/claude/.codex
         remote_agy_home:
           type: string
           description: Optional remote Antigravity home; defaults to the remote `~/.gemini/antigravity-cli`.
@@ -4931,6 +5039,19 @@ components:
           type: string
           description: Optional second Antigravity home on the same machine (another OS user); its summary database is folded into this source.
           example: /home/claude/.gemini/antigravity-cli
+        remote_opencode_home:
+          type: string
+          description: Optional OpenCode data directory; omit to leave OpenCode sessions uncollected. Needs python3 on the remote machine.
+          example: ~/.local/share/opencode
+        remote_magpie_bin:
+          type: string
+          description: Optional `magpie` binary that reports Antigravity token usage for the login user; omit to skip.
+          example: ~/.local/bin/magpie
+        remote_magpie_gateways:
+          type: string
+          nullable: true
+          description: Loopback ports of the machine's magpie gateways, like `3425` or `3425,3426`; omit or null to read transcripts only. Needs python3 on the remote machine.
+          example: 3425,3426
         enabled:
           type: boolean
           description: Whether the source is enabled for syncing (default true).
@@ -4961,6 +5082,10 @@ components:
           type: string
           nullable: true
           example: ~/.codex
+        remote_codex_home_alt:
+          type: string
+          nullable: true
+          example: /home/claude/.codex
         remote_agy_home:
           type: string
           nullable: true
@@ -4969,6 +5094,18 @@ components:
           type: string
           nullable: true
           example: /home/claude/.gemini/antigravity-cli
+        remote_opencode_home:
+          type: string
+          nullable: true
+          example: ~/.local/share/opencode
+        remote_magpie_bin:
+          type: string
+          nullable: true
+          example: ~/.local/bin/magpie
+        remote_magpie_gateways:
+          type: string
+          nullable: true
+          example: 3425,3426
         enabled:
           type: boolean
           example: false
@@ -6452,7 +6589,7 @@ paths:
 
         As with `/api/stats`, the top-level `agents_by_status` and `sessions_by_status` maps **omit statuses whose count is zero**. The `agent_types[].subagent_type` field may be `null` for the main agent / untyped subagents.
 
-        Tokens and costs use recorded call times when available. `estimated_tokens` identifies usage assigned to session start, and `tokens_by_model` groups usage by provider and model. The local Codex scope includes compressed rollouts before their sessions are imported. Pass `time_zone` for token day boundaries. Pass `tz_offset` as the minutes value from JS `Date.prototype.getTimezoneOffset()` (e.g. `420` for PDT). When omitted or non-numeric, the server buckets in UTC.
+        Tokens and costs use recorded call times when available. `estimated_tokens` identifies usage assigned to session start, and `tokens_by_model` groups usage by provider and model. The local Codex scope includes compressed rollouts before their sessions are imported. For a source with magpie gateways configured, the Claude Code, Codex and OpenCode usage in scope is read from those gateways rather than from transcripts, at the cost the gateway billed; `gateway_usage` names those sources and how recent their reads are. Pass `time_zone` for token day boundaries. Pass `tz_offset` as the minutes value from JS `Date.prototype.getTimezoneOffset()` (e.g. `420` for PDT). When omitted or non-numeric, the server buckets in UTC.
       parameters:
         - in: query
           name: granularity
@@ -11265,13 +11402,18 @@ paths:
                     identity_file: ~/.ssh/id_ed25519
                     remote_home: ~/.claude
                     remote_codex_home: ~/.codex
+                    remote_codex_home_alt: null
                     remote_agy_home: ~/.gemini/antigravity-cli
                     remote_agy_home_alt: null
+                    remote_opencode_home: null
+                    remote_magpie_bin: null
+                    remote_magpie_gateways: null
                     enabled: true
                     status: ok
                     claude_status: ok
                     codex_status: ok
                     agy_status: ok
+                    opencode_status: null
                     last_error: null
                     last_sync_at: '2026-07-22T18:41:55.117Z'
                     last_sync_counts:
@@ -11296,7 +11438,7 @@ paths:
       tags:
         - Remote Sources
       summary: Register a remote data source
-      description: 'Registers a remote SSH source. `label` and `host` are required; `host` is an SSH destination (`user@host`) or a `~/.ssh/config` alias. Optional `ssh_port`, `identity_file`, `remote_home`, `remote_codex_home`, `remote_agy_home`, `remote_agy_home_alt`, and `enabled` fine-tune the connection. No credentials are accepted or stored — auth defers to the host SSH stack. Returns the created source (201). Validation failures return 400 `{ error: { code, message } }` with one of the codes INVALID_LABEL, INVALID_HOST, INVALID_PORT, INVALID_IDENTITY_FILE, INVALID_REMOTE_HOME.'
+      description: 'Registers a remote SSH source. `label` and `host` are required; `host` is an SSH destination (`user@host`) or a `~/.ssh/config` alias. Optional `ssh_port`, `identity_file`, `remote_home`, `remote_codex_home`, `remote_agy_home`, `remote_agy_home_alt`, and `enabled` fine-tune the connection. No credentials are accepted or stored — auth defers to the host SSH stack. Returns the created source (201). Validation failures return 400 `{ error: { code, message } }` with one of the codes INVALID_LABEL, INVALID_HOST, INVALID_PORT, INVALID_IDENTITY_FILE, INVALID_REMOTE_HOME, INVALID_REMOTE_MAGPIE_GATEWAYS.'
       operationId: createRemoteSource
       requestBody:
         required: true
@@ -11319,8 +11461,12 @@ paths:
                   identity_file: ~/.ssh/id_ed25519
                   remote_home: ~/.claude
                   remote_codex_home: ~/.codex
+                  remote_codex_home_alt: null
                   remote_agy_home: ~/.gemini/antigravity-cli
                   remote_agy_home_alt: null
+                  remote_opencode_home: null
+                  remote_magpie_bin: null
+                  remote_magpie_gateways: null
                   enabled: true
       responses:
         '201':
@@ -11338,20 +11484,25 @@ paths:
                   identity_file: ~/.ssh/id_ed25519
                   remote_home: ~/.claude
                   remote_codex_home: ~/.codex
+                  remote_codex_home_alt: null
                   remote_agy_home: ~/.gemini/antigravity-cli
                   remote_agy_home_alt: null
+                  remote_opencode_home: null
+                  remote_magpie_bin: null
+                  remote_magpie_gateways: null
                   enabled: true
                   status: idle
                   claude_status: null
                   codex_status: null
                   agy_status: null
+                  opencode_status: null
                   last_error: null
                   last_sync_at: null
                   last_sync_counts: null
                   created_at: '2026-07-22T18:41:55.117Z'
                   updated_at: '2026-07-22T18:41:55.117Z'
         '400':
-          description: 'Validation error (codes: INVALID_LABEL, INVALID_HOST, INVALID_PORT, INVALID_IDENTITY_FILE, INVALID_REMOTE_HOME).'
+          description: 'Validation error (codes: INVALID_LABEL, INVALID_HOST, INVALID_PORT, INVALID_IDENTITY_FILE, INVALID_REMOTE_HOME, INVALID_REMOTE_MAGPIE_GATEWAYS).'
           content:
             application/json:
               schema:
@@ -11375,6 +11526,12 @@ paths:
                     error:
                       code: INVALID_PORT
                       message: '`ssh_port` must be 1–65535'
+                gateways:
+                  summary: Gateway list is not loopback ports
+                  value:
+                    error:
+                      code: INVALID_REMOTE_MAGPIE_GATEWAYS
+                      message: '`remote_magpie_gateways` must be loopback ports, like `3425` or `3425,3426`'
   /api/remote-sources/{id}:
     patch:
       tags:
@@ -11422,13 +11579,18 @@ paths:
                   identity_file: ~/.ssh/id_ed25519
                   remote_home: ~/.claude
                   remote_codex_home: ~/.codex
+                  remote_codex_home_alt: null
                   remote_agy_home: null
                   remote_agy_home_alt: null
+                  remote_opencode_home: null
+                  remote_magpie_bin: null
+                  remote_magpie_gateways: null
                   enabled: false
                   status: ok
                   claude_status: ok
                   codex_status: unavailable
                   agy_status: unavailable
+                  opencode_status: null
                   last_error: null
                   last_sync_at: '2026-07-22T18:41:55.117Z'
                   last_sync_counts:
@@ -11441,7 +11603,7 @@ paths:
                   created_at: '2026-07-20T09:15:00.000Z'
                   updated_at: '2026-07-22T19:02:10.400Z'
         '400':
-          description: 'Validation error (codes: INVALID_LABEL, INVALID_HOST, INVALID_PORT, INVALID_IDENTITY_FILE, INVALID_REMOTE_HOME).'
+          description: 'Validation error (codes: INVALID_LABEL, INVALID_HOST, INVALID_PORT, INVALID_IDENTITY_FILE, INVALID_REMOTE_HOME, INVALID_REMOTE_MAGPIE_GATEWAYS).'
           content:
             application/json:
               schema:

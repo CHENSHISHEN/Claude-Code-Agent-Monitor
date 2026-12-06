@@ -161,7 +161,7 @@
     "claudeDescription": "显示 Claude Code 和 Cursor 数据。",
     "codexDescription": "仅显示 Codex 数据。",
     "agyDescription": "仅显示 Antigravity (agy) 数据，从摘要库只读镜像。",
-    "bothDescription": "合并 Claude Code、Cursor、Codex 和 Antigravity 数据。"
+    "bothDescription": "合并 Claude Code、Cursor、Codex、Antigravity 和 OpenCode 数据。"
   },
   "language": {
     "title": "语言",
@@ -603,7 +603,7 @@
   },
   "remoteSources": {
     "title": "远程数据源",
-    "description": "通过 SSH 从其他机器收集 Claude Code、Codex 和 Antigravity 使用数据 - 例如你通过 SSH 操控的开发机或云虚拟机，同时在本地运行此仪表板。身份验证使用你自己的 SSH 配置（~/.ssh/config、密钥、agent）；此处不存储任何密码。",
+    "description": "通过 SSH 从其他机器收集 Claude Code、Codex、Antigravity 和 OpenCode 使用数据 - 例如你通过 SSH 操控的开发机或云虚拟机，同时在本地运行此仪表板。身份验证使用你自己的 SSH 配置（~/.ssh/config、密钥、agent）；此处不存储任何密码。",
     "scopeTitle": "数据范围",
     "scopeDesc": "选择整个仪表板显示哪些机器的数据。更改会立即应用到每个页面 — 会话、分析和成本。",
     "scopeAll": "所有数据源",
@@ -627,11 +627,13 @@
     "fieldRemoteHomeHint": "Linux/macOS：默认 ~/.claude（或绝对路径，如 /home/you/.claude）。通过 Windows SSH 且 Claude 在 WSL 中：留空（自动检测）或使用 wsl:~/.claude。原生 Windows：C:/Users/you/.claude。",
     "fieldRemoteCodexHome": "远程 Codex 主目录（可选）",
     "fieldRemoteCodexHomeHint": "默认使用 ~/.codex，并导入其会话及原生重命名标题。若通过 Windows SSH 且 Codex 在 WSL 中，留空（自动检测）或使用 wsl:~/.codex。",
+    "fieldRemoteCodexHomeAlt": "第二个 Codex 主目录（可选）",
+    "fieldRemoteCodexHomeAltHint": "同一台机器上另一个 OS 用户的 Codex 主目录（填绝对路径），其会话会并入此源。只有一套安装时留空。",
     "fieldRemoteAgyHome": "远程 Antigravity 主目录（可选）",
     "fieldRemoteAgyHomeHint": "默认 ~/.gemini/antigravity-cli，只镜像其摘要数据库和可选的 history.jsonl（Linux/macOS 远程机器）。",
     "fieldEnabled": "在后台自动同步",
     "empty": "尚无远程数据源。",
-    "emptyHint": "添加一台你通过 SSH 访问的机器，以拉取其 Claude Code、Codex 和 Antigravity 使用数据。",
+    "emptyHint": "添加一台你通过 SSH 访问的机器，以拉取其 Claude Code、Codex、Antigravity 和 OpenCode 使用数据。",
     "paused": "自动同步已关闭",
     "sessionCount": "{{n}} 个会话",
     "sessionCountLinked": "已关联 {{n}}",
@@ -664,7 +666,18 @@
     "remoteSourceBadgeTitle": "从远程机器收集",
     "retryLastError": "正在重试。上次错误：",
     "fieldRemoteAgyHomeAlt": "第二个 Antigravity 主目录（可选）",
-    "fieldRemoteAgyHomeAltHint": "同一台机器上另一个 OS 用户的 Antigravity 主目录，其摘要会并入此源。只有一套安装时留空。"
+    "fieldRemoteAgyHomeAltHint": "同一台机器上另一个 OS 用户的 Antigravity 主目录，其摘要会并入此源。只有一套安装时留空。",
+    "fieldRemoteOpencodeHome": "OpenCode 数据目录（可选）",
+    "fieldRemoteOpencodeHomeHint": "采集登录用户的 OpenCode 会话：标题、目录、token 用量、你输入的提示和工具调用。留空则跳过 OpenCode。远程机器需要装有 python3。",
+    "fieldRemoteMagpieBin": "magpie 可执行文件（可选）",
+    "fieldRemoteMagpieBinHint": "每次同步时以登录用户身份运行 magpie sessions --json，为本机的 Antigravity 会话补充 token 用量。留空则跳过。",
+    "fieldRemoteMagpieGateways": "magpie 网关（可选）",
+    "fieldRemoteMagpieGatewaysHint": "本机 magpie 网关的回环端口，如 3425 或 3425,3426。每次同步时读取网关记录的逐请求用量，供分析页使用，替代 Claude Code、Codex、OpenCode 的转录数据。留空则只读转录。需要远端安装 python3。",
+    "providerOpencode": "OpenCode",
+    "magpieUsage": "Antigravity 用量",
+    "gatewayUsage": "网关用量",
+    "gatewayOk": "{{port}}: 正常",
+    "gatewayFailed": "{{port}}: {{error}}"
   },
   "cursorPathsNote": "Cursor 已包含在 Claude Code 仪表板范围内。本地历史会自动从 ~/.cursor 发现并创建快照；仅同步 Claude 的 SSH 导入不会同步远程 Cursor 文件夹。",
   "agyHome": {

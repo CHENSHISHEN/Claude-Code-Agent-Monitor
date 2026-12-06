@@ -161,7 +161,7 @@
     "claudeDescription": "Show Claude Code and Cursor data.",
     "codexDescription": "Show only Codex data.",
     "agyDescription": "Show only Antigravity (agy) data, mirrored read-only from the summary store.",
-    "bothDescription": "Combine Claude Code, Cursor, Codex, and Antigravity data."
+    "bothDescription": "Combine Claude Code, Cursor, Codex, Antigravity, and OpenCode data."
   },
   "language": {
     "title": "Language",
@@ -603,7 +603,7 @@
   },
   "remoteSources": {
     "title": "Remote Data Sources",
-    "description": "Collect Claude Code, Codex, and Antigravity usage from other machines over SSH - e.g. a dev box or cloud VM you drive over SSH while running this dashboard locally. Authentication uses your own SSH setup (~/.ssh/config, keys, agent); no passwords are stored here.",
+    "description": "Collect Claude Code, Codex, Antigravity, and OpenCode usage from other machines over SSH - e.g. a dev box or cloud VM you drive over SSH while running this dashboard locally. Authentication uses your own SSH setup (~/.ssh/config, keys, agent); no passwords are stored here.",
     "scopeTitle": "Data scope",
     "scopeDesc": "Choose which machines' data the whole dashboard shows. Changes apply immediately across every page — sessions, analytics, and cost.",
     "scopeAll": "All sources",
@@ -627,11 +627,13 @@
     "fieldRemoteHomeHint": "Linux/macOS: default ~/.claude (or an absolute path like /home/you/.claude). Windows SSH + Claude in WSL: leave blank (auto-detect) or use wsl:~/.claude. Native Windows: C:/Users/you/.claude.",
     "fieldRemoteCodexHome": "Remote Codex home (optional)",
     "fieldRemoteCodexHomeHint": "Defaults to ~/.codex and imports its sessions plus native renamed titles. For Windows SSH with Codex in WSL, leave blank (auto-detect) or use wsl:~/.codex.",
+    "fieldRemoteCodexHomeAlt": "Second Codex home (optional)",
+    "fieldRemoteCodexHomeAltHint": "Another OS user's Codex home on the same machine (an absolute path); its sessions merge into this source. Leave blank when the machine has only one install.",
     "fieldRemoteAgyHome": "Remote Antigravity home (optional)",
     "fieldRemoteAgyHomeHint": "Defaults to ~/.gemini/antigravity-cli and mirrors only its summary database plus optional history.jsonl (Linux/macOS remotes).",
     "fieldEnabled": "Sync automatically in the background",
     "empty": "No remote sources yet.",
-    "emptyHint": "Add a machine you reach over SSH to pull its Claude Code, Codex, and Antigravity usage in.",
+    "emptyHint": "Add a machine you reach over SSH to pull its Claude Code, Codex, Antigravity, and OpenCode usage in.",
     "paused": "Auto-sync off",
     "sessionCount": "{{n}} sessions",
     "sessionCountLinked": "{{n}} linked",
@@ -664,7 +666,18 @@
     "remoteSourceBadgeTitle": "Collected from a remote machine",
     "retryLastError": "Retrying. Last error:",
     "fieldRemoteAgyHomeAlt": "Second Antigravity home (optional)",
-    "fieldRemoteAgyHomeAltHint": "Another OS user's Antigravity home on the same machine; its summaries merge into this source. Leave blank when the machine has only one install."
+    "fieldRemoteAgyHomeAltHint": "Another OS user's Antigravity home on the same machine; its summaries merge into this source. Leave blank when the machine has only one install.",
+    "fieldRemoteOpencodeHome": "OpenCode data directory (optional)",
+    "fieldRemoteOpencodeHomeHint": "Collects the login user's OpenCode sessions: titles, directories, token usage, your prompts and tool calls. Leave blank to skip OpenCode. Needs python3 on the remote machine.",
+    "fieldRemoteMagpieBin": "magpie binary (optional)",
+    "fieldRemoteMagpieBinHint": "Runs magpie sessions --json as the login user on every sync, to add token usage to this machine's Antigravity sessions. Leave blank to skip.",
+    "fieldRemoteMagpieGateways": "magpie gateways (optional)",
+    "fieldRemoteMagpieGatewaysHint": "Loopback ports of this machine's magpie gateways, like 3425 or 3425,3426. On every sync their per-request usage is read for the Analytics page, in place of what the transcripts of Claude Code, Codex and OpenCode hold. Leave blank to read transcripts only. Needs python3 on the remote machine.",
+    "providerOpencode": "OpenCode",
+    "magpieUsage": "Antigravity usage",
+    "gatewayUsage": "Gateway usage",
+    "gatewayOk": "{{port}}: ok",
+    "gatewayFailed": "{{port}}: {{error}}"
   },
   "cursorPathsNote": "Cursor is included with the Claude Code dashboard scope. Local history is discovered and snapshotted from ~/.cursor automatically; remote Cursor folders are not synced by Claude-only SSH imports.",
   "agyHome": {

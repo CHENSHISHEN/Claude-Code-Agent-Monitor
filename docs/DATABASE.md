@@ -82,6 +82,7 @@ erDiagram
     agents ||--o{ tool_executions : "has many"
     sessions ||--o{ notifications : "has many"
     remote_sources ||--o{ sessions : "tags (source)"
+    gateway_sync_state ||--o{ gateway_usage : "tracks (source, port)"
     
     sessions {
         integer id PK "Primary key"
@@ -149,10 +150,31 @@ erDiagram
         text last_error "Last failure message, or NULL"
         text last_sync_at "ISO8601 timestamp of last successful sync, or NULL"
         text last_sync_counts "JSON blob of last sync counters, or NULL"
+        text remote_magpie_gateways "Loopback ports of that machine's magpie gateways, or NULL"
         text created_at "ISO8601 timestamp"
         text updated_at "ISO8601 timestamp"
     }
+
+    gateway_usage {
+        text source PK "Source id of the machine the gateway runs on, or local"
+        integer port PK "Loopback port of the magpie gateway"
+        integer at PK "Request time, epoch ms"
+        text agent PK "Agent name as the gateway recorded it"
+        text model PK "Model slug"
+        text provider "claude | codex | opencode, or NULL when not reported"
+        real cost "Cost the gateway billed"
+    }
+
+    gateway_sync_state {
+        text source PK "Source id, or local"
+        integer port PK "Loopback port of the magpie gateway"
+        integer last_sync_at "Last successful read, epoch ms, or NULL"
+        text status "ok | error"
+        integer row_count "Rows held for this gateway"
+    }
 ```
+
+`gateway_usage` has no foreign key: its `source` is a `remote_sources.id` or the built-in `local`, so it does not resolve in every row.
 
 ### Relationship Cardinality
 
@@ -525,6 +547,8 @@ Startup corrects exact obsolete Astra/Sol seed values and adds the Fast long-con
 
 Durable append cursor for every Codex `rollout-*.jsonl`. It stores the byte offset, incomplete-line remainder, owning session id, and latest cumulative token snapshot. This makes simultaneous hook, `fs.watch`, and 4-second poll notifications idempotent: only newly appended complete JSONL records become events or token deltas. The latest persisted `codex_user_message`, `codex_task_started`, `codex_task_complete`, or `codex_turn_aborted` event also lets restart reconciliation restore the correct Working or Waiting card state without replaying the full rollout history.
 
+`opening_unrepaired` is set by the schema migration on rows written before resumed rollouts were recognised. A rollout that resumes an existing thread opens with a cumulative snapshot that already carries what the thread's earlier segments used, and a flagged row's bucket still counts that inherited usage. The one-time repair pass (`DASHBOARD_TOKEN_REPAIR`) takes the inherited amount back out of the bucket in place, adds the call the rollout itself made, and clears the flag. A rollout that cannot be read, or whose bucket no longer holds its whole inherited amount, stays flagged and untouched.
+
 ### codex_tool_ingest_state
 
 Independent durable byte cursor for each Codex rollout's `response_item` records. It is transactionally advanced only after every newly discovered invocation is stored as a `codex_tool_call` event with a normalized display category and its raw tool name. This gives the Workflows tool flow and session drill-in an exact, once-only record of Codex commands, edits, reads, searches, MCP calls, and delegation tools while the separate `codex_ingest_state` cursor remains responsible for messages, lifecycle state, and cumulative token deltas. Existing rollout history is safely backfilled without replaying token accounting or changing historical session freshness.
@@ -556,16 +580,24 @@ CREATE TABLE remote_sources (
     identity_file TEXT,
     remote_home TEXT,
     remote_codex_home TEXT,
+    remote_codex_home_alt TEXT,
+    remote_agy_home TEXT,
+    remote_agy_home_alt TEXT,
+    remote_opencode_home TEXT,
+    remote_magpie_bin TEXT,
+    remote_magpie_gateways TEXT,
     enabled INTEGER NOT NULL DEFAULT 1,
-    status TEXT NOT NULL DEFAULT 'idle',
-    claude_status TEXT,
-    codex_status TEXT
+    status TEXT NOT NULL DEFAULT 'idle'
         CHECK (status IN ('idle','syncing','ok','error')),
+    claude_status TEXT,
+    codex_status TEXT,
+    agy_status TEXT,
+    opencode_status TEXT,
     last_error TEXT,
     last_sync_at TEXT,
     last_sync_counts TEXT,
-    created_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
-    updated_at TEXT DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
+    created_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now')),
+    updated_at TEXT NOT NULL DEFAULT (strftime('%Y-%m-%dT%H:%M:%fZ','now'))
 );
 ```
 
@@ -580,17 +612,103 @@ CREATE TABLE remote_sources (
 | `identity_file` | TEXT | YES | Optional private-key path passed to ssh (`-i`); NULL to omit |
 | `remote_home` | TEXT | YES | Optional remote Claude home to read transcripts from; NULL defaults to remote `~/.claude` |
 | `remote_codex_home` | TEXT | YES | Optional remote Codex home; NULL defaults to remote `~/.codex` and sync imports `sessions/` plus the native title index when available |
+| `remote_codex_home_alt` | TEXT | YES | Optional second Codex home on the same machine (another OS user's install); its sessions fold into this source's Codex result. NULL = off |
+| `remote_agy_home` | TEXT | YES | Optional remote Antigravity home; NULL defaults to remote `~/.gemini/antigravity-cli` |
+| `remote_agy_home_alt` | TEXT | YES | Optional second Antigravity home on the same machine; its sessions fold into this source's Antigravity result. NULL = off |
+| `remote_opencode_home` | TEXT | YES | Optional OpenCode data directory on the remote machine; its sessions are imported as the `opencode` provider. NULL = off |
+| `remote_magpie_bin` | TEXT | YES | Optional path of the login user's `magpie` binary whose session listing adds token usage to this source's Antigravity sessions. NULL = off |
+| `remote_magpie_gateways` | TEXT | YES | Optional loopback ports of that machine's magpie gateways as `3425` or `3425,3426` (ascending, unique); every sync copies their per-request usage into `gateway_usage`. NULL = off |
 | `enabled` | INTEGER | NO | `1` = eligible for scheduled/manual syncs, `0` = disabled (default `1`) |
 | `status` | TEXT | NO | Last sync status: `idle`, `syncing`, `ok`, or `error` (CHECK-constrained) |
 | `claude_status` | TEXT | YES | Provider-specific Claude Code sync state: `idle`, `syncing`, `ok`, `error`, or `unavailable`; existing sources retain NULL until their first provider-aware sync |
 | `codex_status` | TEXT | YES | Provider-specific Codex sync state: `idle`, `syncing`, `ok`, `error`, or `unavailable`; lets a healthy Codex mirror remain authoritative if Claude is unavailable (and vice versa) |
+| `agy_status` | TEXT | YES | Provider-specific Antigravity sync state, same values as the others |
+| `opencode_status` | TEXT | YES | Last OpenCode collection state: `ok`, `error`, `unavailable`, or `syncing`; NULL while OpenCode is not collected |
 | `last_error` | TEXT | YES | Error message from the last failed sync/test, or NULL |
 | `last_sync_at` | TEXT | YES | ISO 8601 timestamp of the last successful sync, or NULL |
-| `last_sync_counts` | TEXT | YES | JSON blob of the last sync's counters (imported/skipped/backfilled/errors/sessions_seen/sessions_tagged), or NULL |
-| `created_at` | TEXT | YES | ISO 8601 creation timestamp |
-| `updated_at` | TEXT | YES | ISO 8601 timestamp of the last edit |
+| `last_sync_counts` | TEXT | YES | JSON blob of the last sync's counters (imported/skipped/backfilled/errors/sessions_seen/sessions_tagged, plus the per-collector results such as `magpie` and `magpie_gateways`), or NULL |
+| `created_at` | TEXT | NO | ISO 8601 creation timestamp |
+| `updated_at` | TEXT | NO | ISO 8601 timestamp of the last edit |
 
 Managed through the `/api/remote-sources/*` routes. One source may expose Claude Code, Codex, or both; its top-level `status` is healthy when either provider imports, while `claude_status` / `codex_status` control the matching provider's remote lifecycle and stale-session fallback. Sync/status changes are broadcast over the WebSocket as `remote_source.status` and, on success, `remote_data.updated` plus per-session `session_created` / `session_updated`. See [docs/API.md → Remote Data Sources](./API.md#remote-data-sources).
+
+Deleting a source, or removing a port from `remote_magpie_gateways`, also deletes that gateway's rows in `gateway_usage` and `gateway_sync_state`.
+
+### gateway_usage and gateway_sync_state
+
+Per-request token usage as a magpie gateway metered it, one row per request — the record of the requests an agent made through the gateway, which its transcript does not always hold. The Analytics page reports Claude Code, Codex, and OpenCode usage for a `(source, provider)` pair from these rows at the gateway's own cost, instead of from transcripts, for as long as the pair has rows here.
+
+- **Which gateways:** this machine's, named by `DASHBOARD_MAGPIE_GATEWAY_PORTS` (stored under the source `local`), and each remote source's, named by `remote_sources.remote_magpie_gateways`.
+- **When they are read:** this machine's gateways on every `DASHBOARD_MAGPIE_SYNC_MS` poll (first run 3 seconds after startup); a remote source's once per sync, by one read-only Python program sent over SSH's stdin — nothing is installed there, it only calls `GET 127.0.0.1:<port>` on the gateway, and it needs `python3` on that machine.
+- **What is copied:** usage fields only. Account, key, and endpoint fields stay with the gateway.
+- **Switch:** `DASHBOARD_GATEWAY_USAGE=0` reads transcripts only and syncs no gateway.
+- **Owner:** `server/lib/gateway-usage.js`.
+
+```sql
+CREATE TABLE gateway_usage (
+    source TEXT NOT NULL,
+    port INTEGER NOT NULL,
+    at INTEGER NOT NULL,
+    agent TEXT NOT NULL,
+    model TEXT NOT NULL,
+    input_tokens INTEGER NOT NULL DEFAULT 0,
+    output_tokens INTEGER NOT NULL DEFAULT 0,
+    cache_read_tokens INTEGER NOT NULL DEFAULT 0,
+    cache_write_tokens INTEGER NOT NULL DEFAULT 0,
+    provider TEXT,
+    cost REAL NOT NULL DEFAULT 0,
+    status INTEGER NOT NULL DEFAULT 0,
+    session_id TEXT,
+    kind TEXT,
+    PRIMARY KEY (source, port, at, agent, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens)
+) WITHOUT ROWID;
+
+CREATE TABLE gateway_sync_state (
+    source TEXT NOT NULL,
+    port INTEGER NOT NULL,
+    last_sync_at INTEGER,
+    last_full_at INTEGER,
+    status TEXT NOT NULL DEFAULT 'ok',
+    last_error TEXT,
+    row_count INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (source, port)
+);
+```
+
+**`gateway_usage` columns:**
+
+| Column | Type | Nullable | Description |
+|--------|------|----------|-------------|
+| `source` | TEXT | NO | `remote_sources.id` of the machine the gateway runs on, or `local` for this machine |
+| `port` | INTEGER | NO | Loopback port of the gateway |
+| `at` | INTEGER | NO | Request time, epoch milliseconds |
+| `agent` | TEXT | NO | Agent name as the gateway recorded it (`claude`, `codex`, `opencode`, `agy`, …) |
+| `model` | TEXT | NO | Model slug |
+| `input_tokens` | INTEGER | NO | Prompt tokens the gateway metered |
+| `output_tokens` | INTEGER | NO | Completion tokens the gateway metered |
+| `cache_read_tokens` | INTEGER | NO | Cache-read tokens the gateway metered |
+| `cache_write_tokens` | INTEGER | NO | Cache-write tokens the gateway metered |
+| `provider` | TEXT | YES | Dashboard provider the usage is reported under — `claude`, `codex`, or `opencode`. NULL for every other agent: its rows are kept, but the Analytics page does not report them |
+| `cost` | REAL | NO | Cost the gateway billed for the request, `0` when it priced none |
+| `status` | INTEGER | NO | HTTP status the gateway answered, `0` when unknown |
+| `session_id` | TEXT | YES | Session id the gateway recorded for the request, or NULL |
+| `kind` | TEXT | YES | The gateway's own request kind, as it recorded it, or NULL |
+
+The primary key makes a re-read idempotent. Each read asks the gateway for a listing — `today` normally; the last seven days across a local-day change or after a pause of at least a day; `all` on the first read or after more than six days — then replaces what it holds from the start of that window: for `today`, the later of the listing's oldest row and ten minutes before the previous successful read; for a seven-day or full read, the listing's oldest row. Rows from before the window are left as the last read stored them.
+
+**`gateway_sync_state` columns** (one row per gateway):
+
+| Column | Type | Nullable | Description |
+|--------|------|----------|-------------|
+| `source` | TEXT | NO | Source id, or `local` |
+| `port` | INTEGER | NO | Loopback port of the gateway |
+| `last_sync_at` | INTEGER | YES | Epoch milliseconds of the last successful read, or NULL before the first |
+| `last_full_at` | INTEGER | YES | Epoch milliseconds of the last read that replaced the whole window, or NULL before the first |
+| `status` | TEXT | NO | `ok`, or `error` when the last read failed |
+| `last_error` | TEXT | YES | Why the last read failed (for example `python3 is not installed on the remote machine`), or NULL |
+| `row_count` | INTEGER | NO | Rows held in `gateway_usage` for this gateway |
+
+A gateway that cannot be read keeps its rows and is recorded as failing; the next successful read clears the error. `GET /api/analytics` reports every source that has gateway rows in `gateway_usage.sources` with its last read time and error, and sets `gateway_usage.stale` when a source's last read failed or is more than 15 minutes old.
 
 ---
 
@@ -706,6 +824,17 @@ CREATE INDEX idx_notifications_session_id ON notifications(session_id);
 
 **Query Patterns:**
 - `SELECT * FROM notifications WHERE session_id = ?` - All notifications for session
+
+### gateway_usage Indexes
+
+```sql
+CREATE INDEX idx_gateway_usage_provider ON gateway_usage(source, provider, at);
+```
+
+**Query Patterns:**
+- `SELECT DISTINCT source, provider FROM gateway_usage WHERE provider IS NOT NULL` — the `(source, provider)` pairs the Analytics page reads from gateways (`gatewayCoverage`)
+- `SELECT at, provider, model, input_tokens, output_tokens, cache_read_tokens, cache_write_tokens, cost FROM gateway_usage WHERE provider IS NOT NULL AND source IN (?) AND at >= ? AND at < ? ORDER BY at` — usage of the in-scope sources inside a time window (`gatewayUsageRows`)
+- `DELETE FROM gateway_usage WHERE source = ? AND port = ? AND at >= ?` — what a re-read replaces
 
 ---
 

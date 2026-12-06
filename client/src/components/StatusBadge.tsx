@@ -251,7 +251,7 @@ function ReasonChip({ reason }: { reason: AwaitingReason }) {
 function reasonDescription(
   t: TFunction,
   reason: AwaitingReason,
-  provider: "claude" | "cursor" | "codex" | "agy" | undefined
+  provider: "claude" | "cursor" | "codex" | "agy" | "opencode" | undefined
 ): string {
   return t(AWAITING_REASON_CONFIG[reason].descKey, {
     provider:
@@ -261,7 +261,9 @@ function reasonDescription(
           ? "Cursor"
           : provider === "agy"
             ? "Antigravity"
-            : "Claude",
+            : provider === "opencode"
+              ? "OpenCode"
+              : "Claude",
   });
 }
 
@@ -313,7 +315,7 @@ interface AgentStatusBadgeProps {
    *  never squeezes the card title. */
   compact?: boolean;
   /** Product that owns the waiting row; drives provider wording in the tooltip. */
-  provider?: "claude" | "cursor" | "codex" | "agy";
+  provider?: "claude" | "cursor" | "codex" | "agy" | "opencode";
   /** `dot` renders only the colored status dot (see {@link StatusDot}); for
    *  surfaces whose layout already conveys the status, e.g. a Kanban column. */
   variant?: "badge" | "dot";
@@ -382,7 +384,7 @@ interface SessionStatusBadgeProps {
    *  never squeezes the card title. */
   compact?: boolean;
   /** Product that owns the waiting row; drives provider wording in the tooltip. */
-  provider?: "claude" | "cursor" | "codex" | "agy";
+  provider?: "claude" | "cursor" | "codex" | "agy" | "opencode";
   /** `dot` renders only the colored status dot (see {@link StatusDot}); for
    *  surfaces whose layout already conveys the status, e.g. a Kanban column. */
   variant?: "badge" | "dot";

@@ -11,6 +11,11 @@
  * price; anything unknown collapses to the standard/global default so old
  * transcripts (which lack `speed` / `inference_geo` / `cache_creation`
  * breakdown / `server_tool_use`) price exactly as they did before.
+ *
+ * Usage a session inherited from the one it was resumed or forked from is
+ * never this session's to count: Claude Code copies that history into the new
+ * transcript (stamping each copied entry with the original `requestSessionId`),
+ * and a resumed Codex rollout opens with the thread's cumulative counters.
  * @author Son Nguyen <hoangson091104@gmail.com>
  */
 
@@ -61,6 +66,25 @@ function emptyBucket(model, speed, geo, tier) {
     webFetch: 0, // server_tool_use.web_fetch_requests (free; tracked for visibility)
     codeExec: 0, // server_tool_use.code_execution_requests (time-billed; estimated)
   };
+}
+
+/**
+ * Whether a transcript entry was copied from the session this one was resumed
+ * or forked from. Claude Code rewrites `sessionId` on the copied entries but
+ * leaves the id of the session that actually made the request; entries the
+ * session wrote itself carry no foreign id. Every path that counts usage
+ * (live parsing, history import, dated reads) applies this one predicate so
+ * their totals stay in lockstep.
+ */
+function isInheritedUsageEntry(entry) {
+  const { sessionId, requestSessionId } = entry || {};
+  return (
+    typeof requestSessionId === "string" &&
+    requestSessionId.length > 0 &&
+    typeof sessionId === "string" &&
+    sessionId.length > 0 &&
+    requestSessionId !== sessionId
+  );
 }
 
 /**
@@ -263,6 +287,11 @@ async function readTimedTranscriptUsage(file, provider, defaultModel) {
       const info = payload?.type === "token_count" ? payload.info : null;
       const total = info?.total_token_usage;
       if (!total) continue;
+      // The first snapshot of a resumed or forked rollout carries the cumulative
+      // counters of the thread it continues, so only its explicit last call is
+      // this file's own. A fresh rollout's opening total equals its last call,
+      // which makes the rule a no-op there.
+      const opening = !counters;
       let delta = codexTokenDelta(total, counters);
       const repeated =
         counters &&
@@ -273,7 +302,7 @@ async function readTimedTranscriptUsage(file, provider, defaultModel) {
       // An explicit last_token_usage, including all zeros, covers this call alone.
       const last = info.last_token_usage;
       if (
-        compressedCodex &&
+        (compressedCodex || opening) &&
         Number.isFinite(last?.input_tokens) &&
         Number.isFinite(last?.output_tokens)
       ) {
@@ -302,7 +331,13 @@ async function readTimedTranscriptUsage(file, provider, defaultModel) {
       });
     } else {
       const msg = entry.message;
-      if (entry.type !== "assistant" || !msg?.usage || !msg.model || msg.model === "<synthetic>")
+      if (
+        entry.type !== "assistant" ||
+        !msg?.usage ||
+        !msg.model ||
+        msg.model === "<synthetic>" ||
+        isInheritedUsageEntry(entry)
+      )
         continue;
       const id = msg.id || lineNumber;
       const firstAt = calls.get(id)?.at ?? at;
@@ -340,6 +375,39 @@ async function readTimedTranscriptUsage(file, provider, defaultModel) {
   return records;
 }
 
+/**
+ * The first usage snapshot of a Codex rollout with the model and speed in
+ * effect when it was written, or null when the file records none. The model
+ * starts from the session's own, exactly as ingestion does. It lets the
+ * one-time repair learn what a stored session's opening snapshot carried
+ * without replaying the whole file.
+ */
+async function readCodexOpeningSnapshot(file, defaultModel) {
+  const stat = fs.statSync(file, { throwIfNoEntry: false });
+  if (!stat?.isFile()) return null;
+  let model = defaultModel || "unknown";
+  let speed = "standard";
+  for await (const line of usageLines(file)) {
+    if (!/"(?:token_count|turn_context|thread_settings_applied)"/.test(line)) continue;
+    let entry;
+    try {
+      entry = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    const payload = entry?.payload;
+    if (entry.type === "turn_context" || payload?.type === "thread_settings_applied") {
+      model = payload?.model || payload?.thread_settings?.model || model;
+      speed = codexEventSpeed(entry);
+    }
+    if (payload?.type !== "token_count") continue;
+    const info = payload.info;
+    if (!info?.total_token_usage) continue;
+    return { total: info.total_token_usage, last: info.last_token_usage, model, speed };
+  }
+  return null;
+}
+
 module.exports = {
   BUCKET_SEP,
   USAGE_RECONCILE_WINDOW,
@@ -351,6 +419,8 @@ module.exports = {
   extractUsageFields,
   accumulateBucket,
   subtractBucket,
+  isInheritedUsageEntry,
   rememberUsageContribution,
+  readCodexOpeningSnapshot,
   readTimedTranscriptUsage,
 };

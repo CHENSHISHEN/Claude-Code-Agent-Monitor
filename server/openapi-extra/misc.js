@@ -245,7 +245,7 @@ const schemas = {
   RemoteSource: {
     type: "object",
     description:
-      "A configured remote SSH machine the dashboard pulls Claude Code, Codex, and Antigravity (agy) history from. NO secrets are stored on this record — SSH authentication defers entirely to the host's SSH stack (ssh-agent, `~/.ssh/config`, and key files). `host` is an SSH destination (`user@host`) or a `~/.ssh/config` alias.",
+      "A configured remote SSH machine the dashboard pulls Claude Code, Codex, and Antigravity (agy) history from. It can also collect OpenCode sessions and Antigravity token usage (`magpie`) when the matching optional paths are set. NO secrets are stored on this record — SSH authentication defers entirely to the host's SSH stack (ssh-agent, `~/.ssh/config`, and key files). `host` is an SSH destination (`user@host`) or a `~/.ssh/config` alias.",
     required: [
       "id",
       "label",
@@ -254,13 +254,18 @@ const schemas = {
       "identity_file",
       "remote_home",
       "remote_codex_home",
+      "remote_codex_home_alt",
       "remote_agy_home",
       "remote_agy_home_alt",
+      "remote_opencode_home",
+      "remote_magpie_bin",
+      "remote_magpie_gateways",
       "enabled",
       "status",
       "claude_status",
       "codex_status",
       "agy_status",
+      "opencode_status",
       "last_error",
       "last_sync_at",
       "last_sync_counts",
@@ -310,6 +315,13 @@ const schemas = {
           "Optional remote Codex home to read rollout transcripts and native session titles from; null defaults to the remote `~/.codex`.",
         example: "~/.codex",
       },
+      remote_codex_home_alt: {
+        type: "string",
+        nullable: true,
+        description:
+          "Optional second Codex home on the same machine (another OS user); null disables it. Its rollout transcripts are folded into the same source's Codex result.",
+        example: "/home/claude/.codex",
+      },
       remote_agy_home: {
         type: "string",
         nullable: true,
@@ -323,6 +335,27 @@ const schemas = {
         description:
           "Optional second Antigravity home on the same machine (another OS user); null disables it. Its summary database and optional history.jsonl are folded into the same source.",
         example: "/home/claude/.gemini/antigravity-cli",
+      },
+      remote_opencode_home: {
+        type: "string",
+        nullable: true,
+        description:
+          "Optional OpenCode data directory on the same machine; null disables the collector. Only session titles, directories, token usage, the user's prompts and tool-call summaries are read.",
+        example: "~/.local/share/opencode",
+      },
+      remote_magpie_bin: {
+        type: "string",
+        nullable: true,
+        description:
+          "Optional path to the remote `magpie` binary; its `sessions --json --limit 5000` output adds token usage to this source's Antigravity sessions. Null disables it.",
+        example: "~/.local/bin/magpie",
+      },
+      remote_magpie_gateways: {
+        type: "string",
+        nullable: true,
+        description:
+          "Loopback ports of the machine's magpie gateways, `3425` or `3425,3426`. On every sync their per-request usage is read for the Analytics page in place of the transcripts of Claude Code, Codex and OpenCode; the usage then carries the cost the gateway billed. Null reads transcripts only.",
+        example: "3425,3426",
       },
       enabled: {
         type: "boolean",
@@ -359,6 +392,14 @@ const schemas = {
           "Provider-specific Antigravity mirror state. `unavailable` means no summary database was found on an otherwise reachable source.",
         example: "ok",
       },
+      opencode_status: {
+        type: "string",
+        nullable: true,
+        enum: ["idle", "syncing", "ok", "unavailable", "error"],
+        description:
+          "OpenCode collector state. Null while no OpenCode directory is configured; `unavailable` means the store or python3 is missing on an otherwise reachable source.",
+        example: "ok",
+      },
       last_error: {
         type: "string",
         nullable: true,
@@ -377,7 +418,7 @@ const schemas = {
         nullable: true,
         additionalProperties: true,
         description:
-          "Combined counters from the last sync plus optional provider-specific results for Claude Code and Codex, or null if never synced.",
+          "Combined counters from the last sync plus optional provider-specific results for Claude Code, Codex, Antigravity and OpenCode, and the outcomes of the magpie collector and of the machine's gateways, or null if never synced.",
         example: {
           imported: 9,
           skipped: 41,
@@ -388,6 +429,12 @@ const schemas = {
           providers: {
             claude: { status: "ok", imported: 9, sessions_tagged: 50 },
             codex: { status: "unavailable" },
+            opencode: { status: "ok", imported: 2, sessions_tagged: 2 },
+          },
+          magpie: { status: "ok", sessions_updated: 2 },
+          magpie_gateways: {
+            status: "ok",
+            gateways: [{ port: 3425, status: "ok", period: "today", rows: 12 }],
           },
         },
       },
@@ -438,6 +485,12 @@ const schemas = {
         description: "Optional remote Codex home; defaults to the remote `~/.codex`.",
         example: "~/.codex",
       },
+      remote_codex_home_alt: {
+        type: "string",
+        description:
+          "Optional second Codex home on the same machine (another OS user); its rollouts are folded into this source.",
+        example: "/home/claude/.codex",
+      },
       remote_agy_home: {
         type: "string",
         description:
@@ -449,6 +502,25 @@ const schemas = {
         description:
           "Optional second Antigravity home on the same machine (another OS user); its summary database is folded into this source.",
         example: "/home/claude/.gemini/antigravity-cli",
+      },
+      remote_opencode_home: {
+        type: "string",
+        description:
+          "Optional OpenCode data directory; omit to leave OpenCode sessions uncollected. Needs python3 on the remote machine.",
+        example: "~/.local/share/opencode",
+      },
+      remote_magpie_bin: {
+        type: "string",
+        description:
+          "Optional `magpie` binary that reports Antigravity token usage for the login user; omit to skip.",
+        example: "~/.local/bin/magpie",
+      },
+      remote_magpie_gateways: {
+        type: "string",
+        nullable: true,
+        description:
+          "Loopback ports of the machine's magpie gateways, like `3425` or `3425,3426`; omit or null to read transcripts only. Needs python3 on the remote machine.",
+        example: "3425,3426",
       },
       enabled: {
         type: "boolean",
@@ -469,12 +541,20 @@ const schemas = {
       identity_file: { type: "string", nullable: true, example: "~/.ssh/id_ed25519" },
       remote_home: { type: "string", nullable: true, example: "~/.claude" },
       remote_codex_home: { type: "string", nullable: true, example: "~/.codex" },
+      remote_codex_home_alt: {
+        type: "string",
+        nullable: true,
+        example: "/home/claude/.codex",
+      },
       remote_agy_home: { type: "string", nullable: true, example: "~/.gemini/antigravity-cli" },
       remote_agy_home_alt: {
         type: "string",
         nullable: true,
         example: "/home/claude/.gemini/antigravity-cli",
       },
+      remote_opencode_home: { type: "string", nullable: true, example: "~/.local/share/opencode" },
+      remote_magpie_bin: { type: "string", nullable: true, example: "~/.local/bin/magpie" },
+      remote_magpie_gateways: { type: "string", nullable: true, example: "3425,3426" },
       enabled: { type: "boolean", example: false },
     },
   },
@@ -1037,13 +1117,18 @@ const paths = {
                     identity_file: "~/.ssh/id_ed25519",
                     remote_home: "~/.claude",
                     remote_codex_home: "~/.codex",
+                    remote_codex_home_alt: null,
                     remote_agy_home: "~/.gemini/antigravity-cli",
                     remote_agy_home_alt: null,
+                    remote_opencode_home: null,
+                    remote_magpie_bin: null,
+                    remote_magpie_gateways: null,
                     enabled: true,
                     status: "ok",
                     claude_status: "ok",
                     codex_status: "ok",
                     agy_status: "ok",
+                    opencode_status: null,
                     last_error: null,
                     last_sync_at: "2026-07-22T18:41:55.117Z",
                     last_sync_counts: {
@@ -1072,7 +1157,7 @@ const paths = {
       tags: ["Remote Sources"],
       summary: "Register a remote data source",
       description:
-        "Registers a remote SSH source. `label` and `host` are required; `host` is an SSH destination (`user@host`) or a `~/.ssh/config` alias. Optional `ssh_port`, `identity_file`, `remote_home`, `remote_codex_home`, `remote_agy_home`, `remote_agy_home_alt`, and `enabled` fine-tune the connection. No credentials are accepted or stored — auth defers to the host SSH stack. Returns the created source (201). Validation failures return 400 `{ error: { code, message } }` with one of the codes INVALID_LABEL, INVALID_HOST, INVALID_PORT, INVALID_IDENTITY_FILE, INVALID_REMOTE_HOME.",
+        "Registers a remote SSH source. `label` and `host` are required; `host` is an SSH destination (`user@host`) or a `~/.ssh/config` alias. Optional `ssh_port`, `identity_file`, `remote_home`, `remote_codex_home`, `remote_agy_home`, `remote_agy_home_alt`, and `enabled` fine-tune the connection. No credentials are accepted or stored — auth defers to the host SSH stack. Returns the created source (201). Validation failures return 400 `{ error: { code, message } }` with one of the codes INVALID_LABEL, INVALID_HOST, INVALID_PORT, INVALID_IDENTITY_FILE, INVALID_REMOTE_HOME, INVALID_REMOTE_MAGPIE_GATEWAYS.",
       operationId: "createRemoteSource",
       requestBody: {
         required: true,
@@ -1093,8 +1178,12 @@ const paths = {
                   identity_file: "~/.ssh/id_ed25519",
                   remote_home: "~/.claude",
                   remote_codex_home: "~/.codex",
+                  remote_codex_home_alt: null,
                   remote_agy_home: "~/.gemini/antigravity-cli",
                   remote_agy_home_alt: null,
+                  remote_opencode_home: null,
+                  remote_magpie_bin: null,
+                  remote_magpie_gateways: null,
                   enabled: true,
                 },
               },
@@ -1117,13 +1206,18 @@ const paths = {
                   identity_file: "~/.ssh/id_ed25519",
                   remote_home: "~/.claude",
                   remote_codex_home: "~/.codex",
+                  remote_codex_home_alt: null,
                   remote_agy_home: "~/.gemini/antigravity-cli",
                   remote_agy_home_alt: null,
+                  remote_opencode_home: null,
+                  remote_magpie_bin: null,
+                  remote_magpie_gateways: null,
                   enabled: true,
                   status: "idle",
                   claude_status: null,
                   codex_status: null,
                   agy_status: null,
+                  opencode_status: null,
                   last_error: null,
                   last_sync_at: null,
                   last_sync_counts: null,
@@ -1136,7 +1230,7 @@ const paths = {
         },
         400: {
           description:
-            "Validation error (codes: INVALID_LABEL, INVALID_HOST, INVALID_PORT, INVALID_IDENTITY_FILE, INVALID_REMOTE_HOME).",
+            "Validation error (codes: INVALID_LABEL, INVALID_HOST, INVALID_PORT, INVALID_IDENTITY_FILE, INVALID_REMOTE_HOME, INVALID_REMOTE_MAGPIE_GATEWAYS).",
           content: {
             "application/json": {
               schema: { $ref: "#/components/schemas/ErrorResponse" },
@@ -1153,6 +1247,16 @@ const paths = {
                   summary: "Port out of range",
                   value: {
                     error: { code: "INVALID_PORT", message: "`ssh_port` must be 1–65535" },
+                  },
+                },
+                gateways: {
+                  summary: "Gateway list is not loopback ports",
+                  value: {
+                    error: {
+                      code: "INVALID_REMOTE_MAGPIE_GATEWAYS",
+                      message:
+                        "`remote_magpie_gateways` must be loopback ports, like `3425` or `3425,3426`",
+                    },
                   },
                 },
               },
@@ -1213,13 +1317,18 @@ const paths = {
                   identity_file: "~/.ssh/id_ed25519",
                   remote_home: "~/.claude",
                   remote_codex_home: "~/.codex",
+                  remote_codex_home_alt: null,
                   remote_agy_home: null,
                   remote_agy_home_alt: null,
+                  remote_opencode_home: null,
+                  remote_magpie_bin: null,
+                  remote_magpie_gateways: null,
                   enabled: false,
                   status: "ok",
                   claude_status: "ok",
                   codex_status: "unavailable",
                   agy_status: "unavailable",
+                  opencode_status: null,
                   last_error: null,
                   last_sync_at: "2026-07-22T18:41:55.117Z",
                   last_sync_counts: {
@@ -1239,7 +1348,7 @@ const paths = {
         },
         400: {
           description:
-            "Validation error (codes: INVALID_LABEL, INVALID_HOST, INVALID_PORT, INVALID_IDENTITY_FILE, INVALID_REMOTE_HOME).",
+            "Validation error (codes: INVALID_LABEL, INVALID_HOST, INVALID_PORT, INVALID_IDENTITY_FILE, INVALID_REMOTE_HOME, INVALID_REMOTE_MAGPIE_GATEWAYS).",
           content: {
             "application/json": {
               schema: { $ref: "#/components/schemas/ErrorResponse" },

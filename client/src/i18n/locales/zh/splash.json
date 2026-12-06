@@ -23,7 +23,7 @@
     },
     "both": {
       "label": "全部",
-      "description": "所有 Claude Code、Cursor、Codex 和 Antigravity 会话、用量及成本。"
+      "description": "所有 Claude Code、Cursor、Codex、Antigravity 和 OpenCode 会话、用量及成本。"
     },
     "continue": "进入仪表板"
   },

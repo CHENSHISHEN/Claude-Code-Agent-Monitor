@@ -499,6 +499,7 @@ describe("remote Codex staging import", () => {
         null,
         null,
         null,
+        null,
         1
       );
       fs.mkdirSync(path.dirname(rollout), { recursive: true });
@@ -828,6 +829,7 @@ describe("remote failure stale fallback", () => {
       null,
       null,
       null,
+      null,
       1
     );
     addRemoteSession(sourceId, "remote-stale-error");
@@ -835,7 +837,14 @@ describe("remote failure stale fallback", () => {
 
     const staleIds = new Set(
       stmts.findStaleSessions
-        .all("__remote-test__", STALE_MINUTES, STALE_MINUTES, STALE_MINUTES, STALE_MINUTES)
+        .all(
+          "__remote-test__",
+          STALE_MINUTES,
+          STALE_MINUTES,
+          STALE_MINUTES,
+          STALE_MINUTES,
+          STALE_MINUTES
+        )
         .map((row) => row.id)
     );
     assert.ok(staleIds.has("remote-stale-error"));
@@ -853,6 +862,7 @@ describe("remote failure stale fallback", () => {
       null,
       null,
       null,
+      null,
       1
     );
     addRemoteSession(sourceId, "remote-stale-syncing");
@@ -861,7 +871,14 @@ describe("remote failure stale fallback", () => {
 
     const staleIds = new Set(
       stmts.findStaleSessions
-        .all("__remote-test__", STALE_MINUTES, STALE_MINUTES, STALE_MINUTES, STALE_MINUTES)
+        .all(
+          "__remote-test__",
+          STALE_MINUTES,
+          STALE_MINUTES,
+          STALE_MINUTES,
+          STALE_MINUTES,
+          STALE_MINUTES
+        )
         .map((row) => row.id)
     );
     assert.ok(staleIds.has("remote-stale-syncing"));
@@ -873,6 +890,7 @@ describe("remote failure stale fallback", () => {
       sourceId,
       "Healthy",
       "healthy@example",
+      null,
       null,
       null,
       null,
@@ -895,7 +913,14 @@ describe("remote failure stale fallback", () => {
 
     const staleIds = new Set(
       stmts.findStaleSessions
-        .all("__remote-test__", STALE_MINUTES, STALE_MINUTES, STALE_MINUTES, STALE_MINUTES)
+        .all(
+          "__remote-test__",
+          STALE_MINUTES,
+          STALE_MINUTES,
+          STALE_MINUTES,
+          STALE_MINUTES,
+          STALE_MINUTES
+        )
         .map((row) => row.id)
     );
     assert.ok(!staleIds.has("remote-stale-healthy"));
@@ -907,6 +932,7 @@ describe("remote failure stale fallback", () => {
       sourceId,
       "Mixed",
       "mixed@example",
+      null,
       null,
       null,
       null,
@@ -933,7 +959,14 @@ describe("remote failure stale fallback", () => {
 
     const staleIds = new Set(
       stmts.findStaleSessions
-        .all("__remote-test__", STALE_MINUTES, STALE_MINUTES, STALE_MINUTES, STALE_MINUTES)
+        .all(
+          "__remote-test__",
+          STALE_MINUTES,
+          STALE_MINUTES,
+          STALE_MINUTES,
+          STALE_MINUTES,
+          STALE_MINUTES
+        )
         .map((row) => row.id)
     );
     assert.ok(staleIds.has("remote-stale-mixed-claude"));

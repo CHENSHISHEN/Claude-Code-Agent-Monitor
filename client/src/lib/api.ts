@@ -1076,7 +1076,7 @@ export const api = {
       /** Rows to skip. */
       offset?: number;
       /** Restrict to one stored session provider. */
-      provider?: "claude" | "cursor" | "codex" | "agy";
+      provider?: "claude" | "cursor" | "codex" | "agy" | "opencode";
       /**
        * Include transient rows: interactive Codex TUI processes discovered in memory before Codex
        * has written a session id. Only added to the first page of local results.
@@ -3840,9 +3840,17 @@ export interface RemoteSource {
   remote_home: string | null;
   /** Optional remote CODEX_HOME (default `~/.codex`). */
   remote_codex_home: string | null;
+  /** Optional second Codex home on the same machine (another OS user); null disables it. */
+  remote_codex_home_alt: string | null;
   /** Optional remote Antigravity home (default `~/.gemini/antigravity-cli`). */
   remote_agy_home: string | null;
   remote_agy_home_alt: string | null;
+  /** Optional OpenCode data directory; null means OpenCode sessions are not collected. */
+  remote_opencode_home: string | null;
+  /** Optional path to the remote `magpie` binary that reports Antigravity token usage. */
+  remote_magpie_bin: string | null;
+  /** Loopback ports of the machine's magpie gateways, `"3425,3426"`; null means none are read. */
+  remote_magpie_gateways: string | null;
   /** Whether the background poller pulls this source. */
   enabled: boolean;
   /** Last known sync state. */
@@ -3853,6 +3861,8 @@ export interface RemoteSource {
   codex_status: RemoteProviderStatus | null;
   /** Last Antigravity-specific discovery/sync state, or null for legacy source rows. */
   agy_status: RemoteProviderStatus | null;
+  /** Last OpenCode collection state; null while OpenCode is not collected. */
+  opencode_status: RemoteProviderStatus | null;
   /** Last error message, when `status === "error"`. */
   last_error: string | null;
   /** ISO timestamp of the last successful sync, or null. */
@@ -3866,6 +3876,22 @@ export interface RemoteSource {
     sessions_seen?: number;
     sessions_tagged?: number;
     providers?: Partial<Record<RemoteProvider, RemoteProviderSyncDetails>>;
+    /** Outcome of the magpie usage collector, when one is configured for this source. */
+    magpie?: { status: "ok" | "error"; sessions_updated?: number; error?: string };
+    /** Outcome of the machine's magpie gateways, when any are named for this source. */
+    magpie_gateways?: {
+      status: "ok" | "error";
+      /** Set when the gateways could not be read at all. */
+      error?: string;
+      gateways?: {
+        port: number;
+        status: "ok" | "error";
+        /** Listing read: `all`, `7d` or `today`. */
+        period?: string;
+        rows?: number;
+        error?: string;
+      }[];
+    };
   } | null;
   /** Live number of sessions currently attributed to this source. */
   session_count?: number;
@@ -3892,15 +3918,26 @@ export interface RemoteSourceInput {
   remote_home?: string | null;
   /** Remote Codex home override; null or omitted means `~/.codex`. */
   remote_codex_home?: string | null;
+  /** Second Codex home on the same machine (another OS user); null or omitted disables it. */
+  remote_codex_home_alt?: string | null;
   /** Remote Antigravity home override; null or omitted means `~/.gemini/antigravity-cli`. */
   remote_agy_home?: string | null;
   remote_agy_home_alt?: string | null;
+  /** OpenCode data directory on the remote; null or omitted turns the collector off. */
+  remote_opencode_home?: string | null;
+  /** Remote `magpie` binary for Antigravity token usage; null or omitted turns it off. */
+  remote_magpie_bin?: string | null;
+  /** Loopback ports of the machine's magpie gateways, like `3425` or `3425,3426`; null turns them off. */
+  remote_magpie_gateways?: string | null;
   /** Whether the background poller should sync this source. Defaults to enabled on create. */
   enabled?: boolean;
 }
 
-/** Providers whose history a remote source can mirror over SSH. Cursor is not mirrored remotely. */
-export type RemoteProvider = "claude" | "codex" | "agy";
+/**
+ * Providers whose history a remote source can mirror over SSH. Cursor is not mirrored remotely;
+ * `opencode` is an optional collector (see `RemoteSource.remote_opencode_home`).
+ */
+export type RemoteProvider = "claude" | "codex" | "agy" | "opencode";
 /**
  * Per-provider sync state. `unavailable` means that provider's history directory does not exist on
  * the remote, which is expected when the machine only runs one CLI and is not treated as a failure.

@@ -161,7 +161,7 @@
     "claudeDescription": "Mostrar datos de Claude Code y Cursor.",
     "codexDescription": "Mostrar solo datos de Codex.",
     "agyDescription": "Mostrar solo datos de Antigravity (agy), reflejados de solo lectura desde el almacén de resúmenes.",
-    "bothDescription": "Combinar datos de Claude Code, Cursor, Codex y Antigravity."
+    "bothDescription": "Combinar datos de Claude Code, Cursor, Codex, Antigravity y OpenCode."
   },
   "language": {
     "title": "Idioma",
@@ -603,7 +603,7 @@
   },
   "remoteSources": {
     "title": "Fuentes de Datos Remotas",
-    "description": "Recopila el uso de Claude Code, Codex y Antigravity de otras máquinas por SSH - p. ej., una caja de desarrollo o VM en la nube que controlas por SSH mientras ejecutas este panel localmente. La autenticación usa tu propia configuración SSH (~/.ssh/config, claves, agente); no se almacenan contraseñas aquí.",
+    "description": "Recopila el uso de Claude Code, Codex, Antigravity y OpenCode de otras máquinas por SSH - p. ej., una caja de desarrollo o VM en la nube que controlas por SSH mientras ejecutas este panel localmente. La autenticación usa tu propia configuración SSH (~/.ssh/config, claves, agente); no se almacenan contraseñas aquí.",
     "scopeTitle": "Alcance de datos",
     "scopeDesc": "Elige qué datos de máquinas muestra todo el panel. Los cambios se aplican inmediatamente en todas las páginas — sesiones, analíticas y costo.",
     "scopeAll": "Todas las fuentes",
@@ -627,11 +627,13 @@
     "fieldRemoteHomeHint": "Linux/macOS: por defecto ~/.claude (o una ruta absoluta como /home/tú/.claude). Windows SSH + Claude en WSL: dejar en blanco (autodetectar) o usar wsl:~/.claude. Windows nativo: C:/Users/tú/.claude.",
     "fieldRemoteCodexHome": "Inicio remoto de Codex (opcional)",
     "fieldRemoteCodexHomeHint": "Por defecto es ~/.codex e importa sus sesiones y títulos renombrados nativos. Para SSH de Windows con Codex en WSL, déjalo vacío (detección automática) o usa wsl:~/.codex.",
+    "fieldRemoteCodexHomeAlt": "Segundo directorio de Codex (opcional)",
+    "fieldRemoteCodexHomeAltHint": "El directorio de Codex de otro usuario del SO en la misma máquina (ruta absoluta); sus sesiones se fusionan en esta fuente. Déjalo vacío si solo hay una instalación.",
     "fieldRemoteAgyHome": "Inicio remoto de Antigravity (opcional)",
     "fieldRemoteAgyHomeHint": "Por defecto es ~/.gemini/antigravity-cli y solo refleja su base de datos de resúmenes más el history.jsonl opcional (remotos Linux/macOS).",
     "fieldEnabled": "Sincronizar automáticamente en segundo plano",
     "empty": "Sin fuentes remotas aún.",
-    "emptyHint": "Añade una máquina a la que accedas por SSH para importar su uso de Claude Code, Codex y Antigravity.",
+    "emptyHint": "Añade una máquina a la que accedas por SSH para importar su uso de Claude Code, Codex, Antigravity y OpenCode.",
     "paused": "Sincronización automática desactivada",
     "sessionCount": "{{n}} sesiones",
     "sessionCountLinked": "{{n}} vinculadas",
@@ -664,7 +666,18 @@
     "remoteSourceBadgeTitle": "Recopilado desde una máquina remota",
     "retryLastError": "Reintentando. Último error:",
     "fieldRemoteAgyHomeAlt": "Segundo directorio de Antigravity (opcional)",
-    "fieldRemoteAgyHomeAltHint": "El directorio de Antigravity de otro usuario del SO en la misma máquina; sus resúmenes se fusionan en esta fuente. Déjalo vacío si solo hay una instalación."
+    "fieldRemoteAgyHomeAltHint": "El directorio de Antigravity de otro usuario del SO en la misma máquina; sus resúmenes se fusionan en esta fuente. Déjalo vacío si solo hay una instalación.",
+    "fieldRemoteOpencodeHome": "Directorio de datos de OpenCode (opcional)",
+    "fieldRemoteOpencodeHomeHint": "Recopila las sesiones de OpenCode del usuario que inicia sesión: títulos, directorios, uso de tokens, tus prompts y llamadas a herramientas. Déjalo vacío para omitir OpenCode. Requiere python3 en la máquina remota.",
+    "fieldRemoteMagpieBin": "Binario de magpie (opcional)",
+    "fieldRemoteMagpieBinHint": "Ejecuta magpie sessions --json como el usuario que inicia sesión en cada sincronización, para añadir el uso de tokens a las sesiones de Antigravity de esta máquina. Déjalo vacío para omitirlo.",
+    "fieldRemoteMagpieGateways": "Gateways magpie (opcional)",
+    "fieldRemoteMagpieGatewaysHint": "Puertos de loopback de los gateways magpie de esta máquina, como 3425 o 3425,3426. En cada sincronización se lee su uso por petición para la página de Análisis, en lugar de lo que contienen las transcripciones de Claude Code, Codex y OpenCode. Déjelo en blanco para leer solo transcripciones. Requiere python3 en la máquina remota.",
+    "providerOpencode": "OpenCode",
+    "magpieUsage": "Uso de Antigravity",
+    "gatewayUsage": "Uso del gateway",
+    "gatewayOk": "{{port}}: correcto",
+    "gatewayFailed": "{{port}}: {{error}}"
   },
   "cursorPathsNote": "Cursor está incluido en el ámbito de Claude Code del panel. El historial local se detecta y conserva automáticamente desde ~/.cursor; las importaciones SSH solo de Claude no sincronizan carpetas remotas de Cursor.",
   "agyHome": {

@@ -470,7 +470,7 @@ The OpenAPI spec is generated from `server/openapi.js` (`createOpenApiSpec()`), 
 | `PATCH` | `/api/agents/:id`   | Update agent                                     |
 | `GET`   | `/api/events`       | List events (`session_id`, `limit`, `offset`)   |
 | `GET`   | `/api/stats`        | Dashboard aggregate counters                     |
-| `GET`   | `/api/analytics`    | Daily usage including compressed local Codex history, model totals, estimated date coverage, tools, events, and sessions |
+| `GET`   | `/api/analytics`    | Daily usage including compressed local Codex history, model totals, estimated date coverage, tools, events, and sessions. Where a magpie gateway meters a source's Claude Code, Codex, or OpenCode requests (`DASHBOARD_MAGPIE_GATEWAY_PORTS` for this machine, `remote_magpie_gateways` for a remote source), their tokens and cost are read from the gateway's rows instead of transcripts, and the response's `gateway_usage` says so and flags an overdue read |
 | `GET`   | `/api/metrics`      | Prometheus / OpenMetrics exposition (text; v0.0.4) |
 
 **Prometheus metrics (`GET /api/metrics`).** Exposes the dashboard's live counters — `ccam_sessions`/`ccam_agents` by status, `ccam_events_total`, `ccam_tokens_total` by kind, `ccam_websocket_clients`, `ccam_remote_sources` by enabled state, `ccam_process_uptime_seconds`/`ccam_process_resident_memory_bytes`, and `ccam_build_info{version}` — in the Prometheus v0.0.4 text-exposition format for scraping into Prometheus / Grafana (`server/routes/metrics.js`). Values come from the same `server/db.js` prepared statements the REST API uses, so they match the UI; status series are enumerated so a gauge never drops out of the exposition at zero. The route is read-only and, being under `/api`, sits behind both the Host-header (DNS-rebinding) guard and the optional `DASHBOARD_TOKEN` guard: a non-loopback scraper (e.g. Prometheus in Docker via `host.docker.internal`) must be allowlisted with `DASHBOARD_ALLOWED_HOSTS` or it gets `403 EBADHOST`, and must send the token when one is set. A ready-to-run Prometheus + Grafana stack with four auto-provisioned dashboards (default home **CCAM — Overview**) lives in [`monitoring/`](../monitoring/README.md).
@@ -698,6 +698,8 @@ Live remote/multi-machine data collection over SSH. `server/lib/remote-sync.js` 
 
 Every status transition broadcasts `remote_source.status` `{ id, status, error?, providers?, last_sync_at? }` over `/ws`; `providers` contains Claude/Codex availability, including `unavailable` for a missing history tree. A successful sync also emits `remote_data.updated` `{ sourceId, source, label?, counters?, providers?, last_sync_at? }` so open UI pages refetch sessions, costs, and analytics immediately. Enabled sources are also pulled automatically by the background sync poller (`startRemoteSourceSync` in `server/index.js`) — see [Continuous Project Sync](#continuous-project-sync) and the environment table.
 
+A source may also name the loopback ports of its machine's magpie gateways (`remote_magpie_gateways`, as `3425` or `3425,3426`). Each sync then copies their per-request usage into `gateway_usage` for the Analytics page — through one read-only program sent over SSH's stdin, so nothing is installed there (it needs `python3`) — and reports the outcome in `last_sync_counts.magpie_gateways`. Like the other collectors, it never decides whether the sync succeeds. `DASHBOARD_GATEWAY_USAGE=0` switches every gateway read off.
+
 #### Setup & troubleshooting
 
 Because sync runs non-interactively (`ssh -o BatchMode=yes`), the connection must already work without a prompt. Set a source up like this:
@@ -842,6 +844,9 @@ rewrites `parent_agent_id`) and runs in `importSession` and the live
 | `server/routes/import.js`      | Express router, request validation, temp-dir lifecycle, progress broadcasts                            |
 | `server/lib/codex-import.js`   | Historical Codex rollout importer; snapshots external files and delegates parsing/accounting to `codex-ingest.js` |
 | `server/lib/codex-ingest.js`   | Incremental Codex rollout ingestor. Discovery stats each rollout **once** rather than inside the sort comparator, which made newest-first ordering cost O(N log N) stat syscalls. Transcript, tool-event, and card-context reads use newline-aligned 64 MiB windows, allowing rollouts above V8's roughly 512 MiB string limit to ingest with bounded heap use. File descriptors close in a `finally`, tool events and their cursor advance commit in the same transaction, and an I/O failure is reported as `failed` (distinct from a completed no-op) so the sweep keeps that file queued instead of recording its fingerprint and skipping it. The thread id, not the rollout, identifies a session for every lifecycle notification, so a run that persists nothing (`codex exec --ephemeral`) still completes properly; while it has no rollout its hook payloads are stored as events tagged `data.source = "hook"` and the session is marked `hook_only`, both withdrawn if a real rollout is linked later |
+| `server/lib/inherited-usage-repair.js` | One-time repair of token totals that counted usage a session inherited from the one it was resumed or forked from: settles the Codex cursors flagged `opening_unrepaired` in place and re-derives the Claude sessions whose transcript carries copied usage, snapshotting affected rows to `token_usage_pre_repair_v3` |
+| `server/lib/magpie-usage.js`   | Token usage for Antigravity sessions (their own summary store has no token counts): writes a `magpie sessions --json --limit 5000` listing onto the sessions a source owns, matched by session id; reads this machine's binary or a remote source's |
+| `server/lib/gateway-usage.js`  | Token usage as a magpie gateway metered it, one row per request, copied into `gateway_usage`: this machine's gateways (`DASHBOARD_MAGPIE_GATEWAY_PORTS`) on the `DASHBOARD_MAGPIE_SYNC_MS` poll, a remote source's (`remote_magpie_gateways`) on each sync through one read-only program over ssh. A (source, provider) pair of Claude Code, Codex, or OpenCode that has rows here is answered on the Analytics page from them, at the cost the gateway billed, instead of from transcripts. `DASHBOARD_GATEWAY_USAGE=0` reads transcripts only |
 | `server/lib/snapshot-store.js` | Durable transcript snapshot I/O shared by the Claude, Codex, and Cursor writers: atomic never-shrink copies (copy-on-write where supported), verified gzip compression with an exact-length header, transparent compressed reads, database/transcript inventory, contained deletes, tombstones |
 | `server/lib/snapshot-retention.js` | Snapshot policy: background compression of snapshots whose original is gone, opt-in age/size caps, dry-run prune planning, purge-time deletion |
 | `server/lib/archive.js`        | Safe archive extractors (`.zip` / `.tar(.gz)` / `.gz`) with path-traversal and size-cap enforcement    |
@@ -893,7 +898,7 @@ matches one probed from either layout candidate.
 | Variable                          | Default     | Purpose                                                           |
 | --------------------------------- | ----------- | ----------------------------------------------------------------- |
 | `CCAM_IMPORT_MAX_BYTES`           | `1073741824` | Maximum size per uploaded file                                   |
-| `DASHBOARD_TOKEN_REPAIR`          | `1`         | One-time automatic repair of historical token totals affected by per-record inflation or omitted same-model flat subagents; `0` skips it (repair manually with `npm run repair-tokens`) |
+| `DASHBOARD_TOKEN_REPAIR`          | `1`         | One-time automatic repair of historical token totals: per-record inflation or omitted same-model flat subagents (snapshot `token_usage_pre_repair_v2`), then usage a session inherited from the one it was resumed or forked from (snapshot `token_usage_pre_repair_v3`); `0` skips both (`npm run repair-tokens` re-runs the Claude part of the first by hand) |
 | `CCAM_IMPORT_MAX_FILES`           | `2000`      | Maximum files per upload request                                 |
 | `CCAM_IMPORT_MAX_EXTRACT_BYTES`   | `4294967296` | Total uncompressed bytes allowed per archive (zip-bomb guard)   |
 
@@ -1691,7 +1696,11 @@ DASHBOARD_TASK_SUMMARY_TTL_MS=2000 # Serve-stale window (ms) for task-progress s
 DASHBOARD_SNAPSHOT_COMPRESS=1      # 0 stops lossless compression of transcript snapshots whose original is gone
 DASHBOARD_SNAPSHOT_MAX_AGE_DAYS=   # Opt-in: prune snapshots of finished sessions idle > N days (unset = unlimited)
 DASHBOARD_SNAPSHOT_MAX_BYTES=      # Opt-in: prune oldest finished sessions' snapshots until under this size, e.g. 5GB (unset = unlimited)
-DASHBOARD_TOKEN_REPAIR=1           # One-time repair of inflated or subagent-incomplete token totals; 0 skips it
+DASHBOARD_TOKEN_REPAIR=1           # One-time repair of inflated, subagent-incomplete, or inherited token totals; 0 skips it
+DASHBOARD_MAGPIE_BIN=               # Optional local magpie binary that adds token usage to this machine's Antigravity sessions (default: the macOS app's)
+DASHBOARD_MAGPIE_SYNC_MS=60000      # Local magpie poll (ms) for Antigravity session usage and this machine's gateway usage; the first run is 3 s after startup, 0 disables it
+DASHBOARD_GATEWAY_USAGE=1          # 0 keeps the Analytics page on transcripts only and syncs no magpie gateway
+DASHBOARD_MAGPIE_GATEWAY_PORTS=3425 # Loopback ports of this machine's magpie gateways, like 3425,3426; 0 or blank reads none
 DASHBOARD_LIVENESS_PROBE=1         # 0 disables the local Claude Code/Codex dead-session liveness reap (use when hooks arrive from another machine)
 DASHBOARD_LIVENESS_IDLE_SECONDS=60 # Idle gate before the liveness reap may complete a process-less session
 

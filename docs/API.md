@@ -1001,6 +1001,41 @@ and `to` and group token and cost days by the IANA `time_zone` or `tz_offset`.
 Usage without a supported call time is assigned to the session's start.
 Analytics exposes this portion as `estimated_tokens` in the response and in
 each `daily_tokens` row. `tokens_by_model` groups totals by provider and model.
+
+Where a magpie gateway meters a source's Claude Code, Codex, or OpenCode
+requests — this machine's `DASHBOARD_MAGPIE_GATEWAY_PORTS`, a remote source's
+`remote_magpie_gateways` — `GET /api/analytics` reports their tokens and cost
+from the gateway's per-request records instead of from transcripts: every
+request is counted at its own time, so `estimated_tokens` of those pairs is 0,
+and `cost` is what the gateway billed rather than a rate card's figure.
+Antigravity and every other provider keep their transcript-based figures. The
+response's `gateway_usage` names the sources read this way and says whether a
+read is overdue:
+
+```json
+"gateway_usage": {
+  "applies": true,
+  "stale": false,
+  "sources": [
+    {
+      "source": "local",
+      "label": null,
+      "status": "ok",
+      "stale": false,
+      "last_sync_at": "2026-12-06T01:36:59.000Z",
+      "error": null,
+      "gateways": 1
+    }
+  ]
+}
+```
+
+`applies` is `false` and `sources` empty when nothing in scope is read from a
+gateway. `label` is a remote source's display name and `null` for this machine.
+A source is `stale` when its last read failed (`status: "error"`, with the
+reason in `error`) or when none succeeded in the last 15 minutes — the UI then
+shows the note in red, because tokens and cost may lag behind.
+`DASHBOARD_GATEWAY_USAGE=0` omits the field.
 `GET /api/analytics` also accepts `granularity=hour|day|week|month` and returns
 `series.granularity`, `series.tokens` and `series.events`. Token series include
 `date`, `tokens`, `estimated_tokens` and `cost`. Hour buckets use actual call times.
@@ -1118,10 +1153,15 @@ The `/api/remote-sources/*` namespace configures **remote SSH machines** the das
   "identity_file": "~/.ssh/id_ed25519",
   "remote_home": "~/.claude",
   "remote_codex_home": "~/.codex",
+  "remote_codex_home_alt": null,
+  "remote_opencode_home": null,
+  "remote_magpie_bin": null,
+  "remote_magpie_gateways": "3425",
   "enabled": true,
   "status": "ok",
   "claude_status": "ok",
   "codex_status": "ok",
+  "opencode_status": null,
   "last_error": null,
   "last_sync_at": "2026-07-22T18:41:55.117Z",
   "last_sync_counts": {
@@ -1134,6 +1174,10 @@ The `/api/remote-sources/*` namespace configures **remote SSH machines** the das
     "providers": {
       "claude": { "status": "ok", "sessions_tagged": 32 },
       "codex": { "status": "ok", "sessions_tagged": 18 }
+    },
+    "magpie_gateways": {
+      "status": "ok",
+      "gateways": [{ "port": 3425, "status": "ok", "period": "today", "rows": 12 }]
     }
   },
   "created_at": "2026-07-20T09:15:00.000Z",
@@ -1141,7 +1185,15 @@ The `/api/remote-sources/*` namespace configures **remote SSH machines** the das
 }
 ```
 
-`ssh_port`, `identity_file`, `remote_home`, `remote_codex_home`, `claude_status`, `codex_status`, `last_error`, `last_sync_at`, and `last_sync_counts` are nullable. `remote_home` and `remote_codex_home` are the optional **Remote Claude home** and **Remote Codex home** overrides; send `null` on `PATCH` to return either provider to its default remote home. `status` is one of `idle`, `syncing`, `ok`, `error`; provider statuses additionally use `unavailable` when that CLI's history directory is absent.
+`ssh_port`, `identity_file`, `remote_home`, `remote_codex_home`, `claude_status`, `codex_status`, `last_error`, `last_sync_at`, and `last_sync_counts` are nullable. `remote_home` and `remote_codex_home` are the optional **Remote Claude home** and **Remote Codex home** overrides; send `null` on `PATCH` to return either provider to its default remote home. `remote_codex_home_alt` is an optional **second Codex home on the same machine** (for example another OS user's install, given as an absolute path): it is mirrored into its own tree and its sessions are counted under this source's Codex result, so the main home's import stands when the second one fails; the failure is reported as the Codex provider's `error` in `last_sync_counts.providers.codex`. `status` is one of `idle`, `syncing`, `ok`, `error`; provider statuses additionally use `unavailable` when that CLI's history directory is absent.
+
+Three optional **collectors** run with each sync of a source; each stays off until its path or ports are set.
+
+- `remote_opencode_home` is the login user's OpenCode data directory on that machine (usually `~/.local/share/opencode`). A small Python program — sent over SSH's stdin, so nothing is installed there — copies session titles, directories, per-model token usage, the user's prompts, and tool-call summaries into a local snapshot. Model replies, tool inputs and outputs, and the account tables never leave the machine. The sessions are imported as the `opencode` provider with the event types `opencode_user_message` and `opencode_tool_call`, and need `python3` on the remote machine.
+- `remote_magpie_bin` is the path of that user's `magpie` binary (usually `~/.local/bin/magpie`). Its `sessions --json --limit 5000` output adds token usage to this source's Antigravity sessions, matched by session id (left to itself, the command lists only its newest 20 sessions).
+- `remote_magpie_gateways` is the loopback ports of that machine's magpie gateways as `"3425"` or `"3425,3426"`. Each sync copies the per-request usage they metered into `gateway_usage` for the Analytics page, in place of what the transcripts of Claude Code, Codex, and OpenCode hold. A second Python program — read-only, sent over SSH's stdin, GET requests to `127.0.0.1` only — prints usage fields alone: account, key, and endpoint fields never leave the machine. It needs `python3` there.
+
+OpenCode reports like a provider — `opencode_status` (null while not collected) and `last_sync_counts.providers.opencode` — but never decides whether the sync succeeds. magpie only adds `last_sync_counts.magpie`: `{ "status": "ok", "sessions_updated": <n> }`, or `{ "status": "error", "error": "…" }`, and its gateways add `last_sync_counts.magpie_gateways`: `{ "status": "ok", "gateways": [{ "port", "status": "ok", "period": "today" | "7d" | "all", "rows": <n> }] }`, where `status` is `"error"` when a gateway could not be read and that gateway's entry carries its `error` instead. A gateway that cannot be read keeps its last copy. Send `null` for any of the three fields to switch that collector off; a gateway no longer named loses its stored usage.
 
 During `syncing`, `last_error` (and the WebSocket `error` field) retains the most recent failure, so automatic retries do not hide the diagnostic. A completed failure replaces it; a successful sync clears it. Last successful import counts and timestamp remain unchanged on failure.
 
@@ -1169,6 +1221,10 @@ POST /api/remote-sources
 | `identity_file` | string | No | Private-key path passed to ssh (`-i`) |
 | `remote_home` | string | No | Remote Claude home (defaults to remote `~/.claude`) |
 | `remote_codex_home` | string | No | Remote Codex home (defaults to remote `~/.codex`) |
+| `remote_codex_home_alt` | string | No | Second Codex home on the same machine (another OS user's install); its sessions fold into this source's Codex result. Unset = off |
+| `remote_opencode_home` | string | No | OpenCode data directory on the remote machine; its sessions are imported as the `opencode` provider. Unset = off |
+| `remote_magpie_bin` | string | No | Path of the remote `magpie` binary that reports Antigravity token usage. Unset = off |
+| `remote_magpie_gateways` | string | No | Loopback ports of the remote machine's magpie gateways (`"3425"` or `"3425,3426"`); their per-request usage is used on the Analytics page in place of transcripts. Unset = off |
 | `enabled` | boolean | No | Whether the source is eligible for syncs (default `true`) |
 
 > **Cursor boundary:** Remote SSH sources currently mirror Claude Code and Codex homes only. Local Cursor history is discovered independently from `DASHBOARD_CURSOR_HOME` (default `~/.cursor`); a remote Cursor home must be mounted or otherwise exposed locally before CCAM can ingest it.
@@ -1183,7 +1239,8 @@ Returns `{ "source": RemoteSource }` with HTTP **201**.
 | `INVALID_HOST` | Missing/invalid `host` |
 | `INVALID_PORT` | `ssh_port` out of range |
 | `INVALID_IDENTITY_FILE` | Invalid `identity_file` value |
-| `INVALID_REMOTE_HOME` | Invalid `remote_home` or `remote_codex_home` value |
+| `INVALID_REMOTE_HOME` | Invalid `remote_home`, `remote_codex_home`, `remote_codex_home_alt`, `remote_opencode_home`, or `remote_magpie_bin` value |
+| `INVALID_REMOTE_MAGPIE_GATEWAYS` | `remote_magpie_gateways` is not `null` or a list of ports between 1 and 65535, like `"3425,3426"` |
 
 #### Update Remote Source
 
@@ -1203,7 +1260,7 @@ DELETE /api/remote-sources/:id
 
 | Parameter | Type | Default | Description |
 |-----------|------|---------|-------------|
-| `purge` | boolean | `false` | When `true`, also delete this source's imported sessions. When omitted/`false`, those sessions are **detached** — reassigned to the `local` source so history is preserved |
+| `purge` | boolean | `false` | When `true`, also delete this source's imported sessions. When omitted/`false`, those sessions are **detached** — reassigned to the `local` source so history is preserved. Either way, the usage copied from this source's magpie gateways is deleted |
 
 Returns `{ "ok": true, "purged": <bool> }` (`purged` is `true` only when `?purge=true` deleted the sessions). **404** if the id is unknown.
 

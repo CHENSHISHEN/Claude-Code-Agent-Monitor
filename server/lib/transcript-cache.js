@@ -16,6 +16,7 @@ const {
   accumulateBucket,
   subtractBucket,
   rememberUsageContribution,
+  isInheritedUsageEntry,
 } = require("./token-usage");
 
 const MAX_CACHE_ENTRIES = 200;
@@ -567,52 +568,61 @@ class TranscriptCache {
     const model = msg.model;
     if (!model || model === "<synthetic>" || !msg.usage) return;
     state.latestModel = model;
-    // Bucket tokens by the pricing dimensions (speed / geo / tier) so cost can
-    // apply fast-mode, data-residency, and Batch modifiers per bucket. The value
-    // carries those dimensions so the DB writer can key the row correctly.
-    // One API response spans several records (same message.id) whose usage
-    // evolves — streaming writes partial usage first, so the LAST record is
-    // authoritative: retract the previously counted contribution and count
-    // this record's instead. Records without an id (rare) are counted
-    // unconditionally, as before.
-    const usageMsgId = typeof msg.id === "string" && msg.id ? msg.id : null;
-    const speed = normalizeSpeed(msg.usage);
-    const geo = normalizeGeo(msg.usage);
-    const tier = normalizeTier(msg.usage);
-    const key = bucketKey(model, speed, geo, tier);
-    if (usageMsgId) {
-      const prev = state.usageByMessageId.get(usageMsgId);
-      if (prev) {
-        // Retract the earlier contribution — possibly into a bucket that only
-        // exists in the cached result of a previous incremental parse; a
-        // transiently negative local bucket nets out at merge time.
-        if (!state.tokensByModel[prev.key]) {
-          state.tokensByModel[prev.key] = emptyBucket(prev.model, prev.speed, prev.geo, prev.tier);
+    // The history Claude Code copies in when a session is resumed or forked
+    // was requested and paid for by the original session, which counts it.
+    if (!isInheritedUsageEntry(entry)) {
+      // Bucket tokens by the pricing dimensions (speed / geo / tier) so cost can
+      // apply fast-mode, data-residency, and Batch modifiers per bucket. The value
+      // carries those dimensions so the DB writer can key the row correctly.
+      // One API response spans several records (same message.id) whose usage
+      // evolves — streaming writes partial usage first, so the LAST record is
+      // authoritative: retract the previously counted contribution and count
+      // this record's instead. Records without an id (rare) are counted
+      // unconditionally, as before.
+      const usageMsgId = typeof msg.id === "string" && msg.id ? msg.id : null;
+      const speed = normalizeSpeed(msg.usage);
+      const geo = normalizeGeo(msg.usage);
+      const tier = normalizeTier(msg.usage);
+      const key = bucketKey(model, speed, geo, tier);
+      if (usageMsgId) {
+        const prev = state.usageByMessageId.get(usageMsgId);
+        if (prev) {
+          // Retract the earlier contribution — possibly into a bucket that only
+          // exists in the cached result of a previous incremental parse; a
+          // transiently negative local bucket nets out at merge time.
+          if (!state.tokensByModel[prev.key]) {
+            state.tokensByModel[prev.key] = emptyBucket(
+              prev.model,
+              prev.speed,
+              prev.geo,
+              prev.tier
+            );
+          }
+          subtractBucket(state.tokensByModel[prev.key], prev.fields);
         }
-        subtractBucket(state.tokensByModel[prev.key], prev.fields);
       }
-    }
-    if (!state.tokensByModel[key]) {
-      state.tokensByModel[key] = emptyBucket(model, speed, geo, tier);
-    }
-    const fields = extractUsageFields(msg.usage);
-    accumulateBucket(state.tokensByModel[key], fields);
-    if (usageMsgId) {
-      // Bounded tail window (see rememberUsageContribution) — a message's
-      // records sit adjacent, so a tail window reconciles every real case
-      // without letting the map grow with the transcript.
-      rememberUsageContribution(
-        state.usageByMessageId,
-        usageMsgId,
-        { key, model, speed, geo, tier, fields },
-        MAX_ARRAY_LEN
-      );
-    }
+      if (!state.tokensByModel[key]) {
+        state.tokensByModel[key] = emptyBucket(model, speed, geo, tier);
+      }
+      const fields = extractUsageFields(msg.usage);
+      accumulateBucket(state.tokensByModel[key], fields);
+      if (usageMsgId) {
+        // Bounded tail window (see rememberUsageContribution) — a message's
+        // records sit adjacent, so a tail window reconciles every real case
+        // without letting the map grow with the transcript.
+        rememberUsageContribution(
+          state.usageByMessageId,
+          usageMsgId,
+          { key, model, speed, geo, tier, fields },
+          MAX_ARRAY_LEN
+        );
+      }
 
-    if (msg.usage.service_tier) state.usageExtras.service_tiers.add(msg.usage.service_tier);
-    if (msg.usage.speed) state.usageExtras.speeds.add(msg.usage.speed);
-    if (msg.usage.inference_geo && msg.usage.inference_geo !== "not_available") {
-      state.usageExtras.inference_geos.add(msg.usage.inference_geo);
+      if (msg.usage.service_tier) state.usageExtras.service_tiers.add(msg.usage.service_tier);
+      if (msg.usage.speed) state.usageExtras.speeds.add(msg.usage.speed);
+      if (msg.usage.inference_geo && msg.usage.inference_geo !== "not_available") {
+        state.usageExtras.inference_geos.add(msg.usage.inference_geo);
+      }
     }
 
     const msgContent = msg.content || [];
