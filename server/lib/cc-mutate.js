@@ -149,6 +149,16 @@ function resolveTarget(scope, type, name, opts = {}) {
   };
 }
 
+/** Editing or backing up a linked skill directory would follow it outside its install location. */
+function rejectLinkedSkill(target) {
+  if (
+    target.kind === "dir" &&
+    fs.lstatSync(target.target, { throwIfNoEntry: false })?.isSymbolicLink()
+  ) {
+    throw makeError("EOUTOFROOT", "linked skill directories are read-only");
+  }
+}
+
 function backupRoot(scope, type, opts = {}) {
   return path.join(rootForScope(scope, opts), "cc-config-backups", type);
 }
@@ -269,6 +279,7 @@ function writeArtifact(args) {
     throw makeError("EOUTOFROOT", "resolved path is outside containment root");
   }
 
+  rejectLinkedSkill(r);
   const existedBefore = fs.existsSync(r.filePath);
   const backupPath = existedBefore
     ? createBackup({
@@ -306,6 +317,7 @@ function deleteArtifact(args) {
     throw makeError("EOUTOFROOT", "resolved path is outside containment root");
   }
 
+  rejectLinkedSkill(r);
   if (!fs.existsSync(r.target)) {
     throw makeError("ENOTFOUND", `${type}/${name || "CLAUDE.md"} does not exist`);
   }

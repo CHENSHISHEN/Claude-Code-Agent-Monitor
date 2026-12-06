@@ -157,11 +157,15 @@
     "claude": "Claude Code",
     "cursor": "Cursor",
     "codex": "Codex",
-    "both": "Both",
+    "both": "All",
     "claudeDescription": "Show Claude Code and Cursor data.",
     "codexDescription": "Show only Codex data.",
-    "bothDescription": "Combine Claude Code, Cursor, and Codex data.",
-    "beta": "Beta"
+    "agyDescription": "Show only Antigravity (agy) data, mirrored read-only from the summary store.",
+    "bothDescription": "Combine Claude Code, Cursor, Codex, and Antigravity data."
+  },
+  "language": {
+    "title": "Language",
+    "description": "Choose the interface language for the dashboard. The change takes effect immediately."
   },
   "hooks": {
     "title": "Hook Configuration",
@@ -169,6 +173,7 @@
     "allInstalled": "All hooks installed",
     "someInstalled": "Hooks configured",
     "incomplete": "Hooks incomplete",
+    "agyPoll": "Read-only polling",
     "reinstall": "Reinstall Hooks",
     "configure": "Configure Hooks",
     "success": "Hooks installed successfully",
@@ -176,7 +181,7 @@
     "display": {
       "title": "Dashboard data",
       "description": "Immediately filter every dashboard view to a product. Machine data-source filtering remains independent.",
-      "both": "Both"
+      "both": "All"
     },
     "modal": {
       "title": "Install dashboard hooks",
@@ -598,7 +603,7 @@
   },
   "remoteSources": {
     "title": "Remote Data Sources",
-    "description": "Collect Claude Code and Codex usage from other machines over SSH - e.g. a dev box or cloud VM you drive over SSH while running this dashboard locally. Authentication uses your own SSH setup (~/.ssh/config, keys, agent); no passwords are stored here.",
+    "description": "Collect Claude Code, Codex, and Antigravity usage from other machines over SSH - e.g. a dev box or cloud VM you drive over SSH while running this dashboard locally. Authentication uses your own SSH setup (~/.ssh/config, keys, agent); no passwords are stored here.",
     "scopeTitle": "Data scope",
     "scopeDesc": "Choose which machines' data the whole dashboard shows. Changes apply immediately across every page — sessions, analytics, and cost.",
     "scopeAll": "All sources",
@@ -622,9 +627,11 @@
     "fieldRemoteHomeHint": "Linux/macOS: default ~/.claude (or an absolute path like /home/you/.claude). Windows SSH + Claude in WSL: leave blank (auto-detect) or use wsl:~/.claude. Native Windows: C:/Users/you/.claude.",
     "fieldRemoteCodexHome": "Remote Codex home (optional)",
     "fieldRemoteCodexHomeHint": "Defaults to ~/.codex and imports its sessions plus native renamed titles. For Windows SSH with Codex in WSL, leave blank (auto-detect) or use wsl:~/.codex.",
+    "fieldRemoteAgyHome": "Remote Antigravity home (optional)",
+    "fieldRemoteAgyHomeHint": "Defaults to ~/.gemini/antigravity-cli and mirrors only its summary database plus optional history.jsonl (Linux/macOS remotes).",
     "fieldEnabled": "Sync automatically in the background",
     "empty": "No remote sources yet.",
-    "emptyHint": "Add a machine you reach over SSH to pull its Claude Code and Codex usage in.",
+    "emptyHint": "Add a machine you reach over SSH to pull its Claude Code, Codex, and Antigravity usage in.",
     "paused": "Auto-sync off",
     "sessionCount": "{{n}} sessions",
     "sessionCountLinked": "{{n}} linked",
@@ -636,6 +643,7 @@
     "syncOnRemote": "{{n}} on remote",
     "providerClaude": "Claude Code",
     "providerCodex": "Codex",
+    "providerAgy": "Antigravity",
     "providerSessions": "{{n}} sessions",
     "providerStatus": {
       "idle": "Not checked",
@@ -654,7 +662,18 @@
     "deleteAndPurge": "Remove + delete data",
     "removeKeep": "Remove (keep data)",
     "remoteSourceBadgeTitle": "Collected from a remote machine",
-    "retryLastError": "Retrying. Last error:"
+    "retryLastError": "Retrying. Last error:",
+    "fieldRemoteAgyHomeAlt": "Second Antigravity home (optional)",
+    "fieldRemoteAgyHomeAltHint": "Another OS user's Antigravity home on the same machine; its summaries merge into this source. Leave blank when the machine has only one install."
   },
-  "cursorPathsNote": "Cursor is included with the Claude Code dashboard scope. Local history is discovered and snapshotted from ~/.cursor automatically; remote Cursor folders are not synced by Claude-only SSH imports."
+  "cursorPathsNote": "Cursor is included with the Claude Code dashboard scope. Local history is discovered and snapshotted from ~/.cursor automatically; remote Cursor folders are not synced by Claude-only SSH imports.",
+  "agyHome": {
+    "title": "Antigravity home",
+    "description": "The Antigravity (agy) data directory containing conversation_summaries.db. The summary poller picks up a new location on its next tick.",
+    "save": "Save",
+    "saving": "Saving...",
+    "current": "Current:",
+    "placeholder": "/path/to/antigravity-cli",
+    "saveFailed": "Failed to save Antigravity home."
+  }
 }

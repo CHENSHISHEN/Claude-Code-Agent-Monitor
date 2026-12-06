@@ -3,7 +3,6 @@
   "subtitle": "Kiểm tra và hiểu cấu hình Agent cục bộ của bạn.",
   "provider": {
     "aria": "Nhà cung cấp cấu hình",
-    "beta": "BETA",
     "claude": {
       "label": "Claude Code",
       "subtitle": "Toàn cảnh thiết lập Claude Code: plugin, skill, subagent, máy chủ MCP, hook và cài đặt."
@@ -11,7 +10,29 @@
     "codex": {
       "label": "Codex",
       "subtitle": "Quản lý cấu hình Codex cục bộ, model, profile, máy chủ MCP, skill, hook và rule."
+    },
+    "agy": {
+      "label": "Antigravity",
+      "subtitle": "Xem chỉ-đọc thư mục Antigravity (agy) cục bộ — cài đặt, máy chủ MCP và kỹ năng tích hợp."
     }
+  },
+  "agy": {
+    "model": "Mô hình",
+    "agentMode": "Chế độ agent",
+    "mcp": "Máy chủ MCP",
+    "builtinSkills": "Kỹ năng tích hợp",
+    "allowedCommands": "Lệnh được phép",
+    "trustedWorkspaces": "Workspace tin cậy",
+    "verbosity": "Mức chi tiết",
+    "nonWorkspaceAccess": "Truy cập ngoài workspace",
+    "enabled": "Bật",
+    "disabled": "Tắt",
+    "mcpTitle": "Máy chủ MCP",
+    "mcpTools": "{{count}} công cụ",
+    "builtinSkillsTitle": "Kỹ năng tích hợp",
+    "settingsFile": "settings.json",
+    "empty": "Không tìm thấy",
+    "loadError": "Không tải được cấu hình Antigravity: {{message}}"
   },
   "codex": {
     "title": "Cấu hình Codex",
@@ -88,6 +109,10 @@
       "instructions": "Hướng dẫn"
     }
   },
+  "toolbar": {
+    "label": "Các mục cấu hình Agent",
+    "unavailable": "Không có mục {{section}} trong giao diện cấu hình {{provider}}"
+  },
   "refresh": "Làm mới",
   "refreshing": "Đang làm mới…",
   "lastUpdated": "Cập nhật lần cuối {{time}}",
@@ -138,6 +163,50 @@
     "scopeLabel": "Phạm vi",
     "noFrontmatter": "Không có frontmatter",
     "redactedNotice": "Các giá trị khớp /token|secret|password|key|auth/i đã được ẩn ở phía máy chủ."
+  },
+  "commandHistory": {
+    "noDescription": "Không có mô tả cục bộ",
+    "descriptions": {
+      "resume": "Mở và tiếp tục một cuộc trò chuyện trước",
+      "model": "Xem hoặc đổi mô hình của cuộc trò chuyện",
+      "clear": "Bắt đầu với ngữ cảnh mới",
+      "exit": "Thoát phiên tương tác",
+      "usage": "Xem mức sử dụng và giới hạn tài khoản hoặc mô hình",
+      "ide": "Kết nối IDE và quản lý tích hợp",
+      "plan": "Chuyển sang chế độ lập kế hoạch",
+      "effort": "Chỉnh mức suy luận của mô hình",
+      "rename": "Đổi tên hiển thị của cuộc trò chuyện",
+      "memory": "Xem hoặc sửa hướng dẫn lưu lâu dài",
+      "context": "Xem mức sử dụng cửa sổ ngữ cảnh",
+      "config": "Mở menu cấu hình",
+      "compact": "Tóm tắt ngữ cảnh cũ để giải phóng không gian",
+      "skills": "Xem các kỹ năng có sẵn",
+      "mcp": "Xem hoặc quản lý máy chủ MCP",
+      "plugin": "Duyệt và quản lý plugin",
+      "status": "Xem trạng thái phiên và môi trường",
+      "stats": "Xem thống kê mức sử dụng và hoạt động",
+      "color": "Đổi màu phiên",
+      "doctor": "Chẩn đoán lỗi cài đặt và môi trường",
+      "rewind": "Quay lại một điểm trước đó của cuộc trò chuyện",
+      "statusline": "Cấu hình dòng trạng thái CLI",
+      "cost": "Xem token và chi phí ước tính của phiên",
+      "copy": "Sao chép câu trả lời mới nhất",
+      "insights": "Tạo báo cáo mức sử dụng và quy trình",
+      "logout": "Đăng xuất tài khoản hiện tại",
+      "init": "Khởi tạo hướng dẫn dự án",
+      "help": "Liệt kê lệnh và trợ giúp",
+      "diff": "Xem thay đổi trong thư mục làm việc",
+      "permissions": "Xem hoặc chỉnh quyền công cụ",
+      "tasks": "Xem tác vụ nền hoặc đã ủy quyền",
+      "add-dir": "Thêm thư mục làm việc vào phiên",
+      "branch": "Tạo nhánh cho cuộc trò chuyện",
+      "export": "Xuất cuộc trò chuyện",
+      "quota": "Xem hạn mức còn lại và thời điểm đặt lại"
+    },
+    "title": "Lệnh dấu gạch chéo đã dùng",
+    "empty": "Lịch sử cục bộ của agent này chưa ghi nhận lệnh dấu gạch chéo.",
+    "error": "Không thể tải lịch sử lệnh dấu gạch chéo.",
+    "uses": "{{count}} lượt dùng"
   },
   "skills": {
     "name": "Tên",

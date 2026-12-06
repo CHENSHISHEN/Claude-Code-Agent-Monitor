@@ -1373,10 +1373,13 @@ db.exec(`
     identity_file TEXT,
     remote_home TEXT,
     remote_codex_home TEXT,
+    remote_agy_home TEXT,
+    remote_agy_home_alt TEXT,
     enabled INTEGER NOT NULL DEFAULT 1,
     status TEXT NOT NULL DEFAULT 'idle' CHECK(status IN ('idle','syncing','ok','error')),
     claude_status TEXT,
     codex_status TEXT,
+    agy_status TEXT,
     last_error TEXT,
     last_sync_at TEXT,
     last_sync_counts TEXT,
@@ -1403,6 +1406,21 @@ try {
   db.prepare("SELECT codex_status FROM remote_sources LIMIT 1").get();
 } catch {
   db.prepare("ALTER TABLE remote_sources ADD COLUMN codex_status TEXT").run();
+}
+try {
+  db.prepare("SELECT remote_agy_home FROM remote_sources LIMIT 1").get();
+} catch {
+  db.prepare("ALTER TABLE remote_sources ADD COLUMN remote_agy_home TEXT").run();
+}
+try {
+  db.prepare("SELECT remote_agy_home_alt FROM remote_sources LIMIT 1").get();
+} catch {
+  db.prepare("ALTER TABLE remote_sources ADD COLUMN remote_agy_home_alt TEXT").run();
+}
+try {
+  db.prepare("SELECT agy_status FROM remote_sources LIMIT 1").get();
+} catch {
+  db.prepare("ALTER TABLE remote_sources ADD COLUMN agy_status TEXT").run();
 }
 
 // Migrate webhook_targets for first-class providers. Earlier installs created
@@ -1669,7 +1687,17 @@ db.prepare(
               )
             )
             OR (
-              COALESCE(sessions.provider, 'claude') != 'codex'
+              COALESCE(sessions.provider, 'claude') = 'agy'
+              AND (
+                COALESCE(rs.agy_status, rs.status) IN ('error', 'unavailable')
+                OR (
+                  COALESCE(rs.agy_status, rs.status) = 'syncing'
+                  AND rs.updated_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-1 hour')
+                )
+              )
+            )
+            OR (
+              COALESCE(sessions.provider, 'claude') NOT IN ('codex', 'agy')
               AND (
                 COALESCE(rs.claude_status, rs.status) IN ('error', 'unavailable')
                 OR (
@@ -1923,8 +1951,8 @@ const stmts = {
   getRemoteSource: db.prepare("SELECT * FROM remote_sources WHERE id = ?"),
   insertRemoteSource: db.prepare(
     `INSERT INTO remote_sources (
-       id, label, host, ssh_port, identity_file, remote_home, remote_codex_home, enabled
-     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+       id, label, host, ssh_port, identity_file, remote_home, remote_codex_home, remote_agy_home, remote_agy_home_alt, enabled
+     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
   ),
   updateRemoteSource: db.prepare(
     `UPDATE remote_sources SET
@@ -1934,6 +1962,8 @@ const stmts = {
        identity_file = ?,
        remote_home = ?,
        remote_codex_home = ?,
+       remote_agy_home = ?,
+       remote_agy_home_alt = ?,
        enabled = COALESCE(?, enabled),
        updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
      WHERE id = ?`
@@ -1948,14 +1978,14 @@ const stmts = {
   // vice versa). `status` remains the concise overall status shown in Settings.
   setRemoteSourceProviderStatus: db.prepare(
     `UPDATE remote_sources SET
-       status = ?, last_error = ?, claude_status = ?, codex_status = ?,
+       status = ?, last_error = ?, claude_status = ?, codex_status = ?, agy_status = ?,
        updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
      WHERE id = ?`
   ),
   setRemoteSourceSyncResult: db.prepare(
     `UPDATE remote_sources SET
        status = ?, last_error = ?, last_sync_at = ?, last_sync_counts = ?,
-       claude_status = ?, codex_status = ?,
+       claude_status = ?, codex_status = ?, agy_status = ?,
        updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
      WHERE id = ?`
   ),
@@ -2066,7 +2096,17 @@ const stmts = {
            )
          )
          OR (
-           COALESCE(s.provider, 'claude') != 'codex'
+           COALESCE(s.provider, 'claude') = 'agy'
+           AND (
+             COALESCE(rs.agy_status, rs.status) IN ('error', 'unavailable')
+             OR (
+               COALESCE(rs.agy_status, rs.status) = 'syncing'
+               AND rs.updated_at < strftime('%Y-%m-%dT%H:%M:%fZ', 'now', '-' || ? || ' minutes')
+             )
+           )
+         )
+         OR (
+           COALESCE(s.provider, 'claude') NOT IN ('codex', 'agy')
            AND (
              COALESCE(rs.claude_status, rs.status) IN ('error', 'unavailable')
              OR (
@@ -2628,18 +2668,6 @@ const stmts = {
   listWorkflowsBySession: db.prepare(
     "SELECT * FROM workflows WHERE session_id = ? ORDER BY started_at DESC, created_at DESC"
   ),
-  listWorkflows: db.prepare(
-    "SELECT * FROM workflows ORDER BY COALESCE(started_at, created_at) DESC LIMIT ? OFFSET ?"
-  ),
-  listWorkflowsByStatus: db.prepare(
-    "SELECT * FROM workflows WHERE status = ? ORDER BY COALESCE(started_at, created_at) DESC LIMIT ? OFFSET ?"
-  ),
-  listWorkflowsBySessionFilter: db.prepare(
-    "SELECT * FROM workflows WHERE session_id = ? ORDER BY COALESCE(started_at, created_at) DESC LIMIT ? OFFSET ?"
-  ),
-  countWorkflows: db.prepare("SELECT COUNT(*) AS n FROM workflows"),
-  countWorkflowsByStatus: db.prepare("SELECT COUNT(*) AS n FROM workflows WHERE status = ?"),
-  workflowStatusCounts: db.prepare("SELECT status, COUNT(*) AS n FROM workflows GROUP BY status"),
   setAgentWorkflow: db.prepare(
     "UPDATE agents SET workflow_run_id = ?, workflow_phase = ?, status = ?, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?"
   ),
@@ -2652,9 +2680,14 @@ const stmts = {
 // their existing synchronous connection; a different worker cannot share them.
 const { ReadonlyQuery, databaseGeneration } = require("./lib/readonly-query");
 const queryReader = DB_PATH === ":memory:" ? null : new ReadonlyQuery(DB_PATH);
+// A cold usage projection may read transcript files while regular dashboard queries continue.
+const usageReader = queryReader
+  ? new ReadonlyQuery(DB_PATH, { maxOldGenerationSizeMb: 128 })
+  : null;
 const closeDatabase = db.close.bind(db);
 db.close = () => {
   if (queryReader) queryReader.close();
+  if (usageReader) usageReader.close();
   return closeDatabase();
 };
 
@@ -2799,16 +2832,23 @@ function readEventPageQuery(page, count) {
 
 // Keep usage and all provider rate cards on one worker snapshot. Otherwise a
 // pricing edit during the await could price old usage using a newer rate card.
-function readCostQuery(sql, params = []) {
+async function readCostQuery({ sql, params, usage }) {
   sql = sql.trim();
-  if (!queryReader)
-    return Promise.resolve({
+  if (!queryReader) {
+    const result = {
       dailyTokens: db.prepare(sql).all(...params),
       rules: stmts.listPricing.all(),
       gptRules: stmts.listGptPricing.all(),
       cursorRules: stmts.listCursorPricing.all(),
-    });
-  return queryReader.read({ op: "cost", sql, params }, databaseGeneration(db));
+    };
+    result.dailyTokens = await require("./lib/scoped-stats").projectTokenUsage(
+      db,
+      result.dailyTokens,
+      usage
+    );
+    return result;
+  }
+  return usageReader.read({ op: "cost", sql, params, usage }, databaseGeneration(db));
 }
 
 function readDashboardStats(sources, providers, todayStart) {

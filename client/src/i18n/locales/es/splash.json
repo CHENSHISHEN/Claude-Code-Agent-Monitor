@@ -18,11 +18,13 @@
     "codex": {
       "description": "Sesiones de Codex, uso de tokens GPT y costos."
     },
-    "both": {
-      "label": "Ambos",
-      "description": "Todas las sesiones, el uso y los costos de Claude Code, Cursor y Codex."
+    "agy": {
+      "description": "Sesiones de Antigravity (agy) reflejadas en solo lectura desde el almacén local de resúmenes; sin hooks."
     },
-    "beta": "Beta",
+    "both": {
+      "label": "Todo",
+      "description": "Todas las sesiones, el uso y los costos de Claude Code, Cursor, Codex y Antigravity."
+    },
     "continue": "Continuar al panel"
   },
   "hookGate": {

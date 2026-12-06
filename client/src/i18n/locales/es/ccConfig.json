@@ -3,7 +3,6 @@
   "subtitle": "Inspecciona y comprende la configuración de tus agentes locales.",
   "provider": {
     "aria": "Proveedor de configuración",
-    "beta": "BETA",
     "claude": {
       "label": "Claude Code",
       "subtitle": "Tu configuración de Claude Code de un vistazo: complementos, habilidades, subagentes, servidores MCP, ganchos y ajustes."
@@ -11,7 +10,29 @@
     "codex": {
       "label": "Codex",
       "subtitle": "Administra la configuración local de Codex, modelos, perfiles, servidores MCP, habilidades, ganchos y reglas."
+    },
+    "agy": {
+      "label": "Antigravity",
+      "subtitle": "Vista de solo lectura del home local de Antigravity (agy): ajustes, servidores MCP y habilidades integradas."
     }
+  },
+  "agy": {
+    "model": "Modelo",
+    "agentMode": "Modo del agente",
+    "mcp": "Servidores MCP",
+    "builtinSkills": "Habilidades integradas",
+    "allowedCommands": "Comandos permitidos",
+    "trustedWorkspaces": "Espacios de confianza",
+    "verbosity": "Nivel de detalle",
+    "nonWorkspaceAccess": "Acceso fuera del workspace",
+    "enabled": "Activado",
+    "disabled": "Desactivado",
+    "mcpTitle": "Servidores MCP",
+    "mcpTools": "{{count}} herramientas",
+    "builtinSkillsTitle": "Habilidades integradas",
+    "settingsFile": "settings.json",
+    "empty": "No se encontró nada",
+    "loadError": "No se pudo cargar la configuración de Antigravity: {{message}}"
   },
   "codex": {
     "title": "Configuración de Codex",
@@ -88,6 +109,10 @@
       "instructions": "Instrucciones"
     }
   },
+  "toolbar": {
+    "label": "Secciones de configuración del agente",
+    "unavailable": "{{section}} no está disponible en la configuración de {{provider}}"
+  },
   "refresh": "Actualizar",
   "refreshing": "Actualizando…",
   "lastUpdated": "Última actualización {{time}}",
@@ -138,6 +163,50 @@
     "scopeLabel": "Ámbito",
     "noFrontmatter": "Sin frontmatter",
     "redactedNotice": "Los valores que coincidan con /token|secret|password|key|auth/i son ocultados en el servidor."
+  },
+  "commandHistory": {
+    "noDescription": "Sin descripción local disponible",
+    "descriptions": {
+      "resume": "Abre una conversación anterior",
+      "model": "Consulta o cambia el modelo de la conversación",
+      "clear": "Inicia un contexto de conversación nuevo",
+      "exit": "Cierra la sesión interactiva",
+      "usage": "Consulta el uso y los límites de la cuenta o el modelo",
+      "ide": "Conecta un IDE y gestiona su integración",
+      "plan": "Entra en modo de planificación",
+      "effort": "Ajusta el esfuerzo de razonamiento",
+      "rename": "Cambia el nombre de la conversación",
+      "memory": "Consulta o edita instrucciones persistentes",
+      "context": "Consulta el uso de la ventana de contexto",
+      "config": "Abre el menú de configuración",
+      "compact": "Resume el contexto anterior para liberar espacio",
+      "skills": "Consulta las habilidades disponibles",
+      "mcp": "Consulta o gestiona los servidores MCP",
+      "plugin": "Navega y gestiona complementos",
+      "status": "Consulta el estado de la sesión y el entorno",
+      "stats": "Consulta estadísticas de uso y actividad",
+      "color": "Cambia el color de la sesión",
+      "doctor": "Diagnostica problemas de instalación y entorno",
+      "rewind": "Regresa a un punto anterior de la conversación",
+      "statusline": "Configura la barra de estado de la CLI",
+      "cost": "Consulta los tokens y el coste estimado de la sesión",
+      "copy": "Copia la última respuesta",
+      "insights": "Genera un informe de uso y flujos de trabajo",
+      "logout": "Cierra la sesión de la cuenta",
+      "init": "Inicializa las instrucciones del proyecto",
+      "help": "Lista los comandos y su ayuda",
+      "diff": "Consulta los cambios en el directorio de trabajo",
+      "permissions": "Consulta o ajusta los permisos de herramientas",
+      "tasks": "Consulta las tareas en segundo plano o delegadas",
+      "add-dir": "Añade un directorio a la sesión",
+      "branch": "Crea una rama de la conversación",
+      "export": "Exporta la conversación",
+      "quota": "Consulta las cuotas restantes y su renovación"
+    },
+    "title": "Comandos de barra utilizados",
+    "empty": "El historial local de este agente no registra comandos de barra.",
+    "error": "No se pudo cargar el historial de comandos de barra.",
+    "uses": "Ejecuciones · {{count}}"
   },
   "skills": {
     "name": "Nombre",

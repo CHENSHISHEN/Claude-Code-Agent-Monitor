@@ -24,7 +24,9 @@ const fs = require("node:fs");
 const path = require("node:path");
 const claudeRuns = require("../lib/run-spawner");
 const codexRuns = require("../lib/codex-run-spawner");
+const agyRuns = require("../lib/agy-run-spawner");
 const { startCodexAppServer } = require("../lib/codex-app-server");
+const { readRunContext } = require("../lib/run-context");
 
 const router = Router();
 
@@ -106,16 +108,16 @@ const ALLOWED_CODEX_APPROVALS = new Set(["untrusted", "on-request", "never"]);
 const ALLOWED_CODEX_SANDBOXES = new Set(["read-only", "workspace-write", "danger-full-access"]);
 
 function providerOf(value) {
-  return value === "codex" ? "codex" : "claude";
+  return value === "codex" ? "codex" : value === "agy" ? "agy" : "claude";
 }
 function spawnerFor(provider) {
-  return provider === "codex" ? codexRuns : claudeRuns;
+  return provider === "codex" ? codexRuns : provider === "agy" ? agyRuns : claudeRuns;
 }
 function allLiveRuns() {
-  return [...claudeRuns.listRuns(), ...codexRuns.listRuns()];
+  return [...claudeRuns.listRuns(), ...codexRuns.listRuns(), ...agyRuns.listRuns()];
 }
 function totalLiveCount() {
-  return claudeRuns.liveCount() + codexRuns.liveCount();
+  return claudeRuns.liveCount() + codexRuns.liveCount() + agyRuns.liveCount();
 }
 
 router.get("/", (_req, res) => {
@@ -181,13 +183,16 @@ router.get("/cwds", (_req, res) => {
   push("home", require("node:os").homedir(), "Home");
 
   // Pull recent cwds from the sessions DB (best-effort; if the DB isn't
-  // ready or has a different schema, just return what we have).
+  // ready or has a different schema, just return what we have). Local rows
+  // only: runs spawn on this machine, so remote-source cwds are never valid
+  // suggestions even when a same-named directory happens to exist locally.
   try {
     const { db } = require("../db");
     const rows = db
       .prepare(
         `SELECT cwd, MAX(started_at) AS last_at FROM sessions
          WHERE cwd IS NOT NULL AND cwd <> ''
+           AND (source IS NULL OR source = 'local')
          GROUP BY cwd ORDER BY last_at DESC LIMIT 30`
       )
       .all();
@@ -264,7 +269,7 @@ router.get("/files", (req, res) => {
 
 router.get("/binary", (req, res) => {
   const provider = providerOf(req.query.provider);
-  const binary = provider === "codex" ? "codex" : "claude";
+  const binary = provider === "codex" ? "codex" : provider === "agy" ? "agy" : "claude";
   // Surface whether the selected CLI is on PATH so the UI can show a helpful error
   // before the user clicks Run. We don't actually invoke it — just let the
   // user know the spawn will work.
@@ -341,6 +346,43 @@ async function discoverCodexModels() {
   }
 }
 
+/**
+ * Ask the agy CLI for its account model list. `agy models` prints one model
+ * per line as `id\tDisplayName`, preceded by a transient status line (e.g.
+ * "Fetching available models...") that we skip. Returns the curated default
+ * entry first so users can leave --model unset.
+ */
+function discoverAgyModels() {
+  const { spawnSync } = require("node:child_process");
+  const result = spawnSync("agy", ["models"], { encoding: "utf8", timeout: 15_000 });
+  if (result.error) {
+    const err = new Error(`agy CLI unavailable: ${result.error.message}`);
+    err.code = "EAGYBIN";
+    throw err;
+  }
+  if (result.status !== 0) {
+    const err = new Error((result.stderr || result.stdout || "").trim() || "agy models failed");
+    err.code = "EAGYMODELS";
+    throw err;
+  }
+  const items = [
+    {
+      id: "",
+      label: "Default (recommended)",
+      hint: "Use the default model configured in Antigravity",
+      isDefault: true,
+    },
+  ];
+  for (const rawLine of (result.stdout || "").split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (!line || !line.includes("\t")) continue; // skips status/progress lines
+    const [id, label] = line.split("\t");
+    if (!id) continue;
+    items.push({ id, label: label || id, hint: null });
+  }
+  return items;
+}
+
 router.get("/models", async (req, res) => {
   const provider = providerOf(req.query.provider);
   if (provider === "codex") {
@@ -352,6 +394,19 @@ router.get("/models", async (req, res) => {
         error: {
           code: err.code || "ECODEXMODELS",
           message: err.message || "Could not read Codex models",
+        },
+      });
+    }
+  }
+  if (provider === "agy") {
+    try {
+      const models = discoverAgyModels();
+      return res.json({ provider, dynamic: true, source: "agy-cli", items: models });
+    } catch (err) {
+      return res.status(503).json({
+        error: {
+          code: err.code || "EAGYMODELS",
+          message: err.message || "Could not read agy models",
         },
       });
     }
@@ -454,13 +509,35 @@ router.post("/:id/message", async (req, res) => {
   }
 });
 
+/**
+ * GET /context/:sessionId — the recent conversation turns of a stored
+ * session, read from its transcript (Claude/Cursor stream JSONL or Codex
+ * rollout). The Run chat renders them as the prior-context section when a
+ * run resumes that session, because the CLIs keep the context internally
+ * while the dashboard UI would otherwise show an empty transcript. agy
+ * conversations return an empty list (see lib/run-context.js).
+ */
+router.get("/context/:sessionId", (req, res) => {
+  let session = null;
+  try {
+    session = require("../db").stmts.getSession.get(req.params.sessionId);
+  } catch {
+    session = null;
+  }
+  if (!session) {
+    return res.status(404).json({ error: { code: "ENOTFOUND", message: "session not found" } });
+  }
+  res.json(readRunContext(session));
+});
+
 router.get("/:id", (req, res) => {
   // ?envelopes=1 includes the in-memory envelope history so the UI can
   // re-attach to an active run started elsewhere and see what it missed.
   const includeEnvelopes = req.query.envelopes === "1";
   const handle =
     claudeRuns.getRun(req.params.id, { includeEnvelopes }) ||
-    codexRuns.getRun(req.params.id, { includeEnvelopes });
+    codexRuns.getRun(req.params.id, { includeEnvelopes }) ||
+    agyRuns.getRun(req.params.id, { includeEnvelopes });
   if (!handle) {
     return res.status(404).json({ error: { code: "ENOTFOUND", message: "run not found" } });
   }
@@ -468,7 +545,10 @@ router.get("/:id", (req, res) => {
 });
 
 router.delete("/:id", (req, res) => {
-  const ok = claudeRuns.killRun(req.params.id) || codexRuns.killRun(req.params.id);
+  const ok =
+    claudeRuns.killRun(req.params.id) ||
+    codexRuns.killRun(req.params.id) ||
+    agyRuns.killRun(req.params.id);
   if (!ok) {
     return res.status(404).json({ error: { code: "ENOTFOUND", message: "run not found" } });
   }

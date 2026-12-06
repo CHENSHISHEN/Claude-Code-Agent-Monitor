@@ -9,8 +9,8 @@
  * Claude's global state file follows CLAUDE_CONFIG_DIR when set. Path
  * containment: every read resolves under getClaudeHome(),
  * getProjectClaudeDir(), or getProjectRoot() (for CLAUDE.md). Reads outside
- * those roots return null. Settings are redacted of secret-like keys before
- * returning.
+ * those roots are denied by the file endpoint except for the SKILL.md entry
+ * of a directly linked user skill. Settings redact secret-like keys.
  * @author Son Nguyen <hoangson091104@gmail.com>
  */
 const fs = require("node:fs");
@@ -206,6 +206,7 @@ function readSkillsAt(scope, claudeDir) {
       name: ent.name,
       path: skillDir,
       file: skillFile,
+      ...(ent.isSymbolicLink() && { readOnly: true }),
       size: read.size,
       mtime: read.mtime,
       truncated: read.truncated,
@@ -741,6 +742,23 @@ function readMemory(opts = {}) {
 
 // ── Single-file body endpoint (with strict path containment) ───────────
 
+/** Resolve only the documented entry of a linked skill installed in the user's skills directory. */
+function linkedUserSkillEntry(file) {
+  const home = path.resolve(getClaudeHome());
+  const skillsDir = path.join(home, "skills");
+  const skillDir = path.dirname(file);
+  if (path.basename(file) !== "SKILL.md" || path.dirname(skillDir) !== skillsDir) return null;
+  if (!canonicalAllowedPath(skillsDir, [home])) return null;
+
+  try {
+    if (!fs.lstatSync(skillDir).isSymbolicLink()) return null;
+    const entry = path.join(fs.realpathSync(skillDir), "SKILL.md");
+    return fs.lstatSync(entry).isFile() ? entry : null;
+  } catch {
+    return null;
+  }
+}
+
 function readFileSafe(absPath, opts = {}) {
   const allowedRoots = [
     getClaudeHome(),
@@ -748,7 +766,7 @@ function readFileSafe(absPath, opts = {}) {
     getProjectRoot(opts.cwd), // for CLAUDE.md only — caller must pass exact name
   ];
   const resolved = path.resolve(absPath);
-  const canonical = canonicalAllowedPath(resolved, allowedRoots);
+  const canonical = canonicalAllowedPath(resolved, allowedRoots) || linkedUserSkillEntry(resolved);
   if (!canonical) return { error: "path is outside allowed roots" };
   // Extra guard: under project root we only allow CLAUDE.md (avoid leaking
   // arbitrary repo files via this endpoint).

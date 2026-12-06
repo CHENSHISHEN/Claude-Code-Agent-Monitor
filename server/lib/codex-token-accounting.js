@@ -34,4 +34,14 @@ function codexTokenDelta(total, previous = {}) {
   };
 }
 
-module.exports = { codexTokenDelta, CONTEXT_SHORT_LIMIT };
+function codexEventSpeed(record) {
+  const payload = record.payload;
+  const tier =
+    payload?.service_tier ||
+    payload?.serviceTier ||
+    payload?.thread_settings?.service_tier ||
+    payload?.thread_settings?.serviceTier;
+  return tier === "fast" || tier === "priority" ? "fast" : "standard";
+}
+
+module.exports = { codexTokenDelta, codexEventSpeed, CONTEXT_SHORT_LIMIT };

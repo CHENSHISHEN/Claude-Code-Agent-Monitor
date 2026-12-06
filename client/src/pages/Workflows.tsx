@@ -240,13 +240,13 @@ import {
   useSyncExternalStore,
 } from "react";
 import { useTranslation } from "react-i18next";
-import { Workflow, RefreshCw, Download, AlertCircle, Info } from "lucide-react";
+import { Workflow, RefreshCw, Download, AlertCircle, Info, Search } from "lucide-react";
 import { api } from "../lib/api";
 import { usePaletteAction } from "../components/PaletteActionProvider";
 
 import { useDataScope } from "../lib/dataScope";
 import { eventBus } from "../lib/eventBus";
-import type { WorkflowData, WSMessage } from "../lib/types";
+import type { Agent, TranscriptInfo, WorkflowData, WSMessage } from "../lib/types";
 
 import { WorkflowStats } from "../components/workflows/WorkflowStats";
 import { OrchestrationDAG } from "../components/workflows/OrchestrationDAG";
@@ -259,8 +259,9 @@ import { ErrorPropagationMap } from "../components/workflows/ErrorPropagationMap
 import { ConcurrencyTimeline } from "../components/workflows/ConcurrencyTimeline";
 import { SessionComplexityScatter } from "../components/workflows/SessionComplexityScatter";
 import { CompactionImpact } from "../components/workflows/CompactionImpact";
-import { SessionDrillIn } from "../components/workflows/SessionDrillIn";
+import { SessionDrillIn, SessionSelector } from "../components/workflows/SessionDrillIn";
 import { WorkflowRunsPanel } from "../components/workflows/WorkflowRunsPanel";
+import { SessionHarness } from "./SessionDetail";
 
 /**
  * Session status filter for the Workflows page; `active` maps to running sessions on the server.
@@ -444,6 +445,7 @@ export function Workflows() {
             </button>
           </div>
         )}
+        <WorkflowHarness key={JSON.stringify([statusFilter, dataScope])} status={statusFilter} />
       </Section>
 
       {/* Section 2: Tool Execution Flow */}
@@ -453,7 +455,10 @@ export function Workflows() {
         subtitle={t("toolFlow.subtitle")}
         infoKey="toolFlow"
       >
-        <ToolExecutionFlow data={data.toolFlow} filterAgentType={selectedNode} />
+        <ToolExecutionFlow
+          data={data.toolFlow}
+          filterAgentType={selectedNode?.startsWith("execution:") ? null : selectedNode}
+        />
       </Section>
 
       {/* Section 3: Agent Collaboration Network */}
@@ -552,6 +557,96 @@ export function Workflows() {
           onSelectSession={(id) => setSelectedSessionId(id)}
         />
       </Section>
+    </div>
+  );
+}
+
+/** Loads the same turn-by-turn execution graph used in Session Detail. */
+function WorkflowHarness({ status }: { status: StatusFilter }) {
+  const { t } = useTranslation(["workflows", "sessions", "common"]);
+  const [sessionId, setSessionId] = useState<string | null>(null);
+  const [details, setDetails] = useState<{
+    id: string;
+    name: string;
+    agents: Agent[];
+    transcripts: TranscriptInfo[];
+  } | null>(null);
+  const [failedId, setFailedId] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (!sessionId) return;
+    let cancelled = false;
+    void Promise.allSettled([
+      api.sessions.get(sessionId),
+      api.sessions.transcripts(sessionId),
+    ]).then(([session, catalog]) => {
+      if (cancelled) return;
+      if (session.status === "rejected") {
+        setFailedId(sessionId);
+        return;
+      }
+      setDetails({
+        id: session.value.session.id,
+        name: session.value.session.name || session.value.session.id,
+        agents: session.value.agents,
+        transcripts: catalog.status === "fulfilled" ? catalog.value.transcripts : [],
+      });
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [sessionId]);
+
+  return (
+    <div className="mt-4 rounded-lg border border-accent/30 bg-surface-2 px-4 pt-3 pb-1">
+      <h3 className="mb-1 flex items-center gap-2 text-sm font-semibold text-gray-100">
+        <Search size={15} className="text-accent" />
+        <span>{t("orchestration.findSession")}</span>
+      </h3>
+      <p className="mb-3 text-xs text-gray-400">{t("orchestration.sessionFlowHint")}</p>
+      <SessionSelector
+        emphasized
+        status={status === "all" ? undefined : status}
+        onSelectSession={(id) => {
+          if (id === sessionId) return;
+          setDetails(null);
+          setFailedId(null);
+          setSessionId(id);
+        }}
+      />
+      {details ? (
+        <>
+          <div className="mb-3 flex items-center justify-between gap-3">
+            <span className="truncate text-xs font-medium text-gray-200" title={details.name}>
+              {details.name}
+            </span>
+            <button
+              type="button"
+              onClick={() => {
+                setSessionId(null);
+                setDetails(null);
+              }}
+              className="shrink-0 text-xs text-gray-400 hover:text-gray-200"
+            >
+              {t("common:close")}
+            </button>
+          </div>
+          <SessionHarness
+            key={details.id}
+            sessionId={details.id}
+            agents={details.agents}
+            transcripts={details.transcripts}
+          />
+        </>
+      ) : failedId ? (
+        <p role="alert" className="text-xs text-red-300">
+          {t("sessions:detail.failedLoad")}
+        </p>
+      ) : sessionId ? (
+        <p role="status" className="text-xs text-gray-400">
+          {t("common:loading")}
+        </p>
+      ) : null}
     </div>
   );
 }

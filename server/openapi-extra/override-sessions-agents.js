@@ -575,6 +575,13 @@ const paths = {
       operationId: "getSessionTranscript",
       parameters: [
         {
+          name: "harness",
+          in: "query",
+          schema: { type: "string", enum: ["1"] },
+          description:
+            "For Codex, preserve provider turn identity and include up to 500 historical user and structured execution records in harness_messages on the latest page.",
+        },
+        {
           $ref: "#/components/parameters/SessionIdPath",
           example: "b7f3a2c1-4e5d-4a8b-9c2f-1d6e8a0b3c4d",
         },

@@ -157,11 +157,15 @@
     "claude": "Claude Code",
     "cursor": "Cursor",
     "codex": "Codex",
-    "both": "两者",
+    "both": "全部",
     "claudeDescription": "显示 Claude Code 和 Cursor 数据。",
     "codexDescription": "仅显示 Codex 数据。",
-    "bothDescription": "合并 Claude Code、Cursor 和 Codex 数据。",
-    "beta": "测试版"
+    "agyDescription": "仅显示 Antigravity (agy) 数据，从摘要库只读镜像。",
+    "bothDescription": "合并 Claude Code、Cursor、Codex 和 Antigravity 数据。"
+  },
+  "language": {
+    "title": "语言",
+    "description": "选择仪表盘的界面语言，更改立即生效。"
   },
   "hooks": {
     "title": "钩子配置",
@@ -169,6 +173,7 @@
     "allInstalled": "所有钩子已安装",
     "someInstalled": "钩子已配置",
     "incomplete": "钩子不完整",
+    "agyPoll": "只读轮询",
     "reinstall": "重新安装钩子",
     "configure": "配置钩子",
     "success": "钩子安装成功",
@@ -176,7 +181,7 @@
     "display": {
       "title": "仪表盘数据",
       "description": "立即按产品筛选所有仪表盘视图。机器数据源筛选保持独立。",
-      "both": "两者"
+      "both": "全部"
     },
     "modal": {
       "title": "安装仪表盘钩子",
@@ -598,7 +603,7 @@
   },
   "remoteSources": {
     "title": "远程数据源",
-    "description": "通过 SSH 从其他机器收集 Claude Code 和 Codex 使用数据 - 例如你通过 SSH 操控的开发机或云虚拟机，同时在本地运行此仪表板。身份验证使用你自己的 SSH 配置（~/.ssh/config、密钥、agent）；此处不存储任何密码。",
+    "description": "通过 SSH 从其他机器收集 Claude Code、Codex 和 Antigravity 使用数据 - 例如你通过 SSH 操控的开发机或云虚拟机，同时在本地运行此仪表板。身份验证使用你自己的 SSH 配置（~/.ssh/config、密钥、agent）；此处不存储任何密码。",
     "scopeTitle": "数据范围",
     "scopeDesc": "选择整个仪表板显示哪些机器的数据。更改会立即应用到每个页面 — 会话、分析和成本。",
     "scopeAll": "所有数据源",
@@ -622,9 +627,11 @@
     "fieldRemoteHomeHint": "Linux/macOS：默认 ~/.claude（或绝对路径，如 /home/you/.claude）。通过 Windows SSH 且 Claude 在 WSL 中：留空（自动检测）或使用 wsl:~/.claude。原生 Windows：C:/Users/you/.claude。",
     "fieldRemoteCodexHome": "远程 Codex 主目录（可选）",
     "fieldRemoteCodexHomeHint": "默认使用 ~/.codex，并导入其会话及原生重命名标题。若通过 Windows SSH 且 Codex 在 WSL 中，留空（自动检测）或使用 wsl:~/.codex。",
+    "fieldRemoteAgyHome": "远程 Antigravity 主目录（可选）",
+    "fieldRemoteAgyHomeHint": "默认 ~/.gemini/antigravity-cli，只镜像其摘要数据库和可选的 history.jsonl（Linux/macOS 远程机器）。",
     "fieldEnabled": "在后台自动同步",
     "empty": "尚无远程数据源。",
-    "emptyHint": "添加一台你通过 SSH 访问的机器，以拉取其 Claude Code 和 Codex 使用数据。",
+    "emptyHint": "添加一台你通过 SSH 访问的机器，以拉取其 Claude Code、Codex 和 Antigravity 使用数据。",
     "paused": "自动同步已关闭",
     "sessionCount": "{{n}} 个会话",
     "sessionCountLinked": "已关联 {{n}}",
@@ -636,6 +643,7 @@
     "syncOnRemote": "远程 {{n}}",
     "providerClaude": "Claude Code",
     "providerCodex": "Codex",
+    "providerAgy": "Antigravity",
     "providerSessions": "{{n}} 个会话",
     "providerStatus": {
       "idle": "未检查",
@@ -654,7 +662,18 @@
     "deleteAndPurge": "移除 + 删除数据",
     "removeKeep": "移除（保留数据）",
     "remoteSourceBadgeTitle": "从远程机器收集",
-    "retryLastError": "正在重试。上次错误："
+    "retryLastError": "正在重试。上次错误：",
+    "fieldRemoteAgyHomeAlt": "第二个 Antigravity 主目录（可选）",
+    "fieldRemoteAgyHomeAltHint": "同一台机器上另一个 OS 用户的 Antigravity 主目录，其摘要会并入此源。只有一套安装时留空。"
   },
-  "cursorPathsNote": "Cursor 已包含在 Claude Code 仪表板范围内。本地历史会自动从 ~/.cursor 发现并创建快照；仅同步 Claude 的 SSH 导入不会同步远程 Cursor 文件夹。"
+  "cursorPathsNote": "Cursor 已包含在 Claude Code 仪表板范围内。本地历史会自动从 ~/.cursor 发现并创建快照；仅同步 Claude 的 SSH 导入不会同步远程 Cursor 文件夹。",
+  "agyHome": {
+    "title": "Antigravity 主目录",
+    "description": "Antigravity (agy) 数据目录，包含 conversation_summaries.db。保存新路径后，摘要轮询会在下一个周期自动切换。",
+    "save": "保存",
+    "saving": "保存中…",
+    "current": "当前：",
+    "placeholder": "/path/to/antigravity-cli",
+    "saveFailed": "保存 Antigravity 主目录失败。"
+  }
 }

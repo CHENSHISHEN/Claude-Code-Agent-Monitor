@@ -723,6 +723,10 @@ const PAGE_SIZE = 20;
 interface SessionSelectorProps {
   /** Called with the id of the chosen session. */
   onSelectSession: (id: string) => void;
+  /** Optional session status from the Workflows page filter. */
+  status?: "active" | "completed";
+  /** Prominent search treatment for the orchestration graph. */
+  emphasized?: boolean;
 }
 
 /**
@@ -730,7 +734,7 @@ interface SessionSelectorProps {
  * through sessions {@link PAGE_SIZE} at a time; the first keystroke lazily loads up to 5,000
  * sessions once so the search can match any session by name or id. Closes on an outside click.
  */
-function SessionSelector({ onSelectSession }: SessionSelectorProps) {
+export function SessionSelector({ onSelectSession, status, emphasized }: SessionSelectorProps) {
   const { t } = useTranslation("workflows");
   const [open, setOpen] = useState(false);
   const [search, setSearch] = useState("");
@@ -747,18 +751,21 @@ function SessionSelector({ onSelectSession }: SessionSelectorProps) {
    * Fetch one page of sessions for the dropdown, replacing or appending to the list, and note
    * whether more pages exist.
    */
-  const fetchPage = useCallback((pageOffset: number, replace: boolean) => {
-    setLoading(true);
-    api.sessions
-      .list({ limit: PAGE_SIZE, offset: pageOffset })
-      .then(({ sessions: page }) => {
-        setSessions((prev) => (replace ? page : [...prev, ...page]));
-        setHasMore(page.length === PAGE_SIZE);
-        setOffset(pageOffset + page.length);
-      })
-      .catch(() => {})
-      .finally(() => setLoading(false));
-  }, []);
+  const fetchPage = useCallback(
+    (pageOffset: number, replace: boolean) => {
+      setLoading(true);
+      api.sessions
+        .list({ limit: PAGE_SIZE, offset: pageOffset, status })
+        .then(({ sessions: page }) => {
+          setSessions((prev) => (replace ? page : [...prev, ...page]));
+          setHasMore(page.length === PAGE_SIZE);
+          setOffset(pageOffset + page.length);
+        })
+        .catch(() => {})
+        .finally(() => setLoading(false));
+    },
+    [status]
+  );
 
   // Load ALL sessions for search (once, lazily)
   const loadAllSessions = useCallback(() => {
@@ -766,10 +773,10 @@ function SessionSelector({ onSelectSession }: SessionSelectorProps) {
     setAllLoaded(true);
     // Fetch large batch for search
     api.sessions
-      .list({ limit: 5000, offset: 0 })
+      .list({ limit: 5000, offset: 0, status })
       .then(({ sessions: all }) => setAllSessions(all))
       .catch(() => {});
-  }, [allLoaded]);
+  }, [allLoaded, status]);
 
   // Load first page when dropdown opens
   useEffect(() => {
@@ -821,7 +828,8 @@ function SessionSelector({ onSelectSession }: SessionSelectorProps) {
       <div
         className={[
           "flex items-center gap-2 px-3 py-2 rounded-lg border bg-surface-3 transition-colors cursor-text",
-          open ? "border-indigo-500/40 ring-1 ring-indigo-500/20" : "border-border",
+          open || emphasized ? "border-indigo-500/45 ring-1 ring-indigo-500/20" : "border-border",
+          emphasized ? "min-h-10 bg-surface-1" : "",
         ].join(" ")}
         onClick={() => {
           setOpen(true);
@@ -834,7 +842,8 @@ function SessionSelector({ onSelectSession }: SessionSelectorProps) {
           type="text"
           value={search}
           placeholder={t("drillIn.searchPlaceholder")}
-          className="flex-1 bg-transparent text-xs text-gray-200 placeholder-gray-600 outline-none min-w-0"
+          aria-label={t("drillIn.searchPlaceholder")}
+          className={`flex-1 min-w-0 bg-transparent text-xs text-gray-200 outline-none ${emphasized ? "placeholder-gray-400" : "placeholder-gray-600"}`}
           onFocus={() => setOpen(true)}
           onChange={(e) => {
             setSearch(e.target.value);

@@ -18,11 +18,13 @@
     "codex": {
       "description": "Phiên Codex, mức dùng token GPT và chi phí."
     },
-    "both": {
-      "label": "Cả hai",
-      "description": "Tất cả phiên Claude Code, Cursor và Codex, mức sử dụng và chi phí."
+    "agy": {
+      "description": "Các phiên Antigravity (agy) được mirror chỉ-đọc từ kho tóm tắt cục bộ — không cần hook."
     },
-    "beta": "Beta",
+    "both": {
+      "label": "Tất cả",
+      "description": "Tất cả phiên Claude Code, Cursor, Codex và Antigravity, mức sử dụng và chi phí."
+    },
     "continue": "Tiếp tục đến bảng điều khiển"
   },
   "hookGate": {

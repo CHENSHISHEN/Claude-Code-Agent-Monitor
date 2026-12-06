@@ -276,7 +276,7 @@ interface DAGNode {
    * Node category; picks the gradient, border, text, and badge colors. `nested` is used for the
    * compaction nodes.
    */
-  kind: "session" | "main" | "subagent" | "nested" | "outcome";
+  kind: "session" | "main" | "execution" | "subagent" | "nested" | "outcome";
   /**
    * Extra figures for the tooltip: completion and error counts for subagent-type nodes, the
    * subagent type for compaction nodes, and the agent status for outcome nodes.
@@ -319,13 +319,13 @@ type TFn = (key: string, options?: Record<string, unknown>) => string;
 // ── Constants ─────────────────────────────────────────────────────────────────
 
 /** Node width in SVG units. */
-const NODE_W = 136;
+const NODE_W = 128;
 /** Node height in SVG units. */
-const NODE_H = 44;
+const NODE_H = 38;
 /** Corner radius of node rectangles. */
 const NODE_RX = 8;
 /** Horizontal gap between layers. */
-const LAYER_GAP = 80;
+const LAYER_GAP = 38;
 /** Vertical gap between nodes in the same layer. */
 const NODE_V_GAP = 8;
 /** Left and right padding of the drawing. */
@@ -340,7 +340,7 @@ const PADDING_BOTTOM = 40;
  */
 const MAX_SUBAGENT_NODES = 7;
 /** Stroke width of the heaviest edge. */
-const MAX_EDGE_STROKE = 10;
+const MAX_EDGE_STROKE = 5;
 /** Stroke width of the lightest edge. */
 const MIN_EDGE_STROKE = 1.5;
 /** Width of the count badge drawn on each node. */
@@ -380,6 +380,13 @@ const KIND_GRADIENTS: Record<
     stops: [
       { offset: "0%", color: "#1e3a5f" },
       { offset: "100%", color: "#1d4ed8" },
+    ],
+  },
+  execution: {
+    id: "grad-execution",
+    stops: [
+      { offset: "0%", color: "#252044" },
+      { offset: "100%", color: "#312e59" },
     ],
   },
   subagent: {
@@ -467,7 +474,7 @@ function buildGraph(
   edges: DAGEdge[];
   /** Total SVG width needed for every layer. */
   svgWidth: number;
-  /** Total SVG height needed for the tallest layer, capped at 520. */
+  /** Total SVG height needed for the tallest layer. */
   svgHeight: number;
 } {
   const rawNodes: Omit<DAGNode, "x" | "y">[] = [];
@@ -494,7 +501,45 @@ function buildGraph(
     height: NODE_H,
   });
 
-  // Layer 2 - subagent types (deduplicated, capped at MAX_SUBAGENT_NODES)
+  const roundSteps = [
+    ["start", "harnessSteps.start"],
+    ["prompt", "harnessSteps.prompt"],
+    ["model", "harnessSteps.model"],
+    ["react", "dag.react"],
+    ["observation", "harnessSteps.toolResult"],
+    ["notice", "harnessSteps.notice"],
+    ["turnEnd", "harnessSteps.turnEnd"],
+    ["interrupted", "harnessSteps.interrupted"],
+    ["error", "harnessSteps.error"],
+    ["end", "harnessSteps.end"],
+  ];
+  const actions = [
+    ["tools", "dag.tools"],
+    ["commands", "harnessToolPurposes.command"],
+    ["skills", "dag.skills"],
+    ["mcp", "dag.mcp"],
+    ["hooks", "dag.hooks"],
+    ["sandbox", "dag.sandbox"],
+    ["approvals", "dag.approvals"],
+    ["agents", "dag.agents"],
+    ["branch", "dag.branches"],
+  ];
+  [roundSteps, actions].forEach((steps, index) =>
+    steps.forEach(([kind, label]) => {
+      if (!kind || !label) return;
+      rawNodes.push({
+        id: "execution:" + kind,
+        label: t("sessions:detail." + label),
+        count: data.execution?.[kind] ?? 0,
+        layer: index + 2,
+        kind: "execution",
+        width: NODE_W,
+        height: NODE_H,
+      });
+    })
+  );
+
+  // Layer 4 - subagent types (deduplicated, capped at MAX_SUBAGENT_NODES)
   const subagentMap = new Map<string, { count: number; completed: number; errors: number }>();
   for (const s of data.subagentTypes) {
     const key = s.subagent_type || "unknown";
@@ -517,7 +562,7 @@ function buildGraph(
       id: `subagent:${type}`,
       label: type.length > 14 ? type.slice(0, 12) + "..." : type,
       count: stats.count,
-      layer: 2,
+      layer: 4,
       kind: "subagent",
       width: NODE_W,
       height: NODE_H,
@@ -530,7 +575,7 @@ function buildGraph(
       id: "subagent:__overflow",
       label: t("common:plusMore", { count: overflow.length }),
       count: overflowTotal,
-      layer: 2,
+      layer: 4,
       kind: "subagent",
       width: NODE_W,
       height: NODE_H,
@@ -542,7 +587,7 @@ function buildGraph(
     });
   }
 
-  // Layer 3 - compactions (context compressions)
+  // Layer 5 - compactions (context compressions)
   const compactions = (data as unknown as { compactions?: { total: number; sessions: number } })
     .compactions;
   const compTotal = compactions?.total ?? 0;
@@ -551,7 +596,7 @@ function buildGraph(
     id: "compaction:total",
     label: t("orchestration.compactions"),
     count: compTotal,
-    layer: 3,
+    layer: 5,
     kind: "nested",
     width: NODE_W,
     height: NODE_H,
@@ -562,7 +607,7 @@ function buildGraph(
       id: "compaction:sessions",
       label: `${compSessions} sessions`,
       count: compSessions,
-      layer: 3,
+      layer: 5,
       kind: "nested",
       width: NODE_W,
       height: NODE_H,
@@ -570,7 +615,7 @@ function buildGraph(
     });
   }
 
-  // Layer 4 - outcomes
+  // Layer 6 - outcomes
   const outcomeMap = new Map<string, number>();
   for (const o of data.outcomes) {
     outcomeMap.set(o.status, (outcomeMap.get(o.status) ?? 0) + o.count);
@@ -581,9 +626,9 @@ function buildGraph(
   for (const [status, count] of outcomeMap) {
     rawNodes.push({
       id: `outcome:${status}`,
-      label: status.charAt(0).toUpperCase() + status.slice(1),
+      label: t("common:status." + status, { defaultValue: status }),
       count,
-      layer: 4,
+      layer: 6,
       kind: "outcome",
       width: NODE_W,
       height: NODE_H,
@@ -592,7 +637,7 @@ function buildGraph(
   }
 
   // Compute per-layer node lists
-  const layers: Omit<DAGNode, "x" | "y">[][] = [[], [], [], [], []];
+  const layers: Omit<DAGNode, "x" | "y">[][] = [[], [], [], [], [], [], []];
   for (const n of rawNodes) {
     layers[n.layer]?.push(n);
   }
@@ -606,7 +651,7 @@ function buildGraph(
     PADDING_BOTTOM +
     maxNodesInLayer * NODE_H +
     Math.max(0, maxNodesInLayer - 1) * NODE_V_GAP;
-  const svgHeight = Math.min(naturalHeight, 520);
+  const svgHeight = naturalHeight;
 
   // Assign x/y positions
   const nodes: DAGNode[] = [];
@@ -651,73 +696,31 @@ function buildGraph(
   // Sessions → Main
   addEdge("sessions", "main", data.mainCount || 1);
 
-  // Main → each subagent type (use data.edges if available, else uniform)
-  const subagentIds = nodes.filter((n) => n.kind === "subagent").map((n) => n.id);
-  const compactionIds = nodes.filter((n) => n.kind === "nested").map((n) => n.id);
-  const outcomeIds = nodes.filter((n) => n.kind === "outcome").map((n) => n.id);
-
-  for (const edge of data.edges) {
-    // Map source/target names to node IDs
-    const srcId =
-      edge.source === "main"
-        ? "main"
-        : edge.source === "sessions"
-          ? "sessions"
-          : (subagentIds.find((id) => id === `subagent:${edge.source}`) ??
-            compactionIds.find((id) => id === `nested:${edge.source}`) ??
-            `subagent:${edge.source}`);
-    const tgtId =
-      edge.target === "main"
-        ? "main"
-        : (outcomeIds.find((id) => id === `outcome:${edge.target}`) ??
-          compactionIds.find((id) => id === `nested:${edge.target}`) ??
-          subagentIds.find((id) => id === `subagent:${edge.target}`) ??
-          `subagent:${edge.target}`);
-    addEdge(srcId, tgtId, edge.weight);
+  // Aggregate paths show evidence coverage in the current scope. Preserve
+  // actual delegations separately from the execution counts.
+  for (const node of nodes) {
+    if (node.kind === "execution" && node.layer === 2 && node.count > 0)
+      addEdge("main", node.id, node.count);
+    if (node.kind === "execution" && node.layer === 3 && node.count > 0)
+      addEdge("execution:model", node.id, node.count);
+    if ((node.kind === "nested" || node.kind === "outcome") && node.count > 0)
+      addEdge("main", node.id, node.count);
   }
-
-  // Structural fallbacks: main → subagents if no data edges cover them
-  for (const sid of subagentIds) {
-    const hasEdge = rawEdges.some((e) => e.target === sid);
-    if (!hasEdge) {
-      const subNode = nodeMap.get(sid);
-      addEdge("main", sid, subNode?.count ?? 1);
-    }
+  const overflowTypes = new Set(overflow.map(([type]) => type));
+  const subagentNode = (type: string) =>
+    overflowTypes.has(type) ? "subagent:__overflow" : "subagent:" + type;
+  const delegation = new Map<string, Map<string, number>>();
+  for (const { source, target, weight } of data.edges) {
+    const parent = source === "main" ? "execution:agents" : subagentNode(source);
+    const child = subagentNode(target);
+    // Avoid drawing a self-edge after collapsing agents by type.
+    if (parent === child) continue;
+    let children = delegation.get(parent);
+    if (!children) delegation.set(parent, (children = new Map()));
+    children.set(child, (children.get(child) || 0) + weight);
   }
-
-  // Subagents → compaction nodes
-  for (const cid of compactionIds) {
-    const cNode = nodeMap.get(cid);
-    const weight = Math.max(1, cNode?.count ?? 1);
-    // Connect from each subagent to compaction
-    for (const sid of subagentIds) {
-      addEdge(sid, cid, Math.max(0.5, Math.round(weight / Math.max(subagentIds.length, 1))));
-    }
-  }
-
-  // Compaction → outcomes
-  for (const cid of compactionIds) {
-    for (const oid of outcomeIds) {
-      const outcomeNode = nodeMap.get(oid);
-      const perComp = Math.max(
-        0.5,
-        Math.round((outcomeNode?.count ?? 1) / Math.max(compactionIds.length, 1))
-      );
-      addEdge(cid, oid, perComp);
-    }
-  }
-
-  // Also connect subagents directly to outcomes
-  for (const sid of subagentIds) {
-    for (const oid of outcomeIds) {
-      const outcomeNode = nodeMap.get(oid);
-      const perSub = Math.max(
-        0.5,
-        Math.round((outcomeNode?.count ?? 1) / Math.max(subagentIds.length, 1))
-      );
-      addEdge(sid, oid, perSub);
-    }
-  }
+  for (const [parent, children] of delegation)
+    for (const [child, weight] of children) addEdge(parent, child, weight);
 
   return { nodes, edges: rawEdges, svgWidth, svgHeight };
 }
@@ -732,7 +735,7 @@ function buildGraph(
  * reports the node id. Shows an empty state when there is nothing to draw.
  */
 export function OrchestrationDAG({ data, onNodeClick, selectedNode }: OrchestrationDAGProps) {
-  const { t } = useTranslation("workflows");
+  const { t } = useTranslation(["workflows", "sessions"]);
   const svgRef = useRef<SVGSVGElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
   const tipRef = useRef<HTMLDivElement>(null);
@@ -785,6 +788,8 @@ export function OrchestrationDAG({ data, onNodeClick, selectedNode }: Orchestrat
   const layerLabels = [
     t("orchestration.layers.origin"),
     t("orchestration.layers.mainAgent"),
+    t("orchestration.layers.rounds"),
+    t("orchestration.layers.execution"),
     t("orchestration.layers.subagentTypes"),
     t("orchestration.layers.compactions"),
     t("orchestration.layers.outcomes"),
@@ -881,8 +886,8 @@ export function OrchestrationDAG({ data, onNodeClick, selectedNode }: Orchestrat
     // ── Layer labels ──────────────────────────────────────────────────────────
 
     const labelLayer = root.append("g").attr("class", "layer-labels");
-    const layerXPositions = [0, 1, 2, 3, 4].map(
-      (li) => PADDING_X + li * (NODE_W + LAYER_GAP) + NODE_W / 2
+    const layerXPositions = currentLayerLabels.map(
+      (_, li) => PADDING_X + li * (NODE_W + LAYER_GAP) + NODE_W / 2
     );
 
     labelLayer
@@ -902,7 +907,7 @@ export function OrchestrationDAG({ data, onNodeClick, selectedNode }: Orchestrat
     // ── Layer separator lines ──────────────────────────────────────────────────
 
     const sepLayer = root.append("g").attr("class", "layer-separators");
-    for (let li = 1; li < 5; li++) {
+    for (let li = 1; li < currentLayerLabels.length; li++) {
       const sepX = PADDING_X + li * (NODE_W + LAYER_GAP) - LAYER_GAP / 2;
       sepLayer
         .append("line")
@@ -971,12 +976,21 @@ export function OrchestrationDAG({ data, onNodeClick, selectedNode }: Orchestrat
       .data(nodes, (d) => d.id)
       .join("g")
       .attr("class", "node")
+      .attr("data-orchestration-step", (d) => (d.kind === "execution" ? d.id.slice(10) : null))
+      .attr("opacity", (d) => (d.kind === "execution" && !d.count ? 0.5 : 1))
       .attr("transform", (d) => `translate(${d.x},${d.y})`)
       .attr("cursor", "pointer")
       .attr("role", "button")
+      .attr("tabindex", 0)
       .attr("aria-label", (d) => `${d.label}: ${d.count}`)
       .on("click", (_event, d) => {
         handleNodeClick(d);
+      })
+      .on("keydown", (event: KeyboardEvent, d: DAGNode) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          handleNodeClick(d);
+        }
       })
       .on("mouseenter", (event: MouseEvent, d: DAGNode) => {
         showTipForNode(d, event.currentTarget as SVGGElement);
@@ -1128,6 +1142,8 @@ export function OrchestrationDAG({ data, onNodeClick, selectedNode }: Orchestrat
         />
       </div>
 
+      <p className="mt-3 text-xs text-gray-400">{t("orchestration.executionCoverage")}</p>
+
       {/* Legend */}
       <div className="flex flex-wrap items-center gap-x-5 gap-y-2 px-1 mt-4">
         <span className="text-[10px] text-gray-600 uppercase tracking-widest font-medium mr-1">
@@ -1201,7 +1217,12 @@ function buildDAGTooltipContent(el: HTMLDivElement, node: DAGNode, t: TFn) {
   el.appendChild(subtitle);
 
   // Stat rows
-  const rows: Array<[string, string]> = [[t("orchestration.count"), String(node.count)]];
+  const rows: Array<[string, string]> = [
+    [
+      t(node.kind === "execution" ? "orchestration.sessions" : "orchestration.count"),
+      String(node.count),
+    ],
+  ];
 
   if (node.kind === "subagent" && node.meta) {
     const { completed = 0, errors = 0 } = node.meta;
@@ -1275,6 +1296,11 @@ function describeNode(node: DAGNode, t: TFn): { layer: string; description: stri
         layer: t("orchestration.tooltip.layer.main"),
         description: t("orchestration.tooltip.desc.main"),
       };
+    case "execution":
+      return {
+        layer: t("orchestration.layers.execution"),
+        description: t("orchestration.executionCoverage"),
+      };
     case "subagent": {
       if (node.id === "subagent:__overflow") {
         return {
@@ -1337,6 +1363,8 @@ function borderColorForKind(kind: DAGNode["kind"]): string {
       return "#6366f1";
     case "main":
       return "#3b82f6";
+    case "execution":
+      return "#9b80dd";
     case "subagent":
       return "#22c55e";
     case "nested":
@@ -1358,6 +1386,8 @@ function textColorForKind(kind: DAGNode["kind"]): string {
       return "#a5b4fc";
     case "main":
       return "#93c5fd";
+    case "execution":
+      return "#eee1ff";
     case "subagent":
       return "#86efac";
     case "nested":
@@ -1383,6 +1413,8 @@ function badgeBgForKind(kind: DAGNode["kind"], status?: string): string {
       return "rgba(99,102,241,0.25)";
     case "main":
       return "rgba(59,130,246,0.25)";
+    case "execution":
+      return "rgba(155,128,221,0.18)";
     case "subagent":
       return "rgba(34,197,94,0.25)";
     case "nested":

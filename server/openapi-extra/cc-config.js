@@ -86,6 +86,11 @@ const schemas = {
         description: "Absolute path to the SKILL.md file.",
         example: "/Users/son/.claude/skills/code-reviewer/SKILL.md",
       },
+      readOnly: {
+        type: "boolean",
+        description:
+          "True for a skill installed as a directory link. Dashboard mutations are denied.",
+      },
       size: {
         type: "integer",
         description: "Size of SKILL.md in bytes.",
@@ -1326,6 +1331,51 @@ const paths = {
     },
   },
 
+  "/api/cc-config/command-history": {
+    get: {
+      tags: ["CcConfig"],
+      summary: "List recorded slash commands for a local agent",
+      description:
+        "Returns command names and invocation counts from the selected agent's local input history.",
+      operationId: "ccConfigGetCommandHistory",
+      parameters: [
+        {
+          name: "provider",
+          in: "query",
+          required: true,
+          schema: { type: "string", enum: ["claude", "codex", "agy"] },
+        },
+      ],
+      responses: {
+        200: {
+          description: "Recorded command names ordered by invocation count.",
+          content: {
+            "application/json": {
+              schema: {
+                type: "object",
+                required: ["items"],
+                properties: {
+                  items: {
+                    type: "array",
+                    items: {
+                      type: "object",
+                      required: ["name", "count"],
+                      properties: {
+                        name: { type: "string", example: "/model" },
+                        count: { type: "integer", minimum: 1, example: 4 },
+                      },
+                    },
+                  },
+                },
+              },
+            },
+          },
+        },
+        400: { description: "Unknown agent provider." },
+      },
+    },
+  },
+
   "/api/cc-config/commands": {
     get: {
       tags: ["CcConfig"],
@@ -1838,7 +1888,7 @@ const paths = {
       tags: ["CcConfig"],
       summary: "Read a single file body",
       description:
-        "Read-only. Returns the body of one file. Strict symlink-aware path containment: the requested file and allowed roots are canonicalized with realpath, and the canonical target MUST live under the Claude home, the project .claude dir, or (only for a file literally named CLAUDE.md) the project root. Bodies over 256 KiB are truncated. NOTE: there is no 404 path — a missing, unreadable, or out-of-root file all return 400.",
+        "Read-only. Returns the body of one file. Canonical paths are checked against Claude home, project .claude, and project CLAUDE.md. A direct directory link in the user skills folder can expose its regular SKILL.md through the installed path for read-only preview. Bodies over 256 KiB are truncated. NOTE: there is no 404 path — a missing, unreadable, or out-of-root file all return 400.",
       operationId: "ccConfigGetFile",
       parameters: [
         {
@@ -1847,7 +1897,7 @@ const paths = {
           required: true,
           schema: { type: "string" },
           description:
-            "Absolute path to read. Must resolve under an allowed root; under the project root only CLAUDE.md is permitted.",
+            "Absolute path under an allowed root or the installed path of a linked user skill's regular SKILL.md.",
           example: "/Users/son/.claude/skills/code-reviewer/SKILL.md",
         },
         cwdParam,

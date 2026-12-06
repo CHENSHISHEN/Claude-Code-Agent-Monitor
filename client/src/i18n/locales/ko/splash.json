@@ -18,11 +18,13 @@
     "codex": {
       "description": "Codex 세션, GPT 토큰 사용량 및 비용을 표시합니다."
     },
-    "both": {
-      "label": "둘 다",
-      "description": "모든 Claude Code, Cursor 및 Codex 세션, 사용량 및 비용을 표시합니다."
+    "agy": {
+      "description": "로컬 요약 저장소에서 읽기 전용으로 미러링되는 Antigravity(agy) 세션입니다 — 훅이 필요 없습니다."
     },
-    "beta": "베타",
+    "both": {
+      "label": "전체",
+      "description": "모든 Claude Code, Cursor, Codex 및 Antigravity 세션, 사용량 및 비용을 표시합니다."
+    },
     "continue": "대시보드로 계속"
   },
   "hookGate": {

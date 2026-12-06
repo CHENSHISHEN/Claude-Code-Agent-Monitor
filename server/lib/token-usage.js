@@ -14,6 +14,10 @@
  * @author Son Nguyen <hoangson091104@gmail.com>
  */
 
+const fs = require("node:fs");
+const { createTranscriptReadStream } = require("./snapshot-store");
+const { codexTokenDelta, codexEventSpeed } = require("./codex-token-accounting");
+
 // Separator for composite bucket keys — U+0001 (SOH) cannot occur in a model id.
 const BUCKET_SEP = String.fromCharCode(1);
 
@@ -172,6 +176,170 @@ function rememberUsageContribution(
   return map;
 }
 
+const timedUsageCache = new Map();
+const MAX_CALLS_PER_FILE = 20000;
+const MAX_CACHED_CALLS = 64000;
+const MAX_USAGE_LINE_LENGTH = 2 * 1024 * 1024;
+let cachedCalls = 0;
+
+async function* usageLines(file) {
+  let pending = "";
+  let oversized = false;
+  for await (const chunk of createTranscriptReadStream(file)) {
+    for (let start = 0; start < chunk.length; ) {
+      const newline = chunk.indexOf("\n", start);
+      const end = newline === -1 ? chunk.length : newline;
+      if (!oversized && pending.length + end - start <= MAX_USAGE_LINE_LENGTH) {
+        pending += chunk.slice(start, end);
+      } else {
+        oversized = true;
+        pending = "";
+      }
+      if (newline === -1) break;
+      if (!oversized && pending) yield pending;
+      pending = "";
+      oversized = false;
+      start = newline + 1;
+    }
+  }
+  if (!oversized && pending) yield pending;
+}
+
+/** Read recorded call usage from a Claude transcript or a Codex rollout. */
+async function readTimedTranscriptUsage(file, provider, defaultModel) {
+  const stat = fs.statSync(file, { throwIfNoEntry: false });
+  if (!stat?.isFile()) return [];
+  const fallbackModel = defaultModel || "unknown";
+  const fingerprint = `${provider}:${fallbackModel}:${stat.ino}:${stat.size}:${stat.mtimeMs}`;
+  const cached = timedUsageCache.get(file);
+  if (cached) {
+    timedUsageCache.delete(file);
+    if (cached.fingerprint === fingerprint) {
+      timedUsageCache.set(file, cached);
+      return cached.calls;
+    }
+    cachedCalls -= cached.calls.length;
+  }
+
+  const calls = new Map();
+  let lineNumber = 0;
+  let model = fallbackModel;
+  let speed = "standard";
+  let counters;
+  const compressedCodex = provider === "codex" && file.endsWith(".jsonl.zst");
+  let parentId;
+  for await (const line of usageLines(file)) {
+    lineNumber++;
+    // Most lines are prompts or tool output with no accounting fields.
+    if (
+      provider === "codex"
+        ? !/"(?:session_meta|token_count|turn_context|thread_settings_applied)"/.test(line)
+        : !/"usage"\s*:/.test(line)
+    )
+      continue;
+    let entry;
+    try {
+      entry = JSON.parse(line);
+    } catch {
+      continue;
+    }
+    if (!entry || typeof entry !== "object") continue;
+    const at =
+      typeof entry.timestamp === "number"
+        ? new Date(entry.timestamp).getTime()
+        : Date.parse(entry.timestamp);
+    if (provider === "codex") {
+      const payload = entry.payload;
+      if (compressedCodex && entry.type === "session_meta" && !parentId) {
+        parentId =
+          payload?.forked_from_id ||
+          payload?.parent_thread_id ||
+          payload?.source?.subagent?.thread_spawn?.parent_thread_id;
+      }
+      if (entry.type === "turn_context" || payload?.type === "thread_settings_applied") {
+        model = payload?.model || payload?.thread_settings?.model || model;
+        speed = codexEventSpeed(entry);
+      }
+      const info = payload?.type === "token_count" ? payload.info : null;
+      const total = info?.total_token_usage;
+      if (!total) continue;
+      let delta = codexTokenDelta(total, counters);
+      const repeated =
+        counters &&
+        Object.keys(delta.current).every((field) => delta.current[field] === counters[field]);
+      counters = delta.current;
+      if (repeated) continue;
+      // Archived Codex forks can interleave cumulative counters from two runs.
+      // An explicit last_token_usage, including all zeros, covers this call alone.
+      const last = info.last_token_usage;
+      if (
+        compressedCodex &&
+        Number.isFinite(last?.input_tokens) &&
+        Number.isFinite(last?.output_tokens)
+      ) {
+        delta = codexTokenDelta(last);
+      }
+      if (!Number.isFinite(at) || !(delta.input || delta.output || delta.cached || delta.write))
+        continue;
+      calls.set(lineNumber, {
+        ...emptyBucket(model, speed, "global", "standard"),
+        at,
+        context_size: delta.context,
+        input: delta.input,
+        output: delta.output,
+        cacheRead: delta.cached,
+        cacheWrite: delta.write,
+        ...(compressedCodex && {
+          parentId: typeof parentId === "string" ? parentId.toLowerCase() : null,
+          checkpoint: [
+            ...Object.values(counters),
+            delta.input,
+            delta.output,
+            delta.cached,
+            delta.write,
+          ].join(":"),
+        }),
+      });
+    } else {
+      const msg = entry.message;
+      if (entry.type !== "assistant" || !msg?.usage || !msg.model || msg.model === "<synthetic>")
+        continue;
+      const id = msg.id || lineNumber;
+      const firstAt = calls.get(id)?.at ?? at;
+      if (!Number.isFinite(firstAt)) continue;
+      calls.set(id, {
+        ...emptyBucket(
+          msg.model,
+          normalizeSpeed(msg.usage),
+          normalizeGeo(msg.usage),
+          normalizeTier(msg.usage)
+        ),
+        ...extractUsageFields(msg.usage),
+        at: firstAt,
+      });
+    }
+    // Keep memory bounded when the underlying log exceeds the reader budget.
+    // The session aggregate still covers this file as undated usage.
+    if (calls.size > MAX_CALLS_PER_FILE) {
+      calls.clear();
+      break;
+    }
+  }
+  const records = Array.from(calls.values());
+  if (timedUsageCache.has(file)) {
+    cachedCalls -= timedUsageCache.get(file).calls.length;
+    timedUsageCache.delete(file);
+  }
+  while (timedUsageCache.size >= 2048 || cachedCalls + records.length > MAX_CACHED_CALLS) {
+    const [oldest, entry] = timedUsageCache.entries().next().value;
+    timedUsageCache.delete(oldest);
+    cachedCalls -= entry.calls.length;
+  }
+  timedUsageCache.set(file, { fingerprint, calls: records });
+  cachedCalls += records.length;
+  return records;
+}
+
 module.exports = {
   BUCKET_SEP,
   USAGE_RECONCILE_WINDOW,
@@ -184,4 +352,5 @@ module.exports = {
   accumulateBucket,
   subtractBucket,
   rememberUsageContribution,
+  readTimedTranscriptUsage,
 };

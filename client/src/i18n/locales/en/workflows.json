@@ -181,6 +181,9 @@
     }
   },
   "orchestration": {
+    "executionCoverage": "Execution counts represent distinct sessions with recorded evidence.",
+    "findSession": "Search for a session to view its execution flow",
+    "sessionFlowHint": "Choose a session to inspect its turns, tool calls, and delegation branches.",
     "title": "Agent Orchestration Graph",
     "subtitle": "Aggregate spawning patterns across all sessions - Click a node to filter",
     "sessions": "Sessions",
@@ -194,6 +197,8 @@
     "otherTypes": "{{count}} other types",
     "ariaLabel": "Agent orchestration directed acyclic graph",
     "layers": {
+      "rounds": "Turns and loops",
+      "execution": "Execution elements",
       "origin": "Origin",
       "mainAgent": "Main Agent",
       "subagentTypes": "Subagent Types",
@@ -329,6 +334,8 @@
     }
   },
   "modelDelegation": {
+    "selectionHint": "Click a model to highlight its observed connections.",
+    "unknownModel": "Unknown model",
     "title": "Model Delegation Flow",
     "subtitle": "How models route through agent hierarchies",
     "mainModels": "MAIN MODELS",

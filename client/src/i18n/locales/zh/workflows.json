@@ -181,6 +181,9 @@
     }
   },
   "orchestration": {
+    "executionCoverage": "执行要素节点的数字表示当前范围内有对应记录的会话数。",
+    "findSession": "搜索会话并查看执行流程",
+    "sessionFlowHint": "选择会话查看每轮回复、工具调用和委派分支。",
     "title": "Agent编排图",
     "subtitle": "跨所有会话的聚合生成模式 - 点击节点筛选",
     "sessions": "会话",
@@ -194,6 +197,8 @@
     "otherTypes": "{{count}} 种其他类型",
     "ariaLabel": "Agent编排有向无环图",
     "layers": {
+      "rounds": "轮次与循环",
+      "execution": "执行要素",
       "origin": "起点",
       "mainAgent": "主Agent",
       "subagentTypes": "Subagent类型",
@@ -329,6 +334,8 @@
     }
   },
   "modelDelegation": {
+    "selectionHint": "点击模型卡片可高亮实际委派连线。",
+    "unknownModel": "模型未知",
     "title": "模型委派流",
     "subtitle": "模型如何在Agent层级中路由",
     "mainModels": "主模型",

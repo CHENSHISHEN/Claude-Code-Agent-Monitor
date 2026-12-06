@@ -2,7 +2,7 @@
 
 ### A local-first control room for AI coding agents
 
-Monitor Claude Code, Cursor, and Codex sessions in real time. Follow conversations and tools, inspect agent hierarchies, understand token usage and cost, analyze orchestration, and operate local agents from one responsive dashboard.
+Monitor Claude Code, Cursor, and Codex sessions in real time. Follow agent execution flows, inspect conversations and tool calls, track daily token usage and estimated cost, and operate local agents from one responsive dashboard.
 
 > [!TIP]
 > **Complete guides:** [English](./README-EN.md) · [中文](./README-CN.md) · [Tiếng Việt](./README-VN.md) · [한국어](./README-KO.md) · [Español](./README-ES.md)

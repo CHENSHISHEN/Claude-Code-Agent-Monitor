@@ -8,7 +8,6 @@
     "chooseDescription": "Chọn một Agent cục bộ tương tác. Bạn có thể đổi trước khi bắt đầu lượt chạy mới.",
     "choose": "Chọn",
     "cancel": "Hủy",
-    "beta": "BETA",
     "claude": {
       "label": "Claude Code",
       "subtitle": "Khởi chạy Claude Code với stream trực tiếp, hội thoại và cùng analytics dựa trên hooks như terminal.",
@@ -20,6 +19,11 @@
       "description": "Chạy luồng Codex app-server bền vững từ CLI cục bộ đã đăng nhập.",
       "interactiveLabel": "Luồng Codex tương tác",
       "interactiveHint": "Khởi chạy luồng cục bộ bền vững với phản hồi trực tiếp, hoạt động công cụ, hủy và lượt theo dõi."
+    },
+    "agy": {
+      "label": "Antigravity",
+      "subtitle": "Khởi chạy phiên Antigravity (agy) từ CLI cục bộ đã đăng nhập, với đầu ra trực tiếp và lượt theo dõi.",
+      "description": "Chạy agy CLI ở chế độ hội thoại hoặc tác vụ một lần."
     }
   },
   "mode": {
@@ -30,6 +34,7 @@
     "headlessHint": "Một prompt, một phản hồi. Stdin đóng ngay sau khi spawn."
   },
   "fields": {
+    "resumePromptPlaceholder": "Có thể để trống khi tiếp tục, rồi gửi tin sau khi mở cuộc trò chuyện.",
     "prompt": "Prompt",
     "promptPlaceholder": "Hỏi Claude bất cứ điều gì…",
     "cwd": "Thư mục làm việc",
@@ -58,6 +63,7 @@
     "sandboxWorkspaceWrite": "Ghi workspace",
     "sandboxDanger": "Toàn quyền nguy hiểm",
     "modelLiveCatalog": "Danh mục trực tiếp từ Codex CLI đã đăng nhập",
+    "modelAgyCatalog": "Danh mục trực tiếp từ agy CLI (Antigravity) đã đăng nhập",
     "modelCuratedCatalog": "Claude Code không công bố danh sách model theo tài khoản; hãy chọn alias ổn định hoặc nhập ID model khác.",
     "modelCustomClaudeHint": "Đối với model Claude cũ hoặc dành riêng cho tài khoản, hãy nhập chính xác giá trị --model.",
     "effort": "Mức độ suy nghĩ",
@@ -84,6 +90,7 @@
   },
   "binary": {
     "missing": "Không thấy CLI `claude` trong PATH. Cài đặt Claude Code hoặc đặt PATH.",
+    "missingAgy": "Không thấy CLI `agy` trong PATH. Cài đặt Antigravity CLI hoặc đặt PATH.",
     "found": "Đang dùng {{path}}"
   },
   "concurrency": {
@@ -147,7 +154,9 @@
     "originalCwd": "cwd gốc",
     "preview": "Hoạt động gần nhất",
     "selectedBadge": "Đang tiếp tục",
-    "clear": "Xoá lựa chọn"
+    "clear": "Xoá lựa chọn",
+    "contextTitle": "Ngữ cảnh trước đó ({{count}} tin nhắn)",
+    "contextTruncated": "Các tin nhắn cũ hơn đã bị lược bỏ."
   },
   "limitations": {
     "title": "Chạy Claude trong trình duyệt",

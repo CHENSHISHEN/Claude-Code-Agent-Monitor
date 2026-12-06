@@ -181,6 +181,9 @@
     }
   },
   "orchestration": {
+    "executionCoverage": "Los recuentos indican sesiones distintas con registros del elemento.",
+    "findSession": "Busca una sesión para ver su flujo de ejecución",
+    "sessionFlowHint": "Elige una sesión para ver sus turnos, llamadas a herramientas y ramas de delegación.",
     "title": "Grafo de Orquestación de Agentes",
     "subtitle": "Patrones de inicio agregados en todas las sesiones - Haz clic en un nodo para filtrar",
     "sessions": "Sesiones",
@@ -194,6 +197,8 @@
     "otherTypes": "{{count}} otros tipos",
     "ariaLabel": "Grafo acíclico dirigido de orquestación de agentes",
     "layers": {
+      "rounds": "Turnos y ciclos",
+      "execution": "Elementos de ejecución",
       "origin": "Origen",
       "mainAgent": "Agente Principal",
       "subagentTypes": "Tipos de Subagentes",
@@ -329,6 +334,8 @@
     }
   },
   "modelDelegation": {
+    "selectionHint": "Haz clic en un modelo para resaltar sus conexiones registradas.",
+    "unknownModel": "Modelo desconocido",
     "title": "Flujo de Delegación de Modelos",
     "subtitle": "Cómo los modelos se enrutan a través de las jerarquías de agentes",
     "mainModels": "MODELOS PRINCIPALES",

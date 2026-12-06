@@ -17,6 +17,8 @@ process.env.DASHBOARD_DB_PATH = path.join(root, "test.db");
 process.env.DASHBOARD_DATA_DIR = path.join(root, "data");
 process.env.CLAUDE_HOME = path.join(root, "claude");
 process.env.DASHBOARD_CODEX_HOME = path.join(root, "codex");
+// Deterministic scp-path assertions below; rsync-specific tests override this.
+process.env.DASHBOARD_REMOTE_RSYNC_BIN = "none";
 const source = { id: "src_transfer", host: "test.invalid", enabled: 1 };
 after(() => {
   require("../db").db.close();
@@ -327,4 +329,297 @@ it("retries retain the previous failure until a completed sync clears it", async
   assert.equal(failed.last_sync_counts, row.last_sync_counts);
   await loadSync(() => 0).syncSource(m, failed);
   assert.equal(m.stmts.getRemoteSource.get(row.id).last_error, null);
+});
+
+it("mirrors the two Antigravity summary files without recursive scp", async () => {
+  const dest = stage("agy");
+  const sync = loadSync((_cmd, args) => {
+    // Single-file scp: no -r, and the destination names the file being pulled.
+    assert.ok(!args.includes("-r"));
+    const target = args.at(-1);
+    if (target.endsWith("conversation_summaries.db")) {
+      fs.writeFileSync(target, "summary-bytes");
+    } else if (target.endsWith("history.jsonl")) {
+      fs.writeFileSync(target, '{"display":"prompt","conversationId":"c1"}\n');
+    } else {
+      throw new Error(`unexpected scp destination ${target}`);
+    }
+    return 0;
+  });
+  const result = await sync.mirrorRemoteTree(source, dest, 1000, "agy");
+  assert.deepEqual(fs.readdirSync(dest).sort(), ["conversation_summaries.db", "history.jsonl"]);
+  assert.equal(result.titleIndexWarning, null);
+});
+
+it("a missing remote history.jsonl still publishes the Antigravity summary db", async () => {
+  const dest = stage("agy-no-history");
+  const sync = loadSync((_cmd, args, child) => {
+    const target = args.at(-1);
+    if (!target.endsWith("history.jsonl")) {
+      fs.writeFileSync(target, "summary-bytes");
+      return 0;
+    }
+    child.stderr.emit("data", "no such file");
+    return 1;
+  });
+  const result = await sync.mirrorRemoteTree(source, dest, 1000, "agy");
+  assert.deepEqual(fs.readdirSync(dest), ["conversation_summaries.db"]);
+  assert.match(result.titleIndexWarning, /no such file/);
+});
+
+it("a missing remote Antigravity summary db fails the provider", async () => {
+  const dest = stage("agy-missing");
+  const sync = loadSync((_cmd, _args, child) => {
+    child.stderr.emit("data", "no such file or directory");
+    return 1;
+  });
+  await assert.rejects(
+    sync.mirrorRemoteTree(source, dest, 1000, "agy"),
+    /Antigravity history directory missing/
+  );
+  assert.deepEqual(fs.readdirSync(dest), ["previous.jsonl"]);
+});
+
+it("mirrors a configured secondary Antigravity home into the alt/ stage", async () => {
+  const dest = stage("agy-alt");
+  const agySource = {
+    ...source,
+    remote_agy_home_alt: "/home/claude/.gemini/antigravity-cli",
+  };
+  const specs = [];
+  const sync = loadSync((_cmd, args) => {
+    assert.ok(!args.includes("-r"));
+    const target = args.at(-1);
+    specs.push(args.find((a) => a.startsWith("test.invalid:")));
+    fs.writeFileSync(
+      target,
+      target.endsWith("conversation_summaries.db")
+        ? "summary-bytes"
+        : '{"display":"prompt","conversationId":"c1"}\n'
+    );
+    return 0;
+  });
+  const result = await sync.mirrorRemoteTree(agySource, dest, 1000, "agy");
+  assert.deepEqual(fs.readdirSync(dest).sort(), [
+    "alt",
+    "conversation_summaries.db",
+    "history.jsonl",
+  ]);
+  assert.deepEqual(fs.readdirSync(path.join(dest, "alt")).sort(), [
+    "conversation_summaries.db",
+    "history.jsonl",
+  ]);
+  assert.ok(
+    specs.includes("test.invalid:/home/claude/.gemini/antigravity-cli/conversation_summaries.db")
+  );
+  assert.equal(result.titleIndexWarning, null);
+});
+
+it("a missing secondary Antigravity summary db fails the provider", async () => {
+  const dest = stage("agy-alt-missing");
+  const agySource = { ...source, remote_agy_home_alt: "/home/claude/.gemini/antigravity-cli" };
+  const sync = loadSync((_cmd, args, child) => {
+    const target = args.at(-1);
+    if (target.endsWith("history.jsonl")) {
+      fs.writeFileSync(target, "{}\n");
+      return 0;
+    }
+    if (target.includes(`${path.sep}alt${path.sep}`)) {
+      child.stderr.emit("data", "no such file or directory");
+      return 1;
+    }
+    fs.writeFileSync(target, "summary-bytes");
+    return 0;
+  });
+  await assert.rejects(
+    sync.mirrorRemoteTree(agySource, dest, 1000, "agy"),
+    /secondary history directory missing/
+  );
+  assert.deepEqual(fs.readdirSync(dest), ["previous.jsonl"]);
+});
+
+it("probes the Antigravity summary file and honors a custom remote agy home", () => {
+  const sync = loadSync(() => 0);
+  const probes = sync.connectionProbeCommands({ ...source, remote_agy_home: "/opt/agy" }, "agy");
+  assert.equal(probes.length, 1);
+  assert.match(probes[0], /test -f \/opt\/agy\/conversation_summaries\.db/);
+  const dual = sync.connectionProbeCommands(
+    {
+      ...source,
+      remote_agy_home: "/opt/agy",
+      remote_agy_home_alt: "/home/claude/.gemini/antigravity-cli",
+    },
+    "agy"
+  );
+  assert.equal(dual.length, 1);
+  assert.match(
+    dual[0],
+    /test -f \/opt\/agy\/conversation_summaries\.db && test -f \/home\/claude\/\.gemini\/antigravity-cli\/conversation_summaries\.db/
+  );
+  assert.equal(
+    sync.remoteHistoryPath({ ...source, remote_agy_home: "/opt/agy" }, "agy"),
+    "/opt/agy"
+  );
+  assert.equal(sync.providerDefaultHome("agy"), "~/.gemini/antigravity-cli");
+  assert.equal(
+    sync.remoteHistoryPath(
+      { ...source, remote_agy_home: null, remote_home: "/home/son/.claude" },
+      "agy"
+    ),
+    "~/.gemini/antigravity-cli"
+  );
+});
+
+/** Mock handler answering the availability probe the rsync transport sends. */
+function answerRsyncProbe(command, args, child) {
+  if (args.at(-1) !== "command -v rsync") return false;
+  child.stdout.emit("data", "/usr/bin/rsync\n");
+  return true;
+}
+
+it("transfers incrementally with rsync --link-dest once a tree is published", async () => {
+  process.env.DASHBOARD_REMOTE_RSYNC_BIN = "rsync";
+  try {
+    const dest = path.join(root, "rsync-fresh"); // no published tree yet
+    const rsyncSource = { ...source, host: "rsync.invalid" };
+    let sawLinkDest = false;
+    const sync = loadSync((command, args, child) => {
+      if (answerRsyncProbe(command, args, child)) return 0;
+      assert.equal(command, "rsync");
+      assert.ok(args.includes("-a"));
+      const link = args.find((a) => a.startsWith("--link-dest="));
+      if (fs.existsSync(dest)) {
+        assert.equal(link, `--link-dest=${dest}`);
+        sawLinkDest = true;
+      } else {
+        assert.equal(link, undefined);
+      }
+      assert.ok(args.at(-2).endsWith("/."), "copies the remote directory contents");
+      fs.writeFileSync(path.join(args.at(-1), "new.jsonl"), "new history\n");
+      return 0;
+    });
+    await sync.mirrorRemoteTree(rsyncSource, dest, 1000);
+    await sync.mirrorRemoteTree(rsyncSource, dest, 1000);
+    assert.deepEqual(fs.readdirSync(dest), ["new.jsonl"]);
+    assert.equal(sawLinkDest, true);
+  } finally {
+    process.env.DASHBOARD_REMOTE_RSYNC_BIN = "none";
+  }
+});
+
+it("rsync mirrors codex sessions while the title index stays a single-file scp", async () => {
+  process.env.DASHBOARD_REMOTE_RSYNC_BIN = "rsync";
+  try {
+    const dest = stage("rsync-codex");
+    fs.mkdirSync(path.join(dest, "sessions"));
+    fs.writeFileSync(path.join(dest, "sessions", "old.jsonl"), "old\n");
+    const codexSource = { ...source, host: "rsync-codex.invalid" };
+    const commands = [];
+    const sync = loadSync((command, args, child) => {
+      if (answerRsyncProbe(command, args, child)) return 0;
+      commands.push(path.basename(command));
+      if (command === "rsync") {
+        assert.equal(
+          args.find((a) => a.startsWith("--link-dest=")),
+          `--link-dest=${path.join(dest, "sessions")}`
+        );
+        fs.writeFileSync(path.join(args.at(-1), "rollout.jsonl"), "rollout\n");
+        return 0;
+      }
+      assert.ok(args.at(-2).endsWith("session_index.jsonl"));
+      assert.ok(!args.includes("-r"));
+      fs.writeFileSync(args.at(-1), "{}\n");
+      return 0;
+    });
+    const result = await sync.mirrorRemoteTree(codexSource, dest, 1000, "codex");
+    assert.equal(result.titleIndexWarning, null);
+    assert.deepEqual(fs.readdirSync(dest).sort(), ["session_index.jsonl", "sessions"]);
+    assert.deepEqual(fs.readdirSync(path.join(dest, "sessions")), ["rollout.jsonl"]);
+    assert.deepEqual(commands, ["rsync", "scp"]);
+  } finally {
+    process.env.DASHBOARD_REMOTE_RSYNC_BIN = "none";
+  }
+});
+
+it("rebuilds the generation with scp when the remote rsync breaks mid-run", async () => {
+  process.env.DASHBOARD_REMOTE_RSYNC_BIN = "rsync";
+  try {
+    const dest = stage("rsync-broken");
+    const brokenSource = { ...source, host: "rsync-broken.invalid" };
+    const seen = [];
+    const sync = loadSync((command, args, child) => {
+      if (answerRsyncProbe(command, args, child)) return 0;
+      seen.push(path.basename(command));
+      if (command === "rsync") {
+        child.stderr.emit("data", "sh: rsync: command not found");
+        return 127;
+      }
+      assert.ok(args.includes("-r"));
+      fs.writeFileSync(path.join(args.at(-1), "new.jsonl"), "via scp\n");
+      return 0;
+    });
+    await sync.mirrorRemoteTree(brokenSource, dest, 1000);
+    assert.deepEqual(fs.readdirSync(dest), ["new.jsonl"]);
+    assert.deepEqual(seen, ["rsync", "scp"]);
+  } finally {
+    process.env.DASHBOARD_REMOTE_RSYNC_BIN = "none";
+  }
+});
+
+it("keeps plain scp when the remote answers the rsync probe negatively", async () => {
+  process.env.DASHBOARD_REMOTE_RSYNC_BIN = "rsync";
+  try {
+    const dest = stage("rsync-absent");
+    const absentSource = { ...source, host: "rsync-absent.invalid" };
+    const seen = [];
+    const sync = loadSync((command, args) => {
+      if (args.at(-1) === "command -v rsync") return 1;
+      seen.push(path.basename(command));
+      assert.ok(args.includes("-r"));
+      fs.writeFileSync(path.join(args.at(-1), "new.jsonl"), "via scp\n");
+      return 0;
+    });
+    await sync.mirrorRemoteTree(absentSource, dest, 1000);
+    assert.deepEqual(fs.readdirSync(dest), ["new.jsonl"]);
+    assert.deepEqual(seen, ["scp"]);
+  } finally {
+    process.env.DASHBOARD_REMOTE_RSYNC_BIN = "none";
+  }
+});
+
+it("marks one full mirror per source per local day and can be disabled", () => {
+  const sync = loadSync(() => 0);
+  delete process.env.DASHBOARD_REMOTE_DAILY_FULL;
+  try {
+    assert.equal(sync.dailyFullDue("src_full_a"), true);
+    assert.equal(sync.dailyFullDue("src_full_a"), false);
+    assert.equal(sync.dailyFullDue("src_full_b"), true);
+    process.env.DASHBOARD_REMOTE_DAILY_FULL = "0";
+    assert.equal(sync.dailyFullDue("src_full_c"), false);
+  } finally {
+    delete process.env.DASHBOARD_REMOTE_DAILY_FULL;
+  }
+});
+
+it("a full mirror re-transfers every byte by suppressing --link-dest", async () => {
+  process.env.DASHBOARD_REMOTE_RSYNC_BIN = "rsync";
+  try {
+    const dest = stage("rsync-daily-full"); // published tree exists
+    const dailySource = { ...source, host: "daily-full.invalid" };
+    let links = 0;
+    const sync = loadSync((command, args, child) => {
+      if (answerRsyncProbe(command, args, child)) return 0;
+      assert.equal(command, "rsync");
+      if (args.some((a) => a.startsWith("--link-dest="))) links++;
+      fs.writeFileSync(path.join(args.at(-1), "new.jsonl"), "full history\n");
+      return 0;
+    });
+    await sync.mirrorRemoteTree(dailySource, dest, 1000, "claude", { full: true });
+    assert.equal(links, 0);
+    await sync.mirrorRemoteTree(dailySource, dest, 1000, "claude", { full: false });
+    assert.equal(links, 1);
+    assert.equal(fs.readFileSync(path.join(dest, "new.jsonl"), "utf8"), "full history\n");
+  } finally {
+    process.env.DASHBOARD_REMOTE_RSYNC_BIN = "none";
+  }
 });

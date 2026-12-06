@@ -138,6 +138,10 @@
  *   changing assumptions here.
  *
  * ## Public surface
+ * - `AgentConfigDefinition` (interface) — exported contract; search downstream imports and tests
+ *   before changing its name, shape, or timing.
+ * - `AgyConfigOverview` (interface) — exported contract; search downstream imports and tests before
+ *   changing its name, shape, or timing.
  * - `api` (variable) — exported contract; search downstream imports and tests before changing its
  *   name, shape, or timing.
  * - `CcArtifactType` (type) — exported contract; search downstream imports and tests before
@@ -244,6 +248,8 @@
  *   before changing its name, shape, or timing.
  * - `RUN_EFFORT_CHOICES` (variable) — exported contract; search downstream imports and tests before
  *   changing its name, shape, or timing.
+ * - `RunContextMessage` (interface) — exported contract; search downstream imports and tests before
+ *   changing its name, shape, or timing.
  * - `RunHandle` (interface) — exported contract; search downstream imports and tests before
  *   changing its name, shape, or timing.
  * - `RunListResponse` (interface) — exported contract; search downstream imports and tests before
@@ -268,6 +274,10 @@
  *   changing its name, shape, or timing.
  *
  * ## Top-level implementation landmarks
+ * - `AgentConfigDefinition` (interface) — top-level declaration that helps orient code review and
+ *   focused test selection.
+ * - `AgyConfigOverview` (interface) — top-level declaration that helps orient code review and
+ *   focused test selection.
  * - `api` (variable) — top-level declaration that helps orient code review and focused test
  *   selection.
  * - `applyScope` (function) — top-level declaration that helps orient code review and focused test
@@ -381,6 +391,8 @@
  * - `requestBackupsHelper` (function) — top-level declaration that helps orient code review and
  *   focused test selection.
  * - `RUN_EFFORT_CHOICES` (variable) — top-level declaration that helps orient code review and
+ *   focused test selection.
+ * - `RunContextMessage` (interface) — top-level declaration that helps orient code review and
  *   focused test selection.
  * - `RunHandle` (interface) — top-level declaration that helps orient code review and focused test
  *   selection.
@@ -1012,14 +1024,18 @@ export const api = {
      * the UI can offer them as filter options.
      *
      * @returns An object with `cwds`: the distinct working-directory strings,
+     *   `cwdSources`: each cwd mapped to the machine origins it appears under,
      *   and `sources`: the distinct machine origins present in the data (always
      *   includes at least `"local"`), for the data-scope selector.
      */
     facets: () => {
       const qs = applyScope(new URLSearchParams());
-      return request<{ cwds: string[]; sources: string[]; providers: string[] }>(
-        `/sessions/facets${qs.size ? `?${qs.toString()}` : ""}`
-      );
+      return request<{
+        cwds: string[];
+        cwdSources?: Record<string, string[]>;
+        sources: string[];
+        providers: string[];
+      }>(`/sessions/facets${qs.size ? `?${qs.toString()}` : ""}`);
     },
     /**
      * GET /api/sessions - paginated, filterable, sortable session list.
@@ -1068,6 +1084,11 @@ export const api = {
       include_transient?: boolean;
       /** Attach the compact task-progress summary (`todo_summary`) to each row. */
       include_task_progress?: boolean;
+      /**
+       * Override the global data-scope source filter. The Run Agent resume picker pins
+       * `"local"` because only CLIs installed on this machine can actually be spawned.
+       */
+      sources?: string;
     }) => {
       const qs = new URLSearchParams();
       // Only append params that were actually supplied so the URL stays minimal.
@@ -1083,6 +1104,9 @@ export const api = {
       if (params?.offset) qs.set("offset", String(params.offset));
       if (params?.include_transient) qs.set("include_transient", "1");
       if (params?.include_task_progress) qs.set("include_task_progress", "1");
+      // Set before applyScope so an explicit caller override wins over the
+      // global scope (applyScope only adds sources when absent).
+      if (params?.sources) qs.set("sources", params.sources);
       applyScope(qs); // narrow to the active machine and product scope
       // A provider-specific picker (for example Sessions or Run Agent resume)
       // narrows, but never replaces, the global plural product scope.
@@ -1179,6 +1203,8 @@ export const api = {
       params?: {
         /** Read a subagent's transcript instead of the main one. */
         agent_id?: string;
+        /** Include historical user turns and structured execution evidence. */
+        harness?: boolean;
         /** Read a Workflow-tool run's transcript. */
         run_id?: string;
         /** Maximum messages to return. */
@@ -1193,6 +1219,7 @@ export const api = {
     ) => {
       const qs = new URLSearchParams();
       if (params?.agent_id) qs.set("agent_id", params.agent_id);
+      if (params?.harness) qs.set("harness", "1");
       if (params?.run_id) qs.set("run_id", params.run_id);
       if (params?.limit) qs.set("limit", String(params.limit));
       if (params?.offset) qs.set("offset", String(params.offset));
@@ -1355,11 +1382,21 @@ export const api = {
      * day, the viewer's timezone offset is sent so the daily buckets align to
      * the user's local midnight.
      *
+     * @param params.range Optional local-date window (`from`/`to`, YYYY-MM-DD)
+     *   from the Analytics time-range selector; narrows every metric.
      * @returns {@link Analytics} — the chart-ready analytics payload.
      */
-    get: () => {
+    get: (params?: {
+      from?: string;
+      to?: string;
+      granularity?: "hour" | "day" | "week" | "month";
+    }) => {
       const qs = new URLSearchParams({ tz_offset: String(new Date().getTimezoneOffset()) });
+      qs.set("time_zone", Intl.DateTimeFormat().resolvedOptions().timeZone);
       applyScope(qs);
+      if (params?.granularity) qs.set("granularity", params.granularity);
+      if (params?.from) qs.set("from", params.from);
+      if (params?.to) qs.set("to", params.to);
       return request<Analytics>(`/analytics?${qs.toString()}`);
     },
   },
@@ -1411,13 +1448,19 @@ export const api = {
           path: string;
           hooks: Record<string, boolean>;
           providers?: Record<
-            "claude" | "codex",
+            "claude" | "codex" | "agy",
             {
               installed: boolean;
               has_dashboard_hooks?: boolean;
               has_existing_hooks?: boolean;
               path: string;
               hooks: Record<string, boolean>;
+              /** `agy` read-only mirror health (no hooks installed). */
+              home?: string;
+              dbExists?: boolean;
+              sessions?: number;
+              lastSyncAt?: string | null;
+              lastError?: string | null;
             }
           >;
         };
@@ -1471,6 +1514,18 @@ export const api = {
       /** @param path New absolute `~/.codex`-style directory. */
       set: (path: string) =>
         request<{ ok: boolean; codex_home: string }>("/settings/codex-home", {
+          method: "PUT",
+          body: JSON.stringify({ path }),
+        }),
+    },
+    /** Get/set the local Antigravity (agy) data root. The 5s summary poller
+     * picks the new directory up on its next tick — no restart needed. */
+    agyHome: {
+      /** @returns `{ agy_home }` — the resolved Antigravity data directory. */
+      get: () => request<{ agy_home: string }>("/settings/agy-home"),
+      /** @param path New absolute `~/.gemini/antigravity-cli`-style directory. */
+      set: (path: string) =>
+        request<{ ok: boolean; agy_home: string }>("/settings/agy-home", {
           method: "PUT",
           body: JSON.stringify({ path }),
         }),
@@ -1829,14 +1884,19 @@ export const api = {
      * prices each day's usage with that day's effective rate; `tz_offset` keeps
      * the day boundaries aligned to the viewer's timezone.
      *
+     * @param params.range Optional local-date window (`from`/`to`, YYYY-MM-DD)
+     *   from the Analytics time-range selector; narrows the cost aggregate.
      * @returns {@link CostResult} — the aggregate cost breakdown across sessions.
      */
-    totalCost: () => {
+    totalCost: (params?: { from?: string; to?: string }) => {
       // Scope the aggregate to the active data-scope, exactly like the sessions /
       // stats / analytics endpoints — otherwise switching the Data scope selector
       // left the Dashboard "total cost" showing the un-narrowed global total.
       const qs = new URLSearchParams({ tz_offset: String(new Date().getTimezoneOffset()) });
+      qs.set("time_zone", Intl.DateTimeFormat().resolvedOptions().timeZone);
       applyScope(qs);
+      if (params?.from) qs.set("from", params.from);
+      if (params?.to) qs.set("to", params.to);
       return request<CostResult>(`/pricing/cost?${qs.toString()}`);
     },
     /**
@@ -1992,6 +2052,11 @@ export const api = {
      */
     commands: (scope?: CcScope) =>
       request<{ items: CcMdItem[] }>(`/cc-config/commands${scope ? `?scope=${scope}` : ""}`),
+    /** Recorded slash-command names and counts from the selected agent's local history. */
+    commandHistory: (provider: "claude" | "codex" | "agy") =>
+      request<{ items: Array<{ name: string; count: number }> }>(
+        `/cc-config/command-history?provider=${provider}`
+      ),
     /**
      * GET /api/cc-config/output-styles.
      * @param scope Optional {@link CcScope} filter.
@@ -2145,6 +2210,16 @@ export const api = {
       }),
   },
 
+  /** Local Antigravity (agy) configuration discovery (read-only). */
+  agyConfig: {
+    /**
+     * GET /api/agy-config/overview - settings summary, MCP servers, and
+     * built-in skills from the resolved agy home.
+     * @returns {@link AgyConfigOverview} — the agy explorer payload.
+     */
+    overview: () => request<AgyConfigOverview>("/agy-config/overview"),
+  },
+
   // ────────────────────────────────── Run API ─────────────────────────────────
   /** Spawn/manage Claude Code processes and interactive Codex app-server
    * threads launched from the dashboard's Run Agent page. */
@@ -2258,6 +2333,19 @@ export const api = {
      */
     kill: (id: string) =>
       request<{ ok: true }>(`/run/${encodeURIComponent(id)}`, { method: "DELETE" }),
+    /**
+     * GET /api/run/context/:sessionId - the recent text turns of a stored
+     * session, read from its transcript. The Run chat renders them as the
+     * prior-context section when a run resumes that session (the CLI keeps
+     * the context internally; the UI would otherwise look empty).
+     *
+     * @param sessionId The Claude/Codex session id being resumed.
+     * @returns `{ items, truncated }` — up to 40 recent turns, oldest first.
+     */
+    context: (sessionId: string) =>
+      request<{ items: RunContextMessage[]; truncated: boolean }>(
+        `/run/context/${encodeURIComponent(sessionId)}`
+      ),
   },
 
   // ────────────────────────────────── Alerts API ──────────────────────────────
@@ -2282,6 +2370,7 @@ export const api = {
       if (params?.unacked) qs.set("unacked", "true");
       if (params?.limit) qs.set("limit", String(params.limit));
       if (params?.offset) qs.set("offset", String(params.offset));
+      applyScope(qs);
       const q = qs.toString();
       return request<{
         alerts: AlertEvent[];
@@ -2860,6 +2949,8 @@ export interface CcMdItem {
   file?: string;
   /** Absolute path, when the API returns it instead of a bare filename. */
   path?: string;
+  /** Whether this skill was installed as a linked directory. */
+  readOnly?: boolean;
   /** Full on-disk file size in bytes, even when `preview` is truncated. */
   size: number;
   /** File's mtime, epoch milliseconds. */
@@ -3286,6 +3377,45 @@ export interface CodexConfigCreateProfileArgs {
  * Secret values in `config.toml` are redacted, and MCP servers expose environment variable names
  * but never their values.
  */
+/** Read-only overview of the local Antigravity (agy) config home. */
+export interface AgentConfigDefinition {
+  name: string;
+  file: string;
+  description: string | null;
+  model: string | null;
+}
+
+export interface AgyConfigOverview {
+  /** Resolved agy home (`DASHBOARD_AGY_HOME`, else `~/.gemini/antigravity-cli`). */
+  home: string;
+  /** Whether the resolved home directory exists on disk. */
+  exists: boolean;
+  /** Raw `settings.json` (truncated) plus a parsed friendly summary. */
+  settings: {
+    file: string;
+    exists: boolean;
+    text: string;
+    size: number;
+    mtime: number | null;
+    truncated: boolean;
+    summary: {
+      model: string | null;
+      agentMode: string | null;
+      verbosity: string | null;
+      allowNonWorkspaceAccess: boolean | null;
+      allowedCommands: number;
+      trustedWorkspaces: number;
+    } | null;
+  };
+  /** MCP server folders under `<home>/mcp` with their tool counts. */
+  mcp: Array<{ name: string; dir: string; tools: number }>;
+  /** Built-in skills under `<home>/builtin/skills` with SKILL.md previews. */
+  builtinSkills: Array<{ name: string; file: string; preview: string; mtime: number }>;
+  /** Item counts used for the overview tiles. */
+  counts: { mcp: number; builtinSkills: number; agents?: number };
+  agents?: AgentConfigDefinition[];
+}
+
 export interface CodexConfigOverview {
   /** Resolved Codex home (`DASHBOARD_CODEX_HOME`, else `CODEX_HOME`, else `~/.codex`). */
   home: string;
@@ -3301,6 +3431,7 @@ export interface CodexConfigOverview {
    * `plugins`, `instructions`), used for the overview tiles.
    */
   counts: Record<string, number>;
+  agents?: AgentConfigDefinition[];
   /**
    * Full model catalog merged from the account cache (`models_cache.json`), custom
    * `model_catalog_json` catalogs, and models named in `config.toml` or a profile. In each item,
@@ -3392,7 +3523,7 @@ export interface CodexConfigOverview {
 
 /** "headless" runs to completion unattended and streams only output;
  *  "conversation" keeps stdin open so the user can send follow-up messages. */
-export type RunProvider = "claude" | "codex";
+export type RunProvider = "claude" | "codex" | "agy";
 /**
  * How a run talks to the CLI. `headless` runs to completion unattended and streams only output;
  * `conversation` keeps the process open so the user can send follow-up messages.
@@ -3416,6 +3547,16 @@ export type CodexApprovalPolicy = "untrusted" | "on-request" | "never";
 export type CodexSandbox = "read-only" | "workspace-write" | "danger-full-access";
 /** Maps 1:1 to the `claude --effort` CLI flag; "" omits the flag (model default). */
 export type EffortLevel = "" | "low" | "medium" | "high" | "xhigh" | "max" | "ultra";
+
+/** One prior-conversation turn returned by GET /api/run/context/:id. */
+export interface RunContextMessage {
+  /** Who wrote the turn. */
+  role: "user" | "assistant";
+  /** Text content (tool activity is excluded; long messages are capped). */
+  text: string;
+  /** Transcript timestamp, when recorded; null otherwise. */
+  ts: string | null;
+}
 
 /** Body for POST /api/run - parameters for spawning a new `claude` process. */
 export interface RunStartArgs {
@@ -3699,6 +3840,9 @@ export interface RemoteSource {
   remote_home: string | null;
   /** Optional remote CODEX_HOME (default `~/.codex`). */
   remote_codex_home: string | null;
+  /** Optional remote Antigravity home (default `~/.gemini/antigravity-cli`). */
+  remote_agy_home: string | null;
+  remote_agy_home_alt: string | null;
   /** Whether the background poller pulls this source. */
   enabled: boolean;
   /** Last known sync state. */
@@ -3707,6 +3851,8 @@ export interface RemoteSource {
   claude_status: RemoteProviderStatus | null;
   /** Last Codex-specific discovery/sync state, or null for legacy source rows. */
   codex_status: RemoteProviderStatus | null;
+  /** Last Antigravity-specific discovery/sync state, or null for legacy source rows. */
+  agy_status: RemoteProviderStatus | null;
   /** Last error message, when `status === "error"`. */
   last_error: string | null;
   /** ISO timestamp of the last successful sync, or null. */
@@ -3746,12 +3892,15 @@ export interface RemoteSourceInput {
   remote_home?: string | null;
   /** Remote Codex home override; null or omitted means `~/.codex`. */
   remote_codex_home?: string | null;
+  /** Remote Antigravity home override; null or omitted means `~/.gemini/antigravity-cli`. */
+  remote_agy_home?: string | null;
+  remote_agy_home_alt?: string | null;
   /** Whether the background poller should sync this source. Defaults to enabled on create. */
   enabled?: boolean;
 }
 
 /** Providers whose history a remote source can mirror over SSH. Cursor is not mirrored remotely. */
-export type RemoteProvider = "claude" | "codex";
+export type RemoteProvider = "claude" | "codex" | "agy";
 /**
  * Per-provider sync state. `unavailable` means that provider's history directory does not exist on
  * the remote, which is expected when the machine only runs one CLI and is not treated as a failure.

@@ -133,7 +133,7 @@ graph LR
 
 ### 국제화 (i18n)
 
-UI에는 영어(`en`), 중국어(`zh`), 베트남어(`vi`), 한국어(`ko`), 스페인어(`es`)를 위한 내장 로케일 전환 기능이 탑재되어 있습니다. 언어 선택기는 향후 언어가 추가되어도 사이드바가 혼잡해지지 않도록 맞춤 드롭다운으로 제공됩니다. 언어 리소스는 네임스페이스별로 로드되며, 새로고침 후에도 사용자 선호가 안정적으로 유지되도록 브라우저 스토리지를 통해 저장됩니다.
+UI에는 영어(`en`), 중국어(`zh`), 베트남어(`vi`), 한국어(`ko`), 스페인어(`es`)를 위한 내장 로케일 전환 기능이 탑재되어 있습니다. 언어 선택기는 설정 페이지에 있어 언어가 추가되어도 사이드바가 혼잡해지지 않습니다. 언어 리소스는 네임스페이스별로 로드되며, 새로고침 후에도 사용자 선호가 안정적으로 유지되도록 브라우저 스토리지를 통해 저장됩니다.
 
 ```mermaid
 flowchart LR
@@ -249,7 +249,7 @@ flowchart LR
 <p align="center">
   <a href="images/config.png"><img src="images/readme/config.png" alt="Claude Code 및 Codex 구성 탐색기" width="100%"></a>
   <br>
-  <em>🧰 <strong>Agent Config</strong> · 지원되는 Claude Code 및 Codex 구성을 검사하고 안전하게 편집</em>
+  <em>🧰 <strong>Agent Config</strong> · 지원되는 Claude Code 및 Codex 구성을 검사하고 안전하게 편집하며 읽기 전용 Antigravity 개요 제공</em>
 </p>
 
 <p align="center">
@@ -267,7 +267,7 @@ flowchart LR
 <p align="center">
   <a href="images/run.png"><img src="images/readme/run.png" alt="Run Agent provider 선택" width="100%"></a>
   <br>
-  <em>▶️ <strong>Run Agent</strong> · provider native 제어로 Claude Code 또는 Codex 실행</em>
+  <em>▶️ <strong>Run Agent</strong> · provider native 제어로 로컬 Claude Code, Codex 또는 Antigravity 실행</em>
 </p>
 
 <p align="center">
@@ -314,9 +314,9 @@ flowchart LR
 | **Dashboard** | 저장되는 **Monitor**와 **Health** 탭이 전체 합계, 활성 계층, 최근 활동, 가중 성공률/캐시/오류/힙 상태, 스토리지, 도구, 모델, Subagent 효과, 컴팩션 지표를 결합합니다. Health는 `/api/settings/info`와 `/api/workflows`에서 5초마다 새로 고칩니다. |
 | **Kanban Board** | Agent 열은 Working, Waiting, Completed, Error를, 세션 열은 Active와 Abandoned를 추가로 다룹니다. 카드는 10개씩 표시하고 활성 WebSocket 보기만 구독하며, 전체 제목을 보존하고 권한 입력, 턴 완료, 프롬프트 대기, 중단 같은 대기 사유를 설명합니다. |
 | **Sessions** | 보이는 페이지만 비용을 계산하는 검색, 필터, 서버 페이지네이션 히스토리와 메모리 내 임시 Codex 시작 행을 제공합니다. Provider 선택기는 온보딩 또는 Settings에서 선택한 제품 범위를 유지하면서 Claude Code, Cursor, Codex로 좁힐 수 있습니다. 검색은 300 ms 디바운스로 `id`, `name`, `cwd`를 대상으로 합니다. 이름은 명시적 제목, AI 제목, 첫 의미 있는 사용자 프롬프트 순으로 결정됩니다. Cursor의 네이티브 생성 제목은 수집 메타데이터가 현재 이름을 CCAM이 소유함을 입증할 때만 임시 첫 프롬프트 대체 이름을 갱신하며, 수동 이름과 소유권이 불분명한 레거시 이름은 그대로 유지됩니다. |
-| **Session Detail** | 실시간 통계, 활성 작업, 도구 사용량, Subagent, 토큰, 계층, 필터링된 이벤트 타임라인, `tool_use_id` 그룹화, 도구별 렌더러를 제공합니다. Conversation 보기는 대기 중인 턴, 시스템 알림, Markdown, 구문 강조 코드, 스타일이 적용된 도구를 렌더링하고, 대기 배너에는 사유와 경과 시간을 표시합니다. |
+| **Session Detail** | 실시간 통계, 활성 작업, 도구 사용량, Subagent, 토큰, 계층, 필터링된 이벤트 타임라인, `tool_use_id` 그룹화, 도구별 렌더러를 제공합니다. Conversation 보기는 대기 중인 턴, 시스템 알림, Markdown, 구문 강조 코드, 스타일이 적용된 도구를 렌더링하고, 대기 배너에는 사유와 경과 시간을 표시합니다. 실행 흐름은 색상별 도구 분기, 결과 합류, 펼쳐진 ReAct 반복, 부모와 연결된 하위 에이전트를 실시간 DAG로 표시합니다. 동작 아이콘, 분류 필터, 보기 탭, 확대·축소, 노드 상세를 제공합니다. 실행 그래프는 Skill 요청, MCP 서버/메서드, 연결된 Hook 이벤트, 승인 및 기록된 샌드박스 정책을 표시하며 선언된 문맥, 요청 권한, 관찰된 실행을 구분합니다. 실행 흐름은 로드한 응답 턴을 한 개의 세로 DAG로 연결하고 가장 최근 턴에서 열립니다. 색상 막대를 누르거나 끌어 턴으로 이동하고, 그래프를 스크롤하면 세부 정보가 현재 턴을 따라갑니다. 모델 응답 카드에서 도구 호출과 명령 배치를 각각 스크롤되는 열로 표시합니다. 개요와 ReAct는 같은 배치 합계를 사용합니다. 주 노드에서 입력과 응답을 볼 수 있습니다. Codex는 사용자 입력만 턴으로 세고 기록된 MCP 호출과 스킬 파일 읽기를 보여 줍니다. 보기 탭은 로드된 모든 턴의 강조 표시를 즉시 갱신하고 현재 턴의 일치 항목 수를 보여 줍니다. 찾기 버튼으로 강조된 항목으로 이동할 수 있습니다. |
 | **Activity Feed** | 공유 필터, 서버 페이지네이션, 그룹화, 프로젝트/세션/Subagent 출처, 세션 링크, 일관된 Claude/Codex 상태 배지를 갖춘 일시 정지 가능한 실시간 이벤트를 제공합니다. |
-| **Analytics** | 모델 토큰, 도구 빈도, 일요일 기준 활동 히트맵, 세션 추세, 연결 상태, 레이아웃에 맞는 로딩 스켈레톤, 긴 범례의 페이지네이션을 다룹니다. |
+| **Analytics** | 모델 토큰, 도구 빈도, 일요일 기준 활동 히트맵, 세션 추세, 연결 상태, 레이아웃에 맞는 로딩 스켈레톤, 긴 범례의 페이지네이션을 다룹니다. 시간 범위 선택기는 모든 지표와 비용 추정치를 오늘(기본값), 최근 24시간 / 7일 / 30일, 전체 기간 또는 사용자 지정 날짜 구간으로 제한합니다. 토큰 탭은 일별 사용량과 모델별 합계를 표시합니다. 로컬 Codex 압축 기록은 세션을 가져오기 전에도 집계합니다. 사용량과 비용에 기록된 호출 시각을 적용하고 나머지는 세션 시작 기준 추정치로 표시합니다. 시간 범위 옆 선택기에서 모든 제품, Claude 호환 세션, Codex, Antigravity를 전환합니다. 분석은 토큰 탭을 먼저 열고 전체 범위를 모든 에이전트로 표시합니다. 오늘과 24시간은 시간별, 7일과 30일은 일별, 전체 기록은 월별입니다. 사용자 지정 기간은 2일까지 시간별, 31일까지 일별, 90일까지 주별, 이후 월별이며 직접 변경할 수 있습니다. 토큰 탐색기는 누적 막대와 꺾은선 전환, 모델/에이전트/토큰 유형별 분류, 연동 트리맵, 검색 가능한 순위와 53주 달력을 제공합니다. 빈 시간도 유지하며 달력 기록을 별도로 로드합니다. 분석 탐색 탭은 각 보기 위에 유지됩니다. 모든 집계 단위에서 막대 너비는 28픽셀입니다. 확대된 달력은 왼쪽에 정렬되고 오른쪽에는 활동 및 최대 사용일 통계가 표시됩니다. |
 | **Command Palette** | `Cmd/Ctrl+K`로 최근 명령, 모든 경로, 실시간 서버 세션, 페이지 작업, 프로젝트 디렉터리, 하위 보기, 필터, Settings, Agent Config, 기본 설정, 범위, 언어를 검색합니다. 부분 수열 순위, `>`/`@`/`#` 범위, 전체 키보드 제어, 번역된 레이블, 조용한 검색 실패, 파괴적 작업에 대한 탐색 전용 처리를 지원합니다. |
 | **One Shortcut** | `Cmd/Ctrl+K`는 입력 필드 안을 포함한 대시보드 전체의 유일한 전역 조합입니다. 여러 키 탐색을 제거해 숨은 모드를 피하고, Tabby는 `Cmd/Ctrl+B`를 유지합니다. |
 | **Live Updates** | WebSocket push로 polling 없이 인터페이스를 업데이트합니다. |
@@ -333,7 +333,7 @@ flowchart LR
 | **Update Notifier** | 차단하지 않는 예약 `git fetch`가 checkout을 canonical remote와 비교한 뒤 modal, sidebar, terminal에 정확한 업데이트 명령을 표시합니다. CCAM은 스스로 pull하거나 재시작하지 않습니다. |
 | **Settings** | 시스템과 Hook 상태, provider별 가격, 알림, 정리, provider home, 즉시 데이터 새로 고침, 최대 25 MiB의 export JSON 멱등 복원을 제공합니다. 가격은 provider 범위 기본값, wildcard 규칙, 공개 요율 안내, 272K GPT 경계, 별도의 Cursor native 및 third-party catalog를 지원합니다. |
 | **편집기 폴더 열기** | 설정 → 편집기에서 VS Code, Cursor, VS Code Insiders, Windsurf 또는 VSCodium을 추가하고 기본 편집기를 선택합니다. 세션 카드, 대시보드 세션 카드, 세션 목록, 세션 상세에서 편집기 링크로 작업 폴더를 열며 선택기로 다른 설정된 편집기를 고를 수 있습니다. 환경설정은 이 브라우저에만 저장됩니다. localhost 접속, 로컬 소스 세션, 설치된 편집기, 이 컴퓨터에 존재하는 폴더가 필요합니다. 경로가 없거나 원격 세션이면 비활성화되며 없는 폴더나 앱은 감지할 수 없습니다. Agent 대화를 재개하거나 shell 명령을 실행하지 않습니다. |
-| **Run Agent + Agent Config** | `/run`은 provider별 모델, 승인, sandboxing, 재개, 정지, stream, 재연결을 갖춘 Claude Code 또는 native Codex app-server thread를 시작합니다. `/cc-config`는 편집 가능한 Claude와 Codex 탐색기를 함께 제공하며, 지원되는 사용자 파일에는 보호된 원자적 저장과 타임스탬프 백업, 비밀값이 제거된 미리보기, 정확한 profile 명령, provider별 watcher를 적용합니다. |
+| **Run Agent + Agent Config** | `/run`은 provider별 모델, 승인, sandboxing, 재개, 정지, stream, 재연결을 갖춘 Claude Code 또는 native Codex app-server thread를 시작하며, 동일한 채팅 화면에 스트리밍 출력을 렌더링하는 로컬 Antigravity(`agy`) 세션도 시작합니다. 이 머신에 설치된 CLI만 실행할 수 있으므로 데이터 범위에 원격 소스가 포함되어도 재개 선택기와 cwd 추천은 로컬로 유지됩니다. `/cc-config`는 편집 가능한 Claude와 Codex 탐색기에 읽기 전용 Antigravity 개요(settings 요약, MCP 서버, 내장 skill)를 함께 제공하며, 지원되는 사용자 파일에는 보호된 원자적 저장과 타임스탬프 백업, 비밀값이 제거된 미리보기, 정확한 profile 명령, provider별 watcher를 적용합니다. |
 | **Codex Agent Config** | 기본/profile override와 함께 전체 계정 모델 catalog를 표시하고, 표준 `<name>.config.toml` overlay를 만들며, canonical containment와 symlink 검사로 편집을 보호합니다. Profile, Hook, 규칙, 스킬, 지침은 source/path/edit/delete 작업과 backup-first deletion을 지원하고, `config.toml`은 edit-only입니다. |
 | **MCP Server (Local)** | stdio, HTTP+SSE, REPL의 세 transport가 16개 module에서 103개의 typed tool을 노출합니다. 하나의 검증된 catalog가 localhost 또는 HTTPS target, bearer-token 규칙, redirect 거부, mutation gate, 파일당 50 MiB, 호출당 100 MiB upload, 10 MiB binary response, 25 MiB restore를 강제합니다. |
 | **Workflows** | 11개의 D3 섹션이 orchestration, tool flow, collaboration, effectiveness, patterns, delegation, errors, concurrency, complexity, compaction, session drill-in을 다룹니다. 현지화된 설명 tooltip, cross-filtering, JSON export, 3초 debounce 실시간 새로 고침, journal에서 재구성된 dynamic run이 Agent별 phase, token, tool, duration, prompt, result 정보를 보존합니다. |
@@ -341,7 +341,7 @@ flowchart LR
 | **Subsessions/Resumed Sessions** | Cursor의 `generation_id` 상관관계는 `/resume` 임시 세션을 정식 대화에 합치고 이전 링크를 리디렉션하며 반복 완료 Hook을 중복 제거합니다. 다른 새 이벤트도 재개되거나 orphaned 상태인 세션을 다시 활성화하고, 제한된 stale sweep는 abandoned 세션을 계속 찾습니다. |
 | **Pre-Existing Session Detection** | 시작 가져오기는 최근 수정된 트랜스크립트를 active로 표시하고, 이후 Stop 이벤트는 가져온 completed 또는 abandoned 세션을 업데이트하기 전에 다시 활성화합니다. |
 | **Continuous Project Sync** | 즉시 시작 sweep, debounce filesystem watcher, 기본 30초인 `DASHBOARD_SESSION_SYNC_MS` poll이 mtime cache와 coalesced scan을 공유합니다. 새로 생겼거나 진행된 파일만 다시 파싱하며, Linux에 안전한 watcher 범위와 실시간 session broadcast를 사용합니다. |
-| **Remote Data Sources** | SSH source는 `scp` 또는 WSL `tar`를 통해 Claude와 Codex home을 독립적으로 mirror하고, `sessions.source`를 tag하며, lifecycle을 조정하고, 두 provider 중 하나라도 작동하면 healthy 상태를 유지합니다. Polling 기본값은 15초이며 stale fallback은 실패한 provider에만 적용됩니다. 인증 정보는 host SSH에 남습니다. |
+| **Remote Data Sources** | SSH source는 양쪽 모두 rsync가 있으면 증분 `rsync --link-dest`로, 그렇지 않으면 `scp` 또는 WSL `tar`로 Claude와 Codex home을 독립적으로 mirror하고, Antigravity의 작은 요약 파일 두 개(`conversation_summaries.db`와 선택적 `history.jsonl`, 수 GB의 conversations 트리는 절대 가져오지 않음; 같은 머신의 두 번째 Antigravity home `remote_agy_home_alt`를 같은 소스에 합칠 수 있음)만 가져오며, `sessions.source`를 tag하고, lifecycle을 조정하고, provider 중 하나라도 작동하면 healthy 상태를 유지합니다. 페이지 콘텐츠 상단의 전역 데이터 범위 바가 범위가 적용되는 모든 페이지(대시보드, 세션, 분석, 비용, 에이전트, 이벤트, 워크플로, 알림 피드)를 전체 머신/이 머신/단일 소스 간에 전환하며, 세션 목록은 각 행의 머신을 배지로 표시합니다. Polling 기본값은 15초이며 stale fallback은 실패한 provider에만 적용됩니다. 인증 정보는 host SSH에 남습니다. 현지 자정 이후 각 source의 첫 번째 동기화에서 수정 목적의 전체 re-mirror가 실행됩니다. |
 | **Remote Push Ingestion** | `POST /api/hooks/ingest-batch`는 NAT 뒤의 머신에서 세션 합계와 이벤트를 보내고, `POST /api/hooks/ingest-transcript`는 제목, 기록, token, Subagent 가져오기에 필요한 offset 검증 기반 main Agent 및 Subagent JSONL을 추가합니다. 두 route 모두 `REMOTE_PUSH_TOKEN` 또는 `REMOTE_PUSH_TOKEN_FILE`이 설정될 때까지 비활성 상태이며 query-string credential과 로컬 소유 세션을 거부합니다. `ingest-transcript`는 해당 route의 더 큰 parser가 실행되기 전에 인증합니다. |
 | **Responsive Design** | 모바일 레이아웃은 grid를 쌓고, 넓은 table을 scroll하며, navigation을 접습니다. |
 | **UI Localization** | 영어, 중국어, 베트남어, 한국어, 스페인어는 UI copy, accessibility label, workflow 설명과 tooltip, model-pricing 안내, provider home, Import History를 다룹니다. |
@@ -350,7 +350,7 @@ flowchart LR
 | **Model Name Formatting** | Claude, GPT, Gemini identifier에서 provider/date/latest suffix를 제거하고, numeric version을 연결하고, context tag를 형식화해 읽기 쉬운 이름을 만듭니다. Settings에는 raw pricing pattern이 유지됩니다. |
 | **Claude + Codex Plugin Marketplace** | 하나의 14-plugin tree가 두 manifest 형식과 catalog, 66 plugin skill, 18 Claude Subagent, 34 Claude command, 3 CLI helper, OpenAI metadata를 제공합니다. `npx skills add hoangsonww/Claude-Code-Agent-Monitor --list`는 77 repository skill을 찾습니다. |
 | **Run Claude** | Conversation과 one-shot mode는 resume/view history, 동시 background run, transcript-aware reattach, model/effort/permission/cwd 제어, partial-message smoothing, thinking 보존, slash command, `@` file, context와 cost meter, live status를 지원합니다. Same-origin 보호는 drive-by spawning을 차단하고, concurrency는 기본 10000 safety ceiling이며 `RUN_MAX_CONCURRENT`로 낮출 수 있습니다. |
-| **Claude Config Explorer** | 12개 탭이 skills, agents, commands, styles, plugins, marketplaces, MCP, hooks, settings, memory, keybindings, statusline을 검사합니다. Canonical path는 symlink escape를 차단하고, 지원되는 text surface는 tree 밖 timestamp backup과 atomic create/edit/delete를 사용하며, 민감한 구성은 정확한 CLI 안내와 함께 read-only로 유지됩니다. 500 ms `cc-watcher`가 외부 변경을 broadcast합니다. |
+| **Claude Config Explorer** | Claude Code, Codex, Antigravity는 구성 도구 모음, 패널 간격, 전체 너비 목록 행을 공유합니다. 소스 뷰어와 편집기는 화면 크기에 맞춰집니다. 사용할 수 없는 섹션은 대시로 표시합니다. Codex 고유 항목은 끝에 배치되고 개요를 메모리에 캐시합니다. Codex와 Antigravity는 로컬 하위 에이전트 정의를 표시합니다. 12개 탭이 skills, agents, commands, styles, plugins, marketplaces, MCP, hooks, settings, memory, keybindings, statusline을 검사합니다. 파일 미리보기는 정규화된 경로를 검사합니다. Claude 사용자 스킬 폴더에 디렉터리 링크로 직접 설치한 스킬의 일반 SKILL.md 파일은 읽기 전용으로 볼 수 있습니다. 지원되는 text surface는 tree 밖 timestamp backup과 atomic create/edit/delete를 사용하며, 민감한 구성은 정확한 CLI 안내와 함께 read-only로 유지됩니다. 500 ms `cc-watcher`가 외부 변경을 broadcast합니다. |
 | **Tabby** | 의존성 없는 WebSocket mascot이 활동에서 파생된 8가지 mood, 제한된 speech, quick action, local status answer, 더 넓은 prompt를 위한 Run Claude handoff를 제공합니다. Keyboard accessible, reduced-motion aware, disconnected 상태에서도 안전하며 설정 가능하고 현지화됩니다. |
 | **Sound Cues** | 의존성 없는 7개의 Web Audio cue가 session, error, Subagent, notification, connection, click을 다룹니다. Cooldown, global burst budget, low-pass filtering, autoplay safety, 저장된 volume, cue별 settings로 방해를 줄입니다. |
 | **Progressive Web App (PWA)** | Dashboard, landing page, Wiki는 각각 독립된 manifest와 service worker를 사용합니다. 불변 Vite asset은 cache-first, navigation과 변경 가능한 shell file은 network-first입니다. Push는 유지되고, landing page와 Wiki는 shell을 precache하고 screenshot을 lazy-cache하며, SVG와 Apple metadata가 설치를 지원합니다. |
@@ -358,7 +358,7 @@ flowchart LR
 | **Self-hosted assets (no CDN)** | Font, script, Wiki Mermaid, extension fallback은 로컬입니다. App, landing page, Wiki는 Google Fonts, jsDelivr 또는 다른 third-party asset request 없이 offline으로 작동합니다. |
 | **Session splash screen** | 현지화된 browser session당 1회의 greeting과 node-graph animation이 first paint부터 불투명하게 나타나 약 2.5초 동안 유지됩니다. Click-to-skip을 지원하고 reduced motion을 준수합니다. |
 
-> **Provider 범위와 home:** Settings는 Claude 호환(Claude Code + Cursor) / Codex / Both 선택을 앱 전체에서 일관되게 유지합니다. Claude Code와 Codex home은 대시보드를 재시작하지 않고 편집할 수 있으며, Cursor는 `~/.cursor` 또는 `DASHBOARD_CURSOR_HOME`에서 자동으로 검색됩니다.
+> **Provider 범위와 home:** Settings는 Claude 호환(Claude Code + Cursor) / Codex / Both 선택을 앱 전체에서 일관되게 유지합니다. Claude Code, Codex, Antigravity home은 대시보드를 재시작하지 않고 편집할 수 있으며, Cursor는 `~/.cursor` 또는 `DASHBOARD_CURSOR_HOME`에서 자동으로 검색됩니다.
 >
 > **로컬 안전 경계:** Run Agent는 존재하는 모든 절대 작업 디렉터리를 허용하고 사용 전에 경로를 canonicalize하므로 home과 최근 프로젝트 실행을 계속 지원합니다. Hosted webhook provider는 HTTPS가 필요합니다. Generic과 n8n target은 로컬 또는 self-hosted receiver에 HTTP를 사용할 수 있으며, 전달은 redirect를 따르지 않습니다.
 
@@ -385,7 +385,7 @@ npm run setup
 npm run install-hooks
 ```
 
-화살표 키, Space, Enter로 **Claude Code**, **Codex (beta)** 또는 둘 다를 선택하세요. 기본적으로 Claude Hook은 `~/.claude/settings.json`에, Codex Hook은 `~/.codex/hooks.json`에 저장됩니다. 다시 설치하면 CCAM 항목만 교체하고 관련 없는 Hook은 보존합니다. 같은 작업을 **Settings → Hook Configuration**에서도 실행할 수 있습니다.
+화살표 키, Space, Enter로 **Claude Code**, **Codex** 또는 둘 다를 선택하세요. 기본적으로 Claude Hook은 `~/.claude/settings.json`에, Codex Hook은 `~/.codex/hooks.json`에 저장됩니다. 다시 설치하면 CCAM 항목만 교체하고 관련 없는 Hook은 보존합니다. 같은 작업을 **Settings → Hook Configuration**에서도 실행할 수 있습니다.
 
 Claude 홈은 `CLAUDE_HOME || CLAUDE_CONFIG_DIR || ~/.claude` 순서로 결정되므로 Hook과 대화 기록이 이동된 디렉터리를 사용합니다. `CLAUDE_CONFIG_DIR`을 설정하면 Agent 설정은 `$CLAUDE_CONFIG_DIR/.claude.json`을 읽습니다. Claude 홈을 이동한 경우 검색 파일은 컴퓨터의 로컬 앱 데이터에 저장됩니다. 대시보드 데이터는 기존 로컬 디렉터리가 우선하며, 없으면 기존 `<CLAUDE_HOME>/agent-dashboard` 또는 `~/.claude/agent-dashboard`를 순서대로 재사용합니다. 새 데이터는 로컬 앱 데이터에 저장되고 `DASHBOARD_DATA_DIR`로 다른 로컬 경로를 선택할 수 있습니다. `CCAM_NO_AUTO_HOOKS=1`은 시작 시 자동 설치를 건너뛰고 기존 Hook 항목을 그대로 둡니다. 수동 설치는 가능하며, 처리기가 없는 기존 항목은 다시 설치하거나 제거해야 합니다. 현재 버전이 설치한 Hook 경로는 처리기가 사라지면 조용히 종료되고 미설치로 표시됩니다. 패키지 데스크톱이 자체 서버를 시작하면 Claude 홈 재정의를 Electron `userData/.env`에 저장하고, 기존 서버를 사용하면 해당 서버의 환경 파일을 사용합니다. 개발 모드는 저장소의 `.env`를 계속 사용합니다.
 
@@ -1099,7 +1099,7 @@ npm run openapi:yaml
 | 메서드 | 경로 | 쿼리 매개변수 | 설명 |
 | --- | --- | --- | --- |
 | `GET` | `/api/remote-sources` | -- | 상태, 마지막 오류, 마지막 동기화 개수를 포함한 구성된 원격 소스 목록을 조회합니다. |
-| `POST` | `/api/remote-sources` | -- | 소스를 생성합니다. Body: `{ label, host, ssh_port?, identity_file?, remote_home?, remote_codex_home?, enabled? }` |
+| `POST` | `/api/remote-sources` | -- | 소스를 생성합니다. Body: `{ label, host, ssh_port?, identity_file?, remote_home?, remote_codex_home?, remote_agy_home?, remote_agy_home_alt?, enabled? }` |
 | `PATCH` | `/api/remote-sources/:id` | -- | 소스의 label, 연결 필드, enabled를 업데이트합니다. |
 | `DELETE` | `/api/remote-sources/:id` | `purge` | 소스를 삭제합니다. `?purge=true`는 해당 소스에서 가져온 세션도 삭제합니다. |
 | `POST` | `/api/remote-sources/:id/test` | -- | 소스에 대한 SSH 연결을 확인합니다. |
@@ -1206,10 +1206,14 @@ Claude Code의 모든 설정 표면을 읽기 전용으로 검사할 수 있으�
 | `GET`    | `/api/cc-config/statusline`         | `settings.json.statusLine` 설정 + 존재하는 경우 실제 `statusline.py` / `statusline-command.sh` 내용 |
 | `GET`    | `/api/cc-config/settings`           | 사용자 / 프로젝트 / 프로젝트 로컬 설정 JSON. 시크릿으로 보이는 키(`/token\|secret\|password\|api[_-]?key\|auth/i`에 일치)는 `"<redacted>"`로 대체됩니다 |
 | `GET`    | `/api/cc-config/memory`             | 사용자 + 프로젝트 범위의 `CLAUDE.md` 파일과 프로젝트별 파일 기반 메모리: `~/.claude/projects/<slug>/memory/` 아래의 모든 `*.md`에 대한 `scope:"auto-memory"` 항목(각각 `project`, `name`, `isIndex` 및 파싱된 `frontmatter`를 포함). `{ scope: "auto-memory", type: "auto-memory", project, name }`와 함께 `PUT`/`DELETE /api/cc-config/file`로 변경합니다(백업은 `<memory-dir>/.cc-config-backups/auto-memory/`에 저장됨) |
-| `GET`    | `/api/cc-config/file?path=…`        | 단일 파일의 본문(경로는 CLAUDE_HOME / 프로젝트 .claude / 프로젝트 CLAUDE.md로 제한됨) |
+| `GET` | `/api/cc-config/file?path=…` | Claude 홈 또는 프로젝트 구성 아래의 파일, 프로젝트 CLAUDE.md, 직접 링크한 사용자 스킬의 일반 SKILL.md 본문. |
 | `GET`    | `/api/cc-config/backups`            | 타임스탬프가 붙은 모든 백업 목록, 선택적으로 `?scope=&type=`로 필터링 가능 |
 | `PUT`    | `/api/cc-config/file`               | 텍스트 파일 아티팩트를 생성하거나 덮어씁니다. Body: `{ scope, type, name?, content }`. 파일이 존재하면 자동으로 백업합니다. 원자적 임시 파일 + 이름 변경 방식. 256 KB 내용 상한, 엄격한 `name` 정규식 적용 |
 | `DELETE` | `/api/cc-config/file`               | 텍스트 파일 아티팩트를 백업 후 삭제합니다. 스킬 디렉터리는 재귀적 제거 전에 통째로 백업됩니다(번들된 자산 보존) |
+
+Agent 구성은 로컬 기록에서 사용한 슬래시 명령을 표시합니다. 워크플로에서 세션을 선택해 실행 흐름을 보고 모델을 선택해 기록된 위임 연결을 강조할 수 있습니다.
+
+전역 오케스트레이션 그래프는 현재 범위에서 기록된 실행 요소를 표시합니다. 턴 막대에 마우스를 올리면 대화 미리보기가 나타나며 화살표로 일치 항목을 이동합니다. 슬래시 명령 기록에 설명이 표시됩니다. 저장된 대화를 빈 프롬프트로 열어 기록을 읽고 후속 메시지를 보낼 수 있습니다.
 
 ### Prometheus 메트릭 & Grafana
 

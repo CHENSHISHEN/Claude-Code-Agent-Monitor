@@ -74,6 +74,8 @@
  *   focused test selection.
  * - `LocationProbe` (function) — top-level declaration that helps orient code review and focused
  *   test selection.
+ * - `nativeToLocaleTimeString` (variable) — top-level declaration that helps orient code review and
+ *   focused test selection.
  * - `nodeProcess` (variable) — top-level declaration that helps orient code review and focused test
  *   selection.
  * - `ObserverStub` (class) — top-level declaration that helps orient code review and focused test
@@ -118,8 +120,13 @@
  *   preserve the observable contract or update the test with rationale.
  * - `Kanban board` — executable behavior named by this suite; preserve the observable contract or
  *   update the test with rationale.
+ * - `links token chart, model treemap, metric selection and the annual calendar` — executable
+ *   behavior named by this suite; preserve the observable contract or update the test with
+ *   rationale.
  * - `Not found` — executable behavior named by this suite; preserve the observable contract or
  *   update the test with rationale.
+ * - `returns to Tokens after every other analytics tab` — executable behavior named by this suite;
+ *   preserve the observable contract or update the test with rationale.
  * - `Run` — executable behavior named by this suite; preserve the observable contract or update the
  *   test with rationale.
  * - `screen snapshots` — executable behavior named by this suite; preserve the observable contract
@@ -134,6 +141,11 @@
  *   named by this suite; preserve the observable contract or update the test with rationale.
  * - `Settings` — executable behavior named by this suite; preserve the observable contract or
  *   update the test with rationale.
+ * - `shows dated usage and the estimated portion in the Tokens tab` — executable behavior named by
+ *   this suite; preserve the observable contract or update the test with rationale.
+ * - `uses the same config toolbar across providers and opens their own configuration` — executable
+ *   behavior named by this suite; preserve the observable contract or update the test with
+ *   rationale.
  * - `Workflows` — executable behavior named by this suite; preserve the observable contract or
  *   update the test with rationale.
  *
@@ -303,7 +315,7 @@ Date.prototype.toLocaleTimeString = function (
 
 import { describe, it, expect, vi, beforeEach, afterEach, beforeAll, afterAll } from "vitest";
 import type { ReactNode } from "react";
-import { render, act, fireEvent, screen, within } from "@testing-library/react";
+import { render, act, fireEvent, screen, within, waitFor } from "@testing-library/react";
 import { MemoryRouter, Routes, Route, useLocation } from "react-router";
 import i18n from "i18next";
 
@@ -369,6 +381,7 @@ vi.mock("../../lib/api", async (importOriginal) => {
     tokens: { total_input: 0, total_output: 0, total_cache_read: 0, total_cache_write: 0 },
     tool_usage: [],
     daily_events: [],
+    daily_tokens: [],
     daily_sessions: [],
     agent_types: [],
     event_types: [],
@@ -599,7 +612,50 @@ vi.mock("../../lib/api", async (importOriginal) => {
         rescan: r({}),
         scanPath: r({}),
       },
+      codexConfig: {
+        overview: r({
+          home: "/test/.codex",
+          defaults: { model: null, reasoningEffort: null, personality: null },
+          counts: { instructions: 1, models: 0, agents: 1 },
+          agents: [
+            {
+              name: "Fixture Codex agent",
+              file: "/test/.codex/agents/demo.toml",
+              description: null,
+              model: null,
+            },
+          ],
+          config: { exists: true, path: "/test/.codex/config.toml", text: "" },
+          models: { items: [] },
+          instructions: [
+            {
+              path: "/test/AGENTS.md",
+              name: "AGENTS.md",
+              preview: "Fixture instructions",
+              mtime: 0,
+            },
+          ],
+        }),
+      },
+      agyConfig: {
+        overview: r({
+          home: "/test/.agy",
+          settings: { exists: true, summary: null, text: '{"fixture":true}' },
+          counts: { builtinSkills: 1, mcp: 1, agents: 1 },
+          agents: [
+            {
+              name: "Fixture Antigravity agent",
+              file: "/test/.gemini/config/agents/demo.md",
+              description: null,
+              model: null,
+            },
+          ],
+          builtinSkills: [{ name: "Fixture builtin", preview: "" }],
+          mcp: [{ name: "fixture-mcp", dir: "/test/mcp", tools: 2 }],
+        }),
+      },
       ccConfig: {
+        commandHistory: r({ items: [{ name: "/model", count: 2 }] }),
         overview: r({
           roots: {
             claudeHome: "/home/test/.claude",
@@ -885,6 +941,25 @@ describe("screen snapshots", () => {
   it("Analytics", async () => {
     await snapshot(<Analytics />, "/analytics");
   });
+  it("returns to Tokens after every other analytics tab", async () => {
+    render(
+      <MemoryRouter initialEntries={["/analytics"]}>
+        <Analytics />
+      </MemoryRouter>
+    );
+    await screen.findByRole("heading", { name: "Usage over time" });
+    for (const name of ["Cost Analytics", "Productivity Analytics", "Workflow Intelligence"]) {
+      fireEvent.click(screen.getByRole("tab", { name }));
+      expect(screen.getByRole("tab", { name })).toHaveAttribute("aria-selected", "true");
+      fireEvent.click(screen.getByRole("tab", { name: "Token Analytics" }));
+      expect(screen.getByRole("tab", { name: "Token Analytics" })).toHaveAttribute(
+        "aria-selected",
+        "true"
+      );
+      expect(await screen.findByRole("heading", { name: "Usage over time" })).toBeInTheDocument();
+    }
+  });
+
   it("Analytics cost info icon explains API scope and missing rates", async () => {
     vi.mocked(api.pricing.totalCost).mockResolvedValueOnce({
       total_cost: 22495.33,
@@ -908,7 +983,7 @@ describe("screen snapshots", () => {
       ],
     });
     render(
-      <MemoryRouter initialEntries={["/analytics"]}>
+      <MemoryRouter initialEntries={["/analytics?tab=cost"]}>
         <Analytics />
       </MemoryRouter>
     );
@@ -951,7 +1026,7 @@ describe("screen snapshots", () => {
       );
 
     render(
-      <MemoryRouter initialEntries={["/analytics"]}>
+      <MemoryRouter initialEntries={["/analytics?tab=cost"]}>
         <Analytics />
       </MemoryRouter>
     );
@@ -986,6 +1061,58 @@ describe("screen snapshots", () => {
   });
   it("Claude Config", async () => {
     await snapshot(<CcConfig />, "/cc-config");
+  });
+  it("uses the same config toolbar across providers and opens their own configuration", async () => {
+    render(
+      <MemoryRouter initialEntries={["/cc-config"]}>
+        <CcConfig />
+      </MemoryRouter>
+    );
+    await settle();
+    const tabs = () => screen.getByRole("tablist", { name: "Agent configuration sections" });
+    const slots = () =>
+      [...tabs().querySelectorAll("[data-config-slot]")].map((tab) =>
+        tab.getAttribute("data-config-slot")
+      );
+    const clickSlot = (slot: string) =>
+      fireEvent.click(tabs().querySelector(`[data-config-slot="${slot}"]`)!);
+    const canonical = slots();
+    expect(canonical).toHaveLength(12);
+    clickSlot("commands");
+    expect(await screen.findByText("/model")).toBeInTheDocument();
+    expect(tabs().querySelector('[data-config-slot="commands"]')).toHaveTextContent("1");
+    fireEvent.click(screen.getByRole("button", { name: "Codex" }));
+    await settle();
+    expect(slots()).toEqual([...canonical, "models", "profiles", "projects", "rules"]);
+    clickSlot("agents");
+    expect(await screen.findByText("Fixture Codex agent")).toBeInTheDocument();
+    clickSlot("memory");
+    expect(await screen.findByText("Fixture instructions")).toBeInTheDocument();
+    clickSlot("models");
+    expect(await screen.findByText("Available models")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Antigravity" }));
+    await settle();
+    expect(slots()).toEqual(canonical);
+    clickSlot("commands");
+    expect(await screen.findByText("/model")).toBeInTheDocument();
+    expect(tabs().querySelector('[data-config-slot="hooks"]')).toBeDisabled();
+    clickSlot("agents");
+    expect(await screen.findByText("Fixture Antigravity agent")).toBeInTheDocument();
+    clickSlot("skills");
+    expect(await screen.findByRole("heading", { name: /^Built-in skills/ })).toBeInTheDocument();
+    expect(await screen.findByText("Fixture builtin")).toBeInTheDocument();
+    clickSlot("mcp");
+    expect(await screen.findByText("fixture-mcp")).toBeInTheDocument();
+    clickSlot("settings");
+    fireEvent.click(await screen.findByRole("button", { name: "View source" }));
+    const source = screen.getByRole("dialog", { name: "View source" });
+    expect(within(source).getByText('{"fixture":true}')).toBeInTheDocument();
+    fireEvent.click(within(source).getByRole("button", { name: "Close" }));
+    const requests = vi.mocked(api.codexConfig.overview).mock.calls.length;
+    fireEvent.click(screen.getByRole("button", { name: "Codex" }));
+    expect(tabs().querySelector('[data-config-slot="agents"]')).toHaveTextContent("1");
+    await settle();
+    expect(vi.mocked(api.codexConfig.overview).mock.calls).toHaveLength(requests);
   });
   it("Run", async () => {
     await snapshot(<Run />, "/run");
@@ -1087,5 +1214,115 @@ describe("screen snapshots", () => {
   });
   it("Not found", async () => {
     await snapshot(<NotFound />, "/nope");
+  });
+  it("shows dated usage and the estimated portion in the Tokens tab", async () => {
+    const baseline = await vi.mocked(api.analytics.get)();
+    vi.mocked(api.analytics.get).mockResolvedValueOnce({
+      ...baseline,
+      estimated_tokens: 25,
+      daily_tokens: [{ date: "2026-11-30", tokens: 85, estimated_tokens: 25 }],
+      tokens_by_model: [{ provider: "claude", model: "claude-opus-4-8", tokens: 85 }],
+    });
+    render(
+      <MemoryRouter initialEntries={["/analytics?tab=tokens"]}>
+        <Analytics />
+      </MemoryRouter>
+    );
+    fireEvent.click(await screen.findByText("Period details"));
+    const date = await screen.findByRole("rowheader", { name: "2026-11-30" });
+    const row = within(date.closest("tr")!);
+    expect(row.getByRole("cell", { name: "85" })).toBeInTheDocument();
+    expect(row.getByRole("cell", { name: "25" })).toBeInTheDocument();
+    expect(screen.getByText(/dates for 25 tokens/i)).toBeInTheDocument();
+    expect(screen.getByRole("heading", { name: "Tokens by model" })).toBeInTheDocument();
+  });
+  it("links token chart, model treemap, metric selection and the annual calendar", async () => {
+    const baseline = await vi.mocked(api.analytics.get)();
+    const slice = (
+      provider: string,
+      model: string,
+      input: number,
+      output: number,
+      read: number
+    ) => ({
+      provider,
+      model,
+      input_tokens: input,
+      output_tokens: output,
+      cache_read_tokens: read,
+      cache_write_tokens: 0,
+      tokens: input + output + read,
+    });
+    const a = slice("claude", "claude-sonnet-4", 10, 10, 180);
+    const b = slice("codex", "gpt-5", 40, 10, 50);
+    const fixture = {
+      ...baseline,
+      tokens: { total_input: 50, total_output: 20, total_cache_read: 230, total_cache_write: 0 },
+      tokens_by_model: [a, b],
+      daily_tokens: [{ date: "2026-06-10", tokens: 300 }],
+      daily_token_breakdown: [
+        { date: "2026-03-05", ...slice(a.provider, a.model, 0, 0, 100) },
+        { date: "2026-06-10", ...a },
+        { date: "2026-06-10", ...b },
+      ],
+      series: {
+        granularity: "hour" as const,
+        tokens: [
+          {
+            date: "2026-06-10T06:00",
+            tokens: 190,
+            breakdown: [
+              slice(a.provider, a.model, 8, 7, 135),
+              slice(b.provider, b.model, 20, 5, 15),
+            ],
+          },
+          {
+            date: "2026-06-10T07:00",
+            tokens: 110,
+            breakdown: [
+              slice(a.provider, a.model, 2, 3, 45),
+              slice(b.provider, b.model, 20, 5, 35),
+            ],
+          },
+        ],
+        events: [],
+      },
+    };
+    const original = vi.mocked(api.analytics.get).getMockImplementation();
+    vi.mocked(api.analytics.get).mockResolvedValue(fixture);
+    try {
+      const { container } = render(
+        <MemoryRouter initialEntries={["/analytics?tab=tokens"]}>
+          <Analytics />
+        </MemoryRouter>
+      );
+      await screen.findByRole("heading", { name: "Usage over time" });
+      expect(container.querySelectorAll("[data-token-period]")).toHaveLength(24);
+      for (const rect of container.querySelectorAll("[data-period] rect"))
+        expect(rect).toHaveAttribute("width", "28");
+      expect(screen.getByText("Active days", { exact: true }).parentElement).toHaveTextContent("2");
+      expect(screen.getByText("Last 53 weeks", { exact: true }).parentElement).toHaveTextContent(
+        "400"
+      );
+      fireEvent.click(screen.getByRole("button", { name: "Lines" }));
+      expect(container.querySelectorAll("[data-line]")).toHaveLength(2);
+      const calendar = container.querySelector('[data-token-date="2026-03-05"]')!;
+      await waitFor(() => expect(calendar.getAttribute("fill")).not.toBe("#252533"));
+      fireEvent.click(container.querySelector("[data-token-tile]")!.parentElement!);
+      expect(screen.getByRole("combobox", { name: "Model" })).toHaveValue(
+        JSON.stringify([a.provider, a.model])
+      );
+      expect(container.querySelectorAll("[data-line]")).toHaveLength(1);
+      fireEvent.click(
+        within(screen.getByRole("group", { name: "Token metric" })).getByRole("button", {
+          name: "Input",
+        })
+      );
+      fireEvent.click(screen.getByText("Period details"));
+      const row = screen.getByRole("rowheader", { name: "2026-06-10 06:00" }).closest("tr")!;
+      expect(within(row).getByRole("cell", { name: "8" })).toBeInTheDocument();
+    } finally {
+      if (original) vi.mocked(api.analytics.get).mockImplementation(original);
+    }
   });
 });

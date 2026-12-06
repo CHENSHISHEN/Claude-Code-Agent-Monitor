@@ -995,6 +995,34 @@ The response contains `total_cost`, `breakdown`, `daily_costs`, feature surcharg
 client can link the missing rate to the correct Settings editor; its tokens contribute $0 until a
 matching rule exists.
 
+`GET /api/analytics` and `GET /api/pricing/cost` share recorded call times for
+Claude and Codex transcripts and Cursor generation events. Both accept `from`
+and `to` and group token and cost days by the IANA `time_zone` or `tz_offset`.
+Usage without a supported call time is assigned to the session's start.
+Analytics exposes this portion as `estimated_tokens` in the response and in
+each `daily_tokens` row. `tokens_by_model` groups totals by provider and model.
+`GET /api/analytics` also accepts `granularity=hour|day|week|month` and returns
+`series.granularity`, `series.tokens` and `series.events`. Token series include
+`date`, `tokens`, `estimated_tokens` and `cost`. Hour buckets use actual call times.
+Week buckets start on Monday. Existing `daily_*` fields retain daily semantics.
+The UI selects hours for today and 24 hours, days for 7 and 30 days, and months
+for all history. Custom ranges choose hours up to two days, days up to 31 days,
+weeks up to 90 days, and months for longer spans. The viewer can override the grain.
+Each `series.tokens[]` bucket also includes `breakdown[]` by agent provider and
+model, with input, output, cache-read, cache-write, total and estimated tokens.
+`tokens_by_model[]` exposes the same counters for the selected range.
+`daily_token_breakdown[]` supplies calendar-day/model counters without changing
+the existing `daily_tokens[]` shape. The Token calendar loads all-history data
+within the selected source/agent scope independently of the range chart.
+The client fills empty time buckets and offers stacked bars, lines, a clickable
+Agent → model treemap, model search and a 53-week calendar with day details.
+The local Codex scope also reads `.jsonl.zst` rollouts from `sessions` and
+`archived_sessions`. Rollouts present in both folders are counted once. Imported
+session totals take precedence, and the compressed file supplies call timestamps
+when the plain transcript is unavailable. Forks contribute their own calls, with
+checkpoints matching a declared ancestor excluded as replays. The archive reader
+leaves session rows and events untouched.
+
 ---
 
 ### Workflows
@@ -1016,6 +1044,10 @@ GET /api/workflows/session/:id?sources=local&providers=codex
 Returns the scoped session row, agent tree, recorded tool timeline, swim lanes, and chronological events. It returns `404` when the session is absent or falls outside the requested provider/source scope.
 
 ---
+
+`orchestration.execution` maps execution element names to counts of distinct sessions with evidence. It respects the requested status, sources, and providers. Codex rollouts supplement indexed events with successful skill reads, MCP calls, and sandbox declarations.
+
+`modelDelegation.links` contains observed pairs as `{ source_model, target_model, agent_count }`. The left model comes from the session. The right model comes from subagent metadata and is `unknown` when missing.
 
 ### Notifications
 
@@ -1460,13 +1492,14 @@ rows. Malformed JSON returns `400 INVALID_JSON`, an invalid bundle returns
 
 ### Agent Config
 
-The `/api/cc-config/*` namespace powers the Claude Config Explorer page. Claude home resolves as `CLAUDE_HOME || CLAUDE_CONFIG_DIR || ~/.claude`; the separate global state file is `$CLAUDE_CONFIG_DIR/.claude.json` when that variable is set, otherwise `~/.claude.json`. All read endpoints are pure file reads under the resolved Claude home and the project's `.claude/` dir; requested files and allowed roots are canonicalized with `realpath`, so a symlink cannot escape those roots. Mutations are limited to low-risk text-file artifacts (skills, subagents, slash commands, output styles, memory) and always create a timestamped backup before writing. Plugins, MCP servers, hooks-in-settings, and live `settings.json` files stay read-only because they are written concurrently by the running Claude Code CLI.
+The `/api/cc-config/*` namespace powers the Claude Config Explorer page. Claude home resolves as `CLAUDE_HOME || CLAUDE_CONFIG_DIR || ~/.claude`; the separate global state file is `$CLAUDE_CONFIG_DIR/.claude.json` when that variable is set, otherwise `~/.claude.json`. The file endpoint canonicalizes paths under Claude home and the project's `.claude/` directory, and supports the project's `CLAUDE.md`. A direct directory link installed under Claude home's `skills/` may expose its regular `SKILL.md` through the installed path for read-only preview. Directory-linked skills report `readOnly: true` and reject dashboard writes and deletion. Mutations are limited to low-risk text-file artifacts (skills, subagents, slash commands, output styles, memory) and always create a timestamped backup before writing. Plugins, MCP servers, hooks-in-settings, and live `settings.json` files stay read-only because they are written concurrently by the running Claude Code CLI.
 
 ```http
 GET /api/cc-config/overview
 GET /api/cc-config/skills?scope=user|project|all
 GET /api/cc-config/agents
 GET /api/cc-config/commands
+GET /api/cc-config/command-history?provider=claude|codex|agy
 GET /api/cc-config/output-styles
 GET /api/cc-config/plugins
 GET /api/cc-config/marketplaces
@@ -1484,6 +1517,8 @@ PUT /api/cc-config/file        Body: { scope, type, name?, content }
 DELETE /api/cc-config/file     Body: { scope, type, name? }
 ```
 
+`GET /api/cc-config/command-history` returns `{ items: [{ name, count }] }` from the selected local history file. Command arguments stay on disk. A missing history file returns an empty list.
+
 `scope` is `"user"`, `"project"`, or `"auto-memory"`. `type` is one of `skills`, `agents`, `commands`, `output-styles`, `memory`, `auto-memory`. `name` is required for everything except `memory` (which is `CLAUDE.md` itself). On `PUT`, `name` is validated against `^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$` (for `auto-memory` it must instead be a flat `*.md` filename). Settings are returned with secret-like keys (matching `/token|secret|password|api[_-]?key|auth/i`) replaced by `"<redacted>"`.
 
 `GET /api/cc-config/memory` also surfaces the per-project file-based memory store — every `*.md` under `~/.claude/projects/<slug>/memory/` (the common pattern of a `MEMORY.md` index plus one file per remembered fact). Those items have `scope: "auto-memory"` and carry `project` (the `projects/<slug>` dir name), `name` (filename), `isIndex` (true for `MEMORY.md` / `INDEX-*.md`, which sort first), and parsed `frontmatter`. They are **editable**: `PUT`/`DELETE /api/cc-config/file` accept `{ scope: "auto-memory", type: "auto-memory", project, name, content? }` and create a timestamped backup under `<memory-dir>/.cc-config-backups/auto-memory/` before mutating (an invalid `project` slug returns `EBADPROJECT`). `GET /api/cc-config/backups` lists these with `scope: "auto-memory"` and `project` set. Bodies are also readable via `GET /api/cc-config/file` (they live under `CLAUDE_HOME`).
@@ -1494,7 +1529,11 @@ Backup paths look like `<root>/cc-config-backups/<type>/<base>.<ISO>.bak[.dir]` 
 
 ### Codex Config Explorer
 
-The Codex half of Agent Config discovers configuration defaults, account-visible model catalog entries, profiles, MCP servers, projects, skills, rules, hooks, installed plugins, and instruction files beneath the configured Codex home. The account model cache is read with a dedicated 4 MiB metadata cap rather than the 256 KiB preview cap, so large model instructions cannot make the Models tab falsely report zero models; base and profile model overrides are also included. Profiles are Codex-native top-level overlays named `<name>.config.toml` (letters, numbers, hyphens, and underscores only) and apply only when the CLI starts with `codex --profile <name>`; their cards expose that exact command with a one-click copy action. Normal inspection is redacted server-side for secret-like TOML or JSON values. Installed plugins come from `codex plugin list`, then use manifest metadata for names and descriptions—cache directories are never reported as plugins.
+Codex transcript reads with `harness=1` retain provider turn IDs and return a separate bounded `harness_messages` list of user inputs, observed MCP calls, and successful skill-file reads. The regular message pagination remains independent.
+
+The Antigravity overview at `GET /api/agy-config/overview` includes read-only agent definitions from its local configuration directories.
+
+The Codex half of Agent Config discovers agent definitions, configuration defaults, account-visible model catalog entries, profiles, MCP servers, projects, skills, rules, hooks, installed plugins, and instruction files beneath the configured Codex home. The account model cache is read with a dedicated 4 MiB metadata cap rather than the 256 KiB preview cap, so large model instructions cannot make the Models tab falsely report zero models; base and profile model overrides are also included. Profiles are Codex-native top-level overlays named `<name>.config.toml` (letters, numbers, hyphens, and underscores only) and apply only when the CLI starts with `codex --profile <name>`; their cards expose that exact command with a one-click copy action. Normal inspection is redacted server-side for secret-like TOML or JSON values. Installed plugins come from `codex plugin list`, then use manifest metadata for names and descriptions—cache directories are never reported as plugins.
 
 ```http
 GET /api/codex-config/overview
@@ -2050,3 +2089,9 @@ The Agent Dashboard API provides:
 - ✅ **Pricing management** with custom rule support
 
 For interactive API exploration with live request/response examples, see the built-in Swagger UI at `/api/docs` and ReDoc at `/api/redoc`. For MCP integration, see [MCP.md](./MCP.md).
+
+Recorded Codex `turn_context` policy is exposed on subsequent messages as optional
+`harness_context`, containing allowlisted `sandbox_policy` and `approval_policy`
+values. Missing or replaced contexts are cleared across turns and pagination reads.
+The execution DAG labels this as historical policy context. Effective isolation,
+custom Hook command outcomes and approval decisions require separate execution records.
