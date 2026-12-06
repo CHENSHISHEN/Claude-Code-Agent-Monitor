@@ -7,6 +7,27 @@ releases have no entry here.
 
 ## [Unreleased]
 
+## [2.6.2] - 2026-12-06
+
+### Merged from upstream
+
+Everything in upstream `master` as of 2026-12-05 (`4bb688f3`), the fixes made there since v2.5.0,
+merged without conflicts:
+
+- Codex sessions without hooks are no longer shown as "Interrupted" while their rollout is still
+  being written; an interrupted session whose rollout changed within the working-idle window goes
+  back to working and keeps its real activity time.
+- Reading a live Codex rollout's tool events touches `updated_at` only for an active session, so
+  the working-idle watchdog does not misfire; historical backfills leave it as it was.
+- Importing a subagent's recorded tool events reads them once instead of probing each call, so an
+  import no longer grows with the square of the number of tool calls.
+
+### Fixed
+
+- The local release bump (`npm run release:bump`) no longer stops on version numbers that are
+  deliberate references: the entries of this file and the third-party action pinned in
+  `.github/workflows/cla.yml`.
+
 ## [2.6.1] - 2026-12-06
 
 ### Added
