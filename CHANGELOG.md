@@ -2,9 +2,12 @@
 
 User-facing changes to the dashboard. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/); versions follow
-[Semantic Versioning](https://semver.org/).
+[Semantic Versioning](https://semver.org/). This file starts at 2.6.0; earlier
+releases have no entry here.
 
 ## [Unreleased]
+
+## [2.6.1] - 2026-12-06
 
 ### Added
 
@@ -88,3 +91,73 @@ User-facing changes to the dashboard. The format follows
 - `README-EN.md` with its four translations, `ARCHITECTURE.md`, `docs/API.md`, `docs/DATABASE.md`,
   `server/README.md`, `.env.example`, the wiki and `openapi.yaml` describe the fields, variables,
   event types, tables and error codes above.
+
+## [2.6.0] - 2026-12-01
+
+### Added
+
+- **Antigravity as a provider** (`agy`). Antigravity has no hooks, so a read-only poller mirrors
+  its summary database (`~/.gemini/antigravity-cli/conversation_summaries.db`, plus
+  `history.jsonl` for start times and prompt previews) into the dashboard. `DASHBOARD_AGY_HOME`
+  names the data home and `DASHBOARD_AGY_SYNC_MS` the poll interval; `GET`/`PUT
+  /api/settings/agy-home` repoint the home at runtime. Antigravity has its own card in the
+  data-scope picker and in Settings → Info, is a provider in every filter, and is a third
+  provider in Run Agent next to Claude Code and Codex.
+- **Antigravity on remote sources.** `remote_agy_home` (default `~/.gemini/antigravity-cli`) syncs
+  only the two small summary files over SSH, never the conversations tree. `remote_agy_home_alt`
+  folds a second Antigravity home on the same machine — another OS user's — into the same source.
+- **Incremental remote mirrors.** When both ends have rsync, each sync hardlinks unchanged files
+  against the published tree with `rsync --link-dest` and moves only what changed; without rsync
+  the scp transport is used as before. `DASHBOARD_REMOTE_RSYNC_BIN` pins or disables the local
+  binary. Because size and time stamps can drift, every source re-transfers its whole tree once
+  per local day, in the first sync after midnight (`DASHBOARD_REMOTE_DAILY_FULL=0` opts out).
+- **Machine data scope.** A bar above the page content switches every scoped page between all
+  machines, this machine and a single source, and the Sessions list badges local rows with their
+  machine too. The alert feed accepts the same `sources=` filter.
+- **Token analytics** on the Analytics page (`GET /api/analytics`): hour, day, week and month
+  series as stacked bars or lines, an agent-to-model treemap, a searchable model ranking and a
+  53-week calendar, plus a heatmap toggle between events and tokens. A time-range selector — today
+  by default, 24 hours, 7 days, 30 days, all time or a custom window — narrows every metric, and
+  `GET /api/pricing/cost` honours it.
+- **Session execution graph** on the Session Detail page: a turn rail with a hover preview of the
+  conversation and, per turn, a graph of the user's input, model replies, ReAct iterations, tool
+  batches and parallel branches. Filter by skills, MCP, hooks, sandbox policy, approvals and
+  subagents, and jump between matches.
+- **Orchestration coverage** on the Workflows page: the execution coverage of the current scope
+  as a graph, the execution graph of any single session behind a picker, and recorded model
+  delegation highlighted.
+- **Agent Config** with one layout for Claude Code, Codex and Antigravity: viewers and editors
+  that scale with the viewport, local subagent definitions, local slash-command history, and a
+  read-only Antigravity tab (settings summary, MCP servers, built-in skills).
+- **Run Agent:** a saved conversation opens with an empty prompt, so that its history can be read
+  before a follow-up is sent.
+
+### Changed
+
+- The language switcher moved from the sidebar footer to a Settings section, the sidebar collapses
+  through a handle on the layout border, and Run Agent no longer shows beta labels.
+
+### Fixed
+
+- Tokens and cost are bucketed by the time of each call; usage without a call time falls back to
+  the session start and is reported as estimated. Compressed local Codex rollouts count once,
+  whether a session is active or archived, and checkpoints that replay a declared ancestor are
+  skipped.
+- Workflow analytics:
+  - Live tool calls are counted per call.
+  - Workflow patterns are deduplicated per session, so a percentage can no longer exceed 100.
+  - Compaction pseudo-agents are left out of subagent totals, types, edges and patterns.
+  - Tokens recovered are summed over the sessions that actually compacted.
+  - Session durations come from the last event, not from the import or sync time.
+  - Co-occurrence counts distinct sessions per ordered type pair.
+  - Cancelled, timed-out and aborted runs count as errors, and unknown states as working.
+  - Provider and source filters apply to `GET /api/workflows/runs`.
+- The Tokens tab stays reachable after switching analytics tabs, and trend bars keep one width
+  across granularities.
+- Codex injected content no longer counts as a user turn, and compound commands record skill
+  reads and structured MCP calls.
+- A user skill installed through a directory link could not be opened; its `SKILL.md` can be
+  previewed now and stays read-only. Skill and profile counts follow symlinks.
+- The Sessions project filter no longer repeats source badges.
+- Deleting a session's snapshots no longer fails on a directory symlink under Node 24 and later:
+  the link is removed and its target is left untouched.

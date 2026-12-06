@@ -171,6 +171,7 @@ The `ccam` CLI and local MCP server expose sessions, agents, events, transcripts
 ## Documentation
 
 - **Complete product and operational reference:** [README-EN.md](./README-EN.md)
+- **Release notes:** [CHANGELOG.md](./CHANGELOG.md)
 - **Documentation index:** [docs/README.md](./docs/README.md)
 - **Task-oriented handbook:** [GitHub Wiki](https://github.com/hoangsonww/Claude-Code-Agent-Monitor/wiki)
 - **Localized product tour:** [Static Wiki](https://hoangsonww.github.io/Claude-Code-Agent-Monitor/wiki/)
