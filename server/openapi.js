@@ -1013,6 +1013,70 @@ function createOpenApiSpec() {
               description:
                 "Token count attributed to session start because call time is unavailable.",
             },
+            gateway_usage: {
+              type: "object",
+              description:
+                "Which sources in scope have their Claude Code, Codex and OpenCode usage read " +
+                "from magpie gateways instead of from transcripts (lib/gateway-usage.js), and " +
+                "how recent those reads are. Absent while DASHBOARD_GATEWAY_USAGE=0.",
+              required: ["applies", "stale", "sources"],
+              properties: {
+                applies: {
+                  type: "boolean",
+                  description:
+                    "True when at least one (source, provider) pair in scope is read from a gateway.",
+                },
+                stale: {
+                  type: "boolean",
+                  description:
+                    "True when a source's last read failed or is more than 15 minutes old, so its numbers may lag.",
+                },
+                sources: {
+                  type: "array",
+                  items: {
+                    type: "object",
+                    required: [
+                      "source",
+                      "label",
+                      "status",
+                      "stale",
+                      "last_sync_at",
+                      "error",
+                      "gateways",
+                    ],
+                    properties: {
+                      source: {
+                        type: "string",
+                        description: "Source id, or `local` for this machine.",
+                        example: "local",
+                      },
+                      label: {
+                        type: "string",
+                        nullable: true,
+                        description: "Display name of a remote source; null for this machine.",
+                      },
+                      status: { type: "string", enum: ["ok", "error"] },
+                      stale: { type: "boolean" },
+                      last_sync_at: {
+                        type: "string",
+                        nullable: true,
+                        format: "date-time",
+                        description: "Last successful read, or null before the first one.",
+                      },
+                      error: {
+                        type: "string",
+                        nullable: true,
+                        description: "Why the last read failed, or null.",
+                      },
+                      gateways: {
+                        type: "integer",
+                        description: "How many gateways the source names.",
+                      },
+                    },
+                  },
+                },
+              },
+            },
             tokens_by_model: {
               type: "array",
               items: { $ref: "#/components/schemas/TokenUsageSlice" },

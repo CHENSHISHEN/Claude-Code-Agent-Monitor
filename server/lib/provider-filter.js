@@ -7,7 +7,7 @@
  * @author Son Nguyen <hoangson091104@gmail.com>
  */
 
-const VALID_PROVIDERS = new Set(["claude", "cursor", "codex", "agy"]);
+const VALID_PROVIDERS = new Set(["claude", "cursor", "codex", "agy", "opencode"]);
 
 /** Parse `?providers=claude,codex`; absent means every provider. */
 function parseProviders(req) {

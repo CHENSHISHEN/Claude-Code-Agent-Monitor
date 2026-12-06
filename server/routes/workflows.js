@@ -332,6 +332,7 @@ const harnessEventKind = new Map([
   ["UserPromptSubmit", "prompt"],
   ["codex_user_message", "prompt"],
   ["cursor_user_message", "prompt"],
+  ["opencode_user_message", "prompt"],
   ["PostToolUse", "observation"],
   ["codex_exec_command_end", "observation"],
   ["codex_mcp_tool_call_end", "observation"],

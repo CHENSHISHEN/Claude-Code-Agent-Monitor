@@ -24,6 +24,8 @@ const {
   hasExclusiveDataDirOwnership,
 } = require("./lib/server-info");
 const { getDataDir } = require("./lib/claude-home");
+const { findLocalMagpieBin } = require("./lib/magpie-usage");
+const { gatewayUsageEnabled, localGatewayPorts } = require("./lib/gateway-usage");
 const {
   resolveHost,
   isLoopbackHostname,
@@ -407,6 +409,68 @@ function repairInflatedTokenTotals() {
   }
 }
 
+/**
+ * One-time repair of token totals that count usage a session inherited from
+ * the one it was resumed or forked from: a resumed Codex rollout's opening
+ * snapshot, and the history Claude Code copies into a resumed or forked
+ * session. See lib/inherited-usage-repair.js for what it changes and why live
+ * ingestion cannot. The guards match `repairInflatedTokenTotals` above; the
+ * marker is `.token-repair-v3.done`, and rows are first copied to
+ * `token_usage_pre_repair_v3` (only when one is about to change; safe to drop).
+ *
+ * It starts later than that repair, whose sweep re-derives every Claude
+ * session, so the two seldom meet on the same transcript.
+ */
+function repairInheritedTokenTotals() {
+  try {
+    const fs = require("fs");
+    if (process.env.DASHBOARD_TOKEN_REPAIR === "0") return;
+
+    const dbModule = require("./db");
+    const markerPath = path.join(path.dirname(dbModule.DB_PATH), ".token-repair-v3.done");
+    if (fs.existsSync(markerPath)) return;
+
+    let peers = [];
+    try {
+      peers = peersSharingDataDir() || [];
+    } catch {
+      /* discovery is best-effort; treat an unreadable peer list as "alone" */
+    }
+    if (peers.length > 0) {
+      console.log("Inherited-usage repair deferred: another dashboard shares this database.");
+      return;
+    }
+
+    const timer = setTimeout(async () => {
+      try {
+        const { repairInheritedUsage } = require("./lib/inherited-usage-repair");
+        const result = await repairInheritedUsage(dbModule);
+        if (result.codexSessions || result.claudeSessions) {
+          console.log(
+            `Removed inherited usage from ${result.codexSessions} Codex and ` +
+              `${result.claudeSessions} Claude session(s). ` +
+              `Pre-repair values kept in token_usage_pre_repair_v3.`
+          );
+        }
+        if (result.unreadable)
+          console.log(
+            `Inherited-usage repair left ${result.unreadable} Codex rollout(s) unsettled.`
+          );
+        try {
+          fs.writeFileSync(markerPath, `${new Date().toISOString()}\n`);
+        } catch {
+          /* non-fatal — the (idempotent) repair simply re-runs next start */
+        }
+      } catch (err) {
+        console.warn("inherited-usage repair failed:", err.message);
+      }
+    }, 30_000);
+    if (timer.unref) timer.unref();
+  } catch (err) {
+    console.warn("inherited-usage repair could not start:", err.message);
+  }
+}
+
 function ensureCursorUsageHooks() {
   try {
     const { isInsideContainer } = require("../scripts/install-hooks");
@@ -463,6 +527,8 @@ function startBackgroundServices() {
   // omitted same-model subagents (issues #293 and #345). Marker-gated and
   // deferred; see the function for why live fixes cannot heal every old row.
   repairInflatedTokenTotals();
+  // The same for usage a session inherited from the one it resumes or forks.
+  repairInheritedTokenTotals();
 
   // Boot liveness reap. When the user quit Claude Code while the dashboard
   // was DOWN, the SessionEnd hook was lost and only the process probe can
@@ -585,6 +651,14 @@ function startBackgroundServices() {
     startAgySessionSync(broadcast);
   } catch (err) {
     console.warn("Antigravity session sync failed to start:", err.message);
+  }
+  // Antigravity's summary store carries no token counts. Remote sources read
+  // them from their own magpie gateway; this reads this machine's, and copies
+  // the usage its gateway metered per request for the Analytics page.
+  try {
+    startLocalMagpieUsageSync();
+  } catch (err) {
+    console.warn("Local magpie usage sync failed to start:", err.message);
   }
   // A new Codex TUI has no provider session id until its first prompt. Keep a
   // process-only card in memory for that brief window. Durable rollout/state
@@ -1671,6 +1745,7 @@ if (require.main === module) {
       STALE_MINUTES,
       STALE_MINUTES,
       STALE_MINUTES,
+      STALE_MINUTES,
       STALE_MINUTES
     );
     const now = new Date().toISOString();
@@ -1830,16 +1905,69 @@ function startAgySessionSync(broadcast, options = {}) {
   if (pollTimer.unref) pollTimer.unref();
 }
 
+/**
+ * Read this machine's magpie usage. Its Antigravity sessions get the token
+ * counts magpie keeps per session (lib/magpie-usage.js): Antigravity emits no
+ * hooks and its summary store has no token counts, so usage only arrives from
+ * the gateway that served the requests. Its gateway's per-request usage is
+ * copied for the Analytics page (lib/gateway-usage.js). A first pass runs
+ * shortly after boot; thereafter every DASHBOARD_MAGPIE_SYNC_MS (default 60s).
+ * Set the interval to 0 to disable. Unref'd so it never blocks shutdown. Under
+ * the test runner nothing on this machine is read unless the test names a
+ * binary or a gateway.
+ */
+function startLocalMagpieUsageSync(options = {}) {
+  const POLL_MS = process.env.DASHBOARD_MAGPIE_SYNC_MS
+    ? Number(process.env.DASHBOARD_MAGPIE_SYNC_MS)
+    : 60_000;
+  if (!Number.isFinite(POLL_MS) || POLL_MS <= 0) return;
+  const bin = options.bin ?? (process.env.NODE_TEST_CONTEXT ? null : findLocalMagpieBin());
+  const gateways =
+    options.gateways ??
+    (process.env.NODE_TEST_CONTEXT || !gatewayUsageEnabled() ? [] : localGatewayPorts());
+  if (!bin && !gateways.length) return;
+  const dbModule = options.dbModule || require("./db");
+  const { syncLocalMagpieUsage } = require("./lib/magpie-usage");
+  const { readLocalGateways, syncGatewayUsage } = require("./lib/gateway-usage");
+
+  const tick = async () => {
+    if (bin) {
+      try {
+        await syncLocalMagpieUsage(dbModule, { bin, run: options.run });
+      } catch (err) {
+        console.warn("Antigravity usage sync tick failed:", err?.message || err);
+      }
+    }
+    if (gateways.length) {
+      try {
+        await syncGatewayUsage(dbModule, {
+          source: "local",
+          gateways,
+          read: options.readGateways || readLocalGateways,
+        });
+      } catch (err) {
+        console.warn("Gateway usage sync tick failed:", err?.message || err);
+      }
+    }
+  };
+  const bootTimer = setTimeout(tick, options.bootDelayMs ?? 3_000);
+  if (bootTimer.unref) bootTimer.unref();
+  const pollTimer = setInterval(tick, POLL_MS);
+  if (pollTimer.unref) pollTimer.unref();
+}
+
 module.exports = {
   createApp,
   startServer,
   startBackgroundServices,
   startCursorSessionSync,
   startAgySessionSync,
+  startLocalMagpieUsageSync,
   codexHomeChangeTriggersSweep,
   createIngestRetryBudget,
   createCodexProbeFence,
   isCodexForeignSessionError,
   startCodexSessionSync,
   repairInflatedTokenTotals,
+  repairInheritedTokenTotals,
 };

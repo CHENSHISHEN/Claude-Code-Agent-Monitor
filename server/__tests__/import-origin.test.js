@@ -82,6 +82,7 @@ const newSource = (host = "u@box", config = {}) => {
     config.remote_codex_home ?? null,
     config.remote_agy_home ?? null,
     null,
+    null,
     1
   );
   return stmts.getRemoteSource.get(id);

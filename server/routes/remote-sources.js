@@ -10,6 +10,8 @@
  *                                          sessions (destructive, opt-in)
  *   POST   /api/remote-sources/:id/test — probe SSH connectivity
  *   POST   /api/remote-sources/:id/sync — sync now
+ *   DELETE /api/remote-sources/:id      — also drops the copy of the source's
+ *                                          gateway-metered usage
  *
  * No secrets are stored or accepted here — authentication defers entirely to the
  * host's SSH stack. All inputs are validated in remote-sync.validateSourceInput
@@ -32,8 +34,10 @@ const {
   syncSource,
   syncAllEnabled,
   stagingDir,
+  opencodeStageDir,
 } = require("../lib/remote-sync");
 const { deleteSnapshotsForSessions } = require("../lib/snapshot-retention");
+const { parseGatewayPorts } = require("../lib/gateway-usage");
 
 const router = Router();
 
@@ -57,13 +61,18 @@ function serialize(row, sessionCount = 0) {
     identity_file: row.identity_file,
     remote_home: row.remote_home,
     remote_codex_home: row.remote_codex_home,
+    remote_codex_home_alt: row.remote_codex_home_alt,
     remote_agy_home: row.remote_agy_home,
     remote_agy_home_alt: row.remote_agy_home_alt,
+    remote_opencode_home: row.remote_opencode_home,
+    remote_magpie_bin: row.remote_magpie_bin,
+    remote_magpie_gateways: row.remote_magpie_gateways ?? null,
     enabled: !!row.enabled,
     status: row.status,
     claude_status: row.claude_status,
     codex_status: row.codex_status,
     agy_status: row.agy_status,
+    opencode_status: row.opencode_status,
     last_error: row.last_error,
     last_sync_at: row.last_sync_at,
     last_sync_counts: lastCounts,
@@ -115,9 +124,17 @@ router.post("/", (req, res) => {
     v.identityFile ?? null,
     v.remoteHome ?? null,
     v.remoteCodexHome ?? null,
+    v.remoteCodexHomeAlt ?? null,
     v.remoteAgyHome ?? null,
     v.remoteAgyHomeAlt ?? null,
     enabled
+  );
+  // The optional collectors live in their own columns (see db.js).
+  stmts.updateRemoteSourceCollectors.run(
+    v.remoteOpencodeHome ?? null,
+    v.remoteMagpieBin ?? null,
+    v.remoteMagpieGateways ?? null,
+    id
   );
   const row = stmts.getRemoteSource.get(id);
   broadcast("remote_source.status", { id, status: row.status });
@@ -158,26 +175,75 @@ router.patch("/:id", (req, res) => {
     v.identityFile !== undefined ? v.identityFile : existing.identity_file,
     v.remoteHome !== undefined ? v.remoteHome : existing.remote_home,
     v.remoteCodexHome !== undefined ? v.remoteCodexHome : existing.remote_codex_home,
+    v.remoteCodexHomeAlt !== undefined ? v.remoteCodexHomeAlt : existing.remote_codex_home_alt,
     v.remoteAgyHome !== undefined ? v.remoteAgyHome : existing.remote_agy_home,
     v.remoteAgyHomeAlt !== undefined ? v.remoteAgyHomeAlt : existing.remote_agy_home_alt,
     v.enabled === undefined ? null : v.enabled,
     req.params.id
   );
+  if (
+    v.remoteOpencodeHome !== undefined ||
+    v.remoteMagpieBin !== undefined ||
+    v.remoteMagpieGateways !== undefined
+  ) {
+    stmts.updateRemoteSourceCollectors.run(
+      v.remoteOpencodeHome !== undefined ? v.remoteOpencodeHome : existing.remote_opencode_home,
+      v.remoteMagpieBin !== undefined ? v.remoteMagpieBin : existing.remote_magpie_bin,
+      v.remoteMagpieGateways !== undefined
+        ? v.remoteMagpieGateways
+        : existing.remote_magpie_gateways,
+      req.params.id
+    );
+  }
   let row = stmts.getRemoteSource.get(req.params.id);
+  if (existing.remote_codex_home_alt && !row.remote_codex_home_alt) {
+    // The second Codex home is no longer collected: drop its mirrored copy.
+    try {
+      fs.rmSync(stagingDir(row.id, "codex", "alt"), { recursive: true, force: true });
+    } catch {
+      /* non-fatal */
+    }
+  }
+  // A gateway that is no longer listed is no longer read: drop its copy, so
+  // usage goes back to what the transcripts hold.
+  const gatewaysAfter = parseGatewayPorts(row.remote_magpie_gateways) || [];
+  for (const port of (parseGatewayPorts(existing.remote_magpie_gateways) || []).filter(
+    (port) => !gatewaysAfter.includes(port)
+  )) {
+    stmts.deleteGatewayUsage.run(row.id, port, port);
+    stmts.deleteGatewaySyncState.run(row.id, port, port);
+  }
+  if (existing.remote_opencode_home && !row.remote_opencode_home) {
+    // OpenCode is no longer collected: drop its staged snapshot. Its status
+    // reads "unavailable" from here on, which lets the stale sweep close any
+    // of its sessions that were still shown as running.
+    try {
+      fs.rmSync(opencodeStageDir(row.id), { recursive: true, force: true });
+    } catch {
+      /* non-fatal */
+    }
+    stmts.setRemoteSourceOpencodeStatus.run("unavailable", row.id);
+    row = stmts.getRemoteSource.get(row.id);
+  }
   const connectionChanged = [
     "host",
     "ssh_port",
     "identity_file",
     "remote_home",
     "remote_codex_home",
+    "remote_codex_home_alt",
     "remote_agy_home",
     "remote_agy_home_alt",
+    "remote_opencode_home",
+    "remote_magpie_bin",
+    "remote_magpie_gateways",
     "enabled",
   ].some((key) => (existing[key] ?? null) !== (row[key] ?? null));
   if (connectionChanged && existing.status === "syncing") {
     // The old transfer cannot publish status for these registration settings.
     // Keep its last successful receipt, but stop reporting it as still active.
     stmts.setRemoteSourceProviderStatus.run("idle", null, null, null, null, row.id);
+    stmts.setRemoteSourceOpencodeStatus.run(null, row.id);
     row = stmts.getRemoteSource.get(row.id);
   }
   broadcast("remote_source.status", { id: row.id, status: row.status });
@@ -214,6 +280,9 @@ router.delete("/:id", (req, res) => {
     // they fall back to the local view instead of a dangling filter value.
     db.prepare("UPDATE sessions SET source = 'local' WHERE source = ?").run(req.params.id);
   }
+  // The source's gateways are no longer read; their copy goes with it.
+  stmts.deleteGatewayUsage.run(req.params.id, null, null);
+  stmts.deleteGatewaySyncState.run(req.params.id, null, null);
   stmts.deleteRemoteSource.run(req.params.id);
   // Reclaim the mirrored staging dir.
   try {

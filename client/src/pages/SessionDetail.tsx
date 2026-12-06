@@ -94,6 +94,8 @@
  *   before changing its name, shape, or timing.
  * - `SessionDetail` (function) — exported contract; search downstream imports and tests before
  *   changing its name, shape, or timing.
+ * - `SessionHarness` (function) — exported contract; search downstream imports and tests before
+ *   changing its name, shape, or timing.
  *
  * ## Top-level implementation landmarks
  * - `buildHarnessGraph` (function) — top-level declaration that helps orient code review and
@@ -466,8 +468,10 @@ const HARNESS_EVENTS = {
   UserPromptSubmit: "prompt",
   cursor_user_message: "prompt",
   codex_user_message: "prompt",
+  opencode_user_message: "prompt",
   PreToolUse: "toolCall",
   codex_tool_call: "toolCall",
+  opencode_tool_call: "toolCall",
   RemoteToolEvent: "toolCall",
   PostToolUse: "toolResult",
   PostToolUseFailure: "toolError",
@@ -3779,7 +3783,9 @@ export function SessionDetail() {
                             ? "Codex"
                             : session.provider === "cursor"
                               ? "Cursor"
-                              : "Claude",
+                              : session.provider === "opencode"
+                                ? "OpenCode"
+                                : "Claude",
                       })
                     : t("detail.waitingBanner.generic")}
                 </div>

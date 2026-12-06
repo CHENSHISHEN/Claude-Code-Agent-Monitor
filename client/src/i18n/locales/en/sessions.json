@@ -12,6 +12,7 @@
   "providerCursor": "Cursor",
   "providerCodex": "Codex",
   "providerAgy": "Antigravity",
+  "providerOpencode": "OpenCode",
   "sortTimeNewest": "Last active: newest",
   "sortTimeOldest": "Last active: oldest",
   "sortDurationLongest": "Duration: longest",

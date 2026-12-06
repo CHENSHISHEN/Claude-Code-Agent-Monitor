@@ -954,7 +954,18 @@ function applyCodexTranscriptLifecycle(sessionId, record) {
 function applyTokenSnapshot(sessionId, model, speed, tokenInfo, previous) {
   const total = tokenInfo.total_token_usage;
   if (!total) return previous;
-  const delta = codexTokenDelta(total, previous);
+  const running = codexTokenDelta(total, previous);
+  // A resumed or forked rollout opens with the cumulative counters of the
+  // thread it continues, which the earlier files already counted. While
+  // nothing from this file has been counted, the explicit last call is the
+  // only usage its snapshot adds. A fresh rollout opens with total == last,
+  // so the rule changes nothing there.
+  const last = tokenInfo.last_token_usage;
+  const opening =
+    Object.values(previous || {}).every((value) => !value) &&
+    Number.isFinite(last?.input_tokens) &&
+    Number.isFinite(last?.output_tokens);
+  const delta = opening ? codexTokenDelta(last) : running;
   // Codex maps reasoning from output_tokens_details; it is already included
   // in output_tokens, not an additional billable output category.
   const output = delta.output;
@@ -970,7 +981,7 @@ function applyTokenSnapshot(sessionId, model, speed, tokenInfo, previous) {
       delta.write
     );
   }
-  return delta.current;
+  return running.current;
 }
 
 /** Guard remote-import identity before either cursor can write session data. */

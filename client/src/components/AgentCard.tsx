@@ -308,6 +308,8 @@ export function AgentCard({
   const isCodexMain = isMain && session?.provider === "codex" && agent.name.trim() === "Codex";
   const isCursorMain = isMain && session?.provider === "cursor";
   const isAgyMain = isMain && session?.provider === "agy" && agent.name.trim() === "AGY";
+  const isOpencodeMain =
+    isMain && session?.provider === "opencode" && agent.name.trim() === "OpenCode";
   const isClaudeMain =
     isMain &&
     session?.provider !== "cursor" &&
@@ -324,9 +326,11 @@ export function AgentCard({
       ? "Cursor"
       : isAgyMain
         ? "Antigravity"
-        : isClaudeMain
-          ? "Claude Code"
-          : null;
+        : isOpencodeMain
+          ? "OpenCode"
+          : isClaudeMain
+            ? "Claude Code"
+            : null;
   const displayName = providerLabel ? realSessionName || t("session.anonymous") : agent.name;
   // Session titles and requests are intentionally independent: Claude,
   // Cursor, and Codex persist two recent real human turns on the session, while a

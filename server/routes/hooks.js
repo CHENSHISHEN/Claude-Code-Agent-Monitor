@@ -940,6 +940,7 @@ const processEvent = db.transaction((hookType, data, origin = null) => {
         STALE_MINUTES,
         STALE_MINUTES,
         STALE_MINUTES,
+        STALE_MINUTES,
         STALE_MINUTES
       );
       const now = new Date().toISOString();

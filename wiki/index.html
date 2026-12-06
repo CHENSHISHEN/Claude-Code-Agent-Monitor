@@ -2182,6 +2182,26 @@ npm run mcp:start:repl         # interactive CLI with tab completion</code></pre
                   <td>How long a hook-only Codex session may leave a reported-finished turn unanswered before its <code>SessionEnd</code> is presumed lost. A run started with <code>codex exec --ephemeral</code> writes no rollout, so it has neither a transcript mtime nor an open file for the liveness probes — the fallback that matters most on Windows, where both probes are unavailable. Only a session already parked by a real <code>Stop</code> hook qualifies, because <code>SessionEnd</code> follows <code>Stop</code> within a few hundred milliseconds. Silence never qualifies: a rollout-less run emits no hooks at all while a tool runs, so an idle timer would complete a live CI build. A session still running self-heals on its next hook.</td>
                 </tr>
                 <tr>
+                  <td><code>DASHBOARD_MAGPIE_BIN</code></td>
+                  <td><code>macOS app binary</code></td>
+                  <td>Local <code>magpie</code> binary whose <code>sessions --json</code> output adds token usage to this machine's Antigravity sessions; Antigravity's own store has no token counts. Falls back to the macOS app's binary and stays off when none is found.</td>
+                </tr>
+                <tr>
+                  <td><code>DASHBOARD_MAGPIE_SYNC_MS</code></td>
+                  <td><code>60000</code></td>
+                  <td>Interval of the local magpie poll: Antigravity session usage and this machine's gateway usage; the first run is 3 seconds after startup, <code>0</code> disables it</td>
+                </tr>
+                <tr>
+                  <td><code>DASHBOARD_GATEWAY_USAGE</code></td>
+                  <td><code>1</code></td>
+                  <td>The Analytics page reads Claude Code, Codex, and OpenCode token usage from magpie gateways — this machine's <code>DASHBOARD_MAGPIE_GATEWAY_PORTS</code> and each remote source's <code>remote_magpie_gateways</code> — instead of from transcripts, at the cost the gateway billed. Antigravity keeps its session usage; <code>0</code> reads transcripts only and syncs no gateway.</td>
+                </tr>
+                <tr>
+                  <td><code>DASHBOARD_MAGPIE_GATEWAY_PORTS</code></td>
+                  <td><code>3425</code></td>
+                  <td>Loopback ports of this machine's magpie gateways, like <code>3425,3426</code>; read with the local magpie poll. <code>0</code> or blank reads none.</td>
+                </tr>
+                <tr>
                   <td><code>DASHBOARD_TASK_SUMMARY_TTL_MS</code></td>
                   <td><code>2000</code></td>
                   <td>Serve-stale window (ms) for per-transcript task-progress summaries behind <code>include_task_progress</code> list requests and the session-detail <code>todo_snapshot</code>. A grown transcript is parsed incrementally from its last complete JSONL line; this floor still coalesces bursts of list reloads into one parse. <code>0</code> parses every append immediately.</td>
@@ -2204,7 +2224,7 @@ npm run mcp:start:repl         # interactive CLI with tab completion</code></pre
                 <tr>
                   <td><code>DASHBOARD_TOKEN_REPAIR</code></td>
                   <td><code>1</code></td>
-                  <td>One-time automatic repair of historical token totals affected by per-record inflation or omitted same-model flat subagents. Live fixes cannot revisit every completed session, and <code>replaceTokenUsage</code> cannot lower an old high-water mark. Marker-gated, deferred off the boot path, skipped while another dashboard shares the data directory, and it snapshots the old rows to <code>token_usage_pre_repair_v2</code> first. <code>0</code> skips it — repair manually with <code>npm run repair-tokens</code>.</td>
+                  <td>One-time automatic repair of historical token totals affected by per-record inflation or omitted same-model flat subagents. Live fixes cannot revisit every completed session, and <code>replaceTokenUsage</code> cannot lower an old high-water mark. Marker-gated, deferred off the boot path, skipped while another dashboard shares the data directory, and it snapshots the old rows to <code>token_usage_pre_repair_v2</code> first. A second pass removes the usage a session inherited from the one it was resumed or forked from, snapshotting the affected rows to <code>token_usage_pre_repair_v3</code>. <code>0</code> skips both — repair the first manually with <code>npm run repair-tokens</code>.</td>
                 </tr>
                 <tr>
                   <td><code>NODE_ENV</code></td>
@@ -7314,7 +7334,7 @@ npm run install-hooks</code></pre>
     <!-- Body-content translations — must load before script.js so the
          i18n engine sees window.__WIKI_CONTENT_I18N. Both are deferred, so they
          run in document order. -->
-    <script src="i18n-content.js?v=142" defer></script>
+    <script src="i18n-content.js?v=143" defer></script>
     <script src="script.js?v=59" defer></script>
     <script>
       (function () {

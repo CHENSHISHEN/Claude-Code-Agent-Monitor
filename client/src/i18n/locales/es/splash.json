@@ -23,7 +23,7 @@
     },
     "both": {
       "label": "Todo",
-      "description": "Todas las sesiones, el uso y los costos de Claude Code, Cursor, Codex y Antigravity."
+      "description": "Todas las sesiones, el uso y los costos de Claude Code, Cursor, Codex, Antigravity y OpenCode."
     },
     "continue": "Continuar al panel"
   },

@@ -22,6 +22,7 @@ const {
   extractUsageFields,
   subtractBucket,
   rememberUsageContribution,
+  isInheritedUsageEntry,
   normalizeSpeed,
   normalizeGeo,
   normalizeTier,
@@ -282,7 +283,10 @@ async function parseSessionFile(filePath) {
       const msg = entry.message || {};
       const msgModel = msg.model || null;
       if (!model && msgModel && msgModel !== "<synthetic>") model = msgModel;
-      if (msgModel && msgModel !== "<synthetic>" && msg.usage) {
+      // History copied from the session this one was resumed or forked from
+      // was requested and paid for by that session, which counts it.
+      const inherited = isInheritedUsageEntry(entry);
+      if (msgModel && msgModel !== "<synthetic>" && msg.usage && !inherited) {
         const usage = msg.usage;
         const usageMsgId = typeof msg.id === "string" && msg.id ? msg.id : null;
         if (usageMsgId) {
@@ -307,7 +311,7 @@ async function parseSessionFile(filePath) {
         accumulateBucket(tokensByModel[key], fields);
         if (usageMsgId) rememberUsageContribution(usageByMessageId, usageMsgId, { key, fields });
       }
-      if (msg.usage) {
+      if (msg.usage && !inherited) {
         if (msg.usage.service_tier) usageExtras.service_tiers.add(msg.usage.service_tier);
         if (msg.usage.speed) usageExtras.speeds.add(msg.usage.speed);
         if (msg.usage.inference_geo && msg.usage.inference_geo !== "not_available")
@@ -2138,18 +2142,14 @@ async function syncDefaultProjects(dbModule, options = {}) {
  * `options.resetBaselines` instead clears each session's non-workflow rows and
  * writes the re-derivation as the whole truth with zeroed baselines — the
  * repair for databases inflated before usage was reconciled per message.id.
- * `options.all` widens the sweep beyond `imported`-marked sessions.
+ * `options.all` widens the sweep beyond `imported`-marked sessions, and
+ * `options.only` (a Set of session ids) narrows it to those sessions.
  *
  * Returns { reconciled, sessionsTouched, modelsWritten, missingFiles }.
  */
-async function reconcileTokens(dbModule, options = {}) {
-  const onProgress = typeof options.onProgress === "function" ? options.onProgress : () => {};
-  const counters = { reconciled: 0, sessionsTouched: 0, modelsWritten: 0, missingFiles: 0 };
-
-  // A missing scan root is an EMPTY directory listing, not a reason to bail:
-  // sessions can carry a `transcript_path` pointing outside this tree (a custom
-  // import directory, a non-default CLAUDE_HOME), and returning early here
-  // would leave those repairable sessions with stale token rows.
+/** session_id -> transcript path for every session under the default projects tree. */
+function listProjectTranscripts() {
+  const sessionPaths = new Map();
   let projectDirs = [];
   try {
     projectDirs = fs
@@ -2157,12 +2157,8 @@ async function reconcileTokens(dbModule, options = {}) {
       .filter((d) => d.isDirectory())
       .map((d) => d.name);
   } catch {
-    /* no projects tree — fall through to the persisted-path sweep below */
+    /* no projects tree — sessions can still carry a `transcript_path` of their own */
   }
-
-  // Build a map of session_id -> JSONL path so we only parse files for sessions
-  // already present in the DB.
-  const sessionPaths = new Map();
   for (const projDir of projectDirs) {
     const projPath = path.join(PROJECTS_DIR, projDir);
     let files;
@@ -2176,6 +2172,39 @@ async function reconcileTokens(dbModule, options = {}) {
       sessionPaths.set(sid, path.join(projPath, f));
     }
   }
+  return sessionPaths;
+}
+
+/**
+ * Where a stored session's transcript is read from. Prefer the PROJECTS_DIR
+ * scan (the default `<proj>/<sid>.jsonl` layout), then fall back to the
+ * transcript path persisted on the session row. The scan alone misses every
+ * Claude session whose transcript lives outside the default tree — e.g. one
+ * imported from a custom directory via `ccam import path`, or a non-default
+ * CLAUDE_HOME — which would silently leave those sessions un-repaired despite
+ * having a transcript on disk. Null when neither has the file.
+ */
+function resolveTranscriptPath(sessionPaths, sessionId, storedPath) {
+  let jsonlPath = sessionPaths.get(sessionId);
+  if (!jsonlPath && storedPath && storedPath.endsWith(".jsonl")) {
+    try {
+      if (fs.statSync(storedPath).isFile()) jsonlPath = storedPath;
+    } catch {
+      /* stale path — treated as missing by the caller */
+    }
+  }
+  return jsonlPath || null;
+}
+
+async function reconcileTokens(dbModule, options = {}) {
+  const onProgress = typeof options.onProgress === "function" ? options.onProgress : () => {};
+  const counters = { reconciled: 0, sessionsTouched: 0, modelsWritten: 0, missingFiles: 0 };
+
+  // A missing scan root is an EMPTY directory listing, not a reason to bail:
+  // sessions can carry a `transcript_path` pointing outside this tree (a custom
+  // import directory, a non-default CLAUDE_HOME), and returning early here
+  // would leave those repairable sessions with stale token rows.
+  const sessionPaths = listProjectTranscripts();
 
   // options.all widens the sweep from imported sessions to every CLAUDE
   // session whose transcript is still on disk — needed to repair rows written
@@ -2190,7 +2219,7 @@ async function reconcileTokens(dbModule, options = {}) {
   // They were previously excluded only by accident (their transcripts live
   // outside PROJECTS_DIR, so the directory scan never matched them); resolving
   // `transcript_path` below removes that accident, hence the explicit filter.
-  const known = options.all
+  const scope = options.all
     ? dbModule.db
         .prepare("SELECT id, transcript_path FROM sessions WHERE provider = 'claude'")
         .all()
@@ -2199,6 +2228,8 @@ async function reconcileTokens(dbModule, options = {}) {
           "SELECT id, transcript_path FROM sessions WHERE provider = 'claude' AND metadata LIKE '%\"imported\":true%'"
         )
         .all();
+  // `options.only` narrows the sweep to the given session ids.
+  const known = options.only ? scope.filter((row) => options.only.has(row.id)) : scope;
 
   const total = known.length;
   let processed = 0;
@@ -2232,20 +2263,7 @@ async function reconcileTokens(dbModule, options = {}) {
 
   for (const { id: sessionId, transcript_path: storedPath } of known) {
     processed++;
-    // Prefer the PROJECTS_DIR scan (the default `<proj>/<sid>.jsonl` layout),
-    // then fall back to the transcript path persisted on the session row. The
-    // scan alone misses every Claude session whose transcript lives outside
-    // the default tree — e.g. one imported from a custom directory via
-    // `ccam import path`, or a non-default CLAUDE_HOME — which would silently
-    // leave those sessions un-repaired despite having a transcript on disk.
-    let jsonlPath = sessionPaths.get(sessionId);
-    if (!jsonlPath && storedPath && storedPath.endsWith(".jsonl")) {
-      try {
-        if (fs.statSync(storedPath).isFile()) jsonlPath = storedPath;
-      } catch {
-        /* stale path — treated as missing below */
-      }
-    }
+    let jsonlPath = resolveTranscriptPath(sessionPaths, sessionId, storedPath);
     if (!jsonlPath) {
       counters.missingFiles++;
       if (processed % 25 === 0) onProgress({ processed, total, counters });
@@ -3068,4 +3086,6 @@ module.exports = {
   combineSessionTokens,
   writeSessionTokens,
   reconcileTokens,
+  listProjectTranscripts,
+  resolveTranscriptPath,
 };

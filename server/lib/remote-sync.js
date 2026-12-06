@@ -26,6 +26,14 @@
  *      so remote sessions, agents, tokens, costs, lifecycle state, and native
  *      Codex rename titles line up with local history. Imported rows are then
  *      tagged with the source id.
+ *   4. Optional collectors ride along with a sync when configured (see
+ *      `remote_opencode_home` / `remote_magpie_bin` / `remote_magpie_gateways`):
+ *      an OpenCode store is read remotely into a small snapshot over SSH
+ *      (opencode-snapshot.js), the login user's `magpie` binary supplies the
+ *      token usage of that machine's Antigravity sessions, and the machine's
+ *      magpie gateways supply the usage they metered per request
+ *      (gateway-usage.js). Each records its own result and never changes the
+ *      provider legs' status.
  *
  * Security posture: every external command runs via child_process with an
  * ARGUMENT ARRAY and no shell (`shell` is never set), so user-controlled values
@@ -49,8 +57,23 @@ const { importFromDirectory, collectJsonlFiles } = require("../../scripts/import
 const { findCodexTranscripts } = require("./codex-ingest");
 const { importCodexFromDirectory, getCodexTranscriptSessionId } = require("./codex-import");
 const { syncAgySessions, countAgySummaryRows } = require("./agy-ingest");
+const { SNAPSHOT_SCRIPT, parseSnapshotOutput } = require("./opencode-snapshot");
+const { syncOpencodeSessions } = require("./opencode-ingest");
+const { syncMagpieUsage, MAGPIE_SESSIONS_ARGS } = require("./magpie-usage");
+const {
+  PERIODS,
+  REMOTE_GATEWAY_SCRIPT,
+  formatGatewayPorts,
+  gatewayUsageEnabled,
+  parseGatewayCapture,
+  parseGatewayPorts,
+  syncGatewayUsage,
+} = require("./gateway-usage");
 
 const REMOTE_PROVIDERS = ["claude", "codex", "agy"];
+// The OpenCode collector reports through the same per-provider result shape,
+// but is opt-in per source, so it is not part of the provider vocabulary above.
+const COLLECTOR_PROVIDERS = ["opencode"];
 
 // Per-source sync timeout. A first sync of a large history can take a while;
 // keep it generous but bounded so a hung SSH never wedges the poller.
@@ -67,6 +90,14 @@ const REMOTE_ACTIVE_WINDOW_MS = parseInt(
   process.env.DASHBOARD_REMOTE_ACTIVE_WINDOW_MS || "600000",
   10
 );
+// The optional collectors run one short SSH command each. Both stay bounded so
+// a hung remote program or an oversized store cannot wedge the poller.
+const OPENCODE_SNAPSHOT_TIMEOUT_MS = 120_000;
+const OPENCODE_MAX_BYTES = 128 * 1024 * 1024;
+const MAGPIE_TIMEOUT_MS = 60_000;
+const MAGPIE_MAX_BYTES = 16 * 1024 * 1024;
+const GATEWAY_TIMEOUT_MS = 180_000;
+const GATEWAY_MAX_BYTES = 64 * 1024 * 1024;
 
 // In-flight source ids, so a manual "Sync now" and the background poller can't
 // run two syncs against the same source (and the same staging dir) at once.
@@ -201,6 +232,33 @@ function validateSourceInput(input, partial = false) {
   // Optional second Antigravity home on the same machine (e.g. another OS
   // user's CLI install) — merged into the same source. No default: unset = off.
   validateRemoteHome("remote_agy_home_alt", "remoteAgyHomeAlt", "~/.gemini/antigravity-cli");
+  // Optional second Codex home on the same machine (e.g. another OS user's CLI
+  // install) — merged into the same source's Codex result. No default: unset = off.
+  validateRemoteHome("remote_codex_home_alt", "remoteCodexHomeAlt", "/home/other/.codex");
+  // Optional OpenCode store on the same machine. It is read remotely into a
+  // snapshot of its local database. No default: unset = not collected.
+  validateRemoteHome("remote_opencode_home", "remoteOpencodeHome", "~/.local/share/opencode");
+  // Optional path to the login user's magpie binary, which records the token
+  // usage of this machine's Antigravity sessions. Unset = not collected.
+  validateRemoteHome("remote_magpie_bin", "remoteMagpieBin", "~/.local/bin/magpie");
+  // Optional loopback ports of this machine's magpie gateways, which meter
+  // every request their agents make. Unset = not collected.
+  if (has("remote_magpie_gateways")) {
+    if (input.remote_magpie_gateways === null) {
+      out.remoteMagpieGateways = null;
+    } else {
+      const ports = parseGatewayPorts(String(input.remote_magpie_gateways ?? "").trim());
+      if (!ports) {
+        throw new ValidationError(
+          "INVALID_REMOTE_MAGPIE_GATEWAYS",
+          "`remote_magpie_gateways` must be loopback ports, like `3425` or `3425,3426`"
+        );
+      }
+      out.remoteMagpieGateways = formatGatewayPorts(ports);
+    }
+  } else if (!partial) {
+    out.remoteMagpieGateways = null;
+  }
 
   if (has("enabled")) {
     out.enabled = input.enabled ? 1 : 0;
@@ -650,14 +708,17 @@ function pipeChildStreams(source, destination, onError) {
 }
 
 /** Sandboxed local staging dir for one source/provider mirror. */
-function stagingDir(sourceId, provider = "claude") {
+function stagingDir(sourceId, provider = "claude", slot = null) {
   assertProvider(provider);
-  return path.join(
+  const base = path.join(
     getDataDir(),
     "remote-sources",
     sourceId,
     provider === "codex" ? "codex" : provider === "agy" ? "agy" : "projects"
   );
+  // A second home of the same provider mirrors beside the main tree, so each
+  // one publishes and recovers on its own.
+  return slot ? `${base}-${slot}` : base;
 }
 
 /** Local calendar day stamp (YYYY-MM-DD) for the daily full-mirror marker. */
@@ -1876,8 +1937,14 @@ async function ingestStagedProvider(dbModule, source, provider, dest, opts = {})
 /** Mirror a provider's remote tree, then ingest the resulting isolated stage. */
 async function importMirroredProvider(dbModule, source, provider, opts = {}) {
   assertSourceConfiguration(dbModule, source);
-  const dest = stagingDir(source.id, provider);
-  const mirror = await mirrorRemoteTree(source, dest, SYNC_TIMEOUT_MS, provider, {
+  // A second home of the same provider transfers into its own tree
+  // (`opts.stage`). Only the transfer reads the overridden home: ownership,
+  // configuration checks and the origin key stay with the registered source.
+  const transferSource = opts.homeOverride
+    ? { ...source, [providerHomeField(provider)]: opts.homeOverride }
+    : source;
+  const dest = opts.stage || stagingDir(source.id, provider);
+  const mirror = await mirrorRemoteTree(transferSource, dest, SYNC_TIMEOUT_MS, provider, {
     beforePublish: () => assertSourceConfiguration(dbModule, source),
     full: opts.full === true,
   });
@@ -1898,8 +1965,12 @@ function sourceConfigurationMatches(source, current) {
     "identity_file",
     "remote_home",
     "remote_codex_home",
+    "remote_codex_home_alt",
     "remote_agy_home",
     "remote_agy_home_alt",
+    "remote_opencode_home",
+    "remote_magpie_bin",
+    "remote_magpie_gateways",
     "enabled",
   ].every((key) => (source[key] ?? null) === (current[key] ?? null));
 }
@@ -1918,7 +1989,7 @@ function assertSourceConfiguration(dbModule, source) {
 function recoverInterruptedSyncs(dbModule) {
   const rows = dbModule.db
     .prepare(
-      "SELECT id FROM remote_sources WHERE status = 'syncing' OR claude_status = 'syncing' OR codex_status = 'syncing' OR agy_status = 'syncing'"
+      "SELECT id FROM remote_sources WHERE status = 'syncing' OR claude_status = 'syncing' OR codex_status = 'syncing' OR agy_status = 'syncing' OR opencode_status = 'syncing'"
     )
     .all();
   const update = dbModule.db.prepare(`UPDATE remote_sources SET
@@ -1926,6 +1997,7 @@ function recoverInterruptedSyncs(dbModule) {
     claude_status = CASE WHEN claude_status = 'syncing' THEN 'error' ELSE claude_status END,
     codex_status = CASE WHEN codex_status = 'syncing' THEN 'error' ELSE codex_status END,
     agy_status = CASE WHEN agy_status = 'syncing' THEN 'error' ELSE agy_status END,
+    opencode_status = CASE WHEN opencode_status = 'syncing' THEN 'error' ELSE opencode_status END,
     last_error = COALESCE(last_error, 'Sync interrupted when the monitor stopped; previously imported history is preserved.'),
     updated_at = strftime('%Y-%m-%dT%H:%M:%fZ','now') WHERE id = ?`);
   let changes = 0;
@@ -1995,12 +2067,12 @@ function sumProviderResults(results) {
     excluded_ids: [],
     providers: {},
   };
-  for (const provider of REMOTE_PROVIDERS) {
+  for (const provider of [...REMOTE_PROVIDERS, ...COLLECTOR_PROVIDERS]) {
     const result = results[provider];
     if (!result) continue;
     if (result.status === "ok") {
       Object.assign(totals.providers, {
-        [provider]: { status: "ok", ...result.counters },
+        [provider]: { status: result.state || "ok", ...result.counters },
       });
       for (const key of [
         "imported",
@@ -2025,6 +2097,265 @@ function sumProviderResults(results) {
     }
   }
   return totals;
+}
+
+/** Counter keys summed when a source's two Codex homes fold into one result. */
+const FOLDED_COUNTER_KEYS = [
+  "imported",
+  "skipped",
+  "backfilled",
+  "errors",
+  "sessions_seen",
+  "sessions_tagged",
+  "sessions_excluded",
+  "subagent_files_excluded",
+];
+
+/**
+ * Fold a source's main and second Codex homes into one provider result. Each
+ * leg is either a successful import or a `{ status, error }` failure. The
+ * import counts as soon as one leg succeeded (`status: "ok"` keeps its
+ * sessions in the sync's changed set); `state` is the leg that failed, if any,
+ * and is what the provider's durable status shows.
+ */
+function foldCodexLegs(main, alt) {
+  const legs = [main, alt].filter(Boolean);
+  const imported = legs.filter((leg) => leg.status === "ok");
+  const failed = legs.find((leg) => leg.status !== "ok");
+  const state = failed ? failed.status : "ok";
+  if (imported.length === 0) {
+    return {
+      provider: "codex",
+      status: state,
+      state,
+      error: legs
+        .map((leg) => leg.error)
+        .filter(Boolean)
+        .join(" | "),
+      ids: [],
+      preExisting: new Set(),
+    };
+  }
+  const counters = {
+    excluded_ids: imported.flatMap((leg) => leg.counters.excluded_ids || []).slice(0, 50),
+  };
+  for (const key of FOLDED_COUNTER_KEYS) {
+    counters[key] = imported.reduce((sum, leg) => sum + (leg.counters[key] || 0), 0);
+  }
+  const warning = imported.find((leg) => leg.counters.title_index_warning);
+  if (warning) counters.title_index_warning = warning.counters.title_index_warning;
+  if (failed) counters.error = failed.error;
+  return {
+    provider: "codex",
+    status: "ok",
+    state,
+    counters,
+    ids: imported.flatMap((leg) => leg.ids),
+    preExisting: new Set(imported.flatMap((leg) => [...leg.preExisting])),
+  };
+}
+
+// ── Optional collectors ─────────────────────────────────────────────────────
+
+/** Staging dir of a source's OpenCode snapshot (`opencode.db` + `.signature`). */
+function opencodeStageDir(sourceId) {
+  return path.join(getDataDir(), "remote-sources", sourceId, "opencode");
+}
+
+/** A configured collector that the remote machine cannot serve right now. */
+function unavailableError(message) {
+  const error = new Error(message);
+  error.code = "UNAVAILABLE";
+  return error;
+}
+
+/** One line of a failed remote program's stderr, for the sync error text. */
+function remoteFailureDetail(stderr) {
+  return stripAnsi((stderr || "").trim() || "no error output").slice(0, 400);
+}
+
+/**
+ * Run one command on the source's machine, with a program on stdin, and keep
+ * its stdout as bytes. Unlike runCommand this preserves binary output and
+ * enforces its own size limit. Rejects on a spawn error or timeout.
+ */
+async function runSshCapture(source, remoteCmd, { input = null, timeoutMs, maxBytes } = {}) {
+  const args = [...(await sshOptionArgs(source)), source.host, remoteCmd];
+  return new Promise((resolve, reject) => {
+    const child = spawn(resolveSshBinary("ssh"), args, {
+      shell: false,
+      env: buildSshChildEnv(),
+      stdio: ["pipe", "pipe", "pipe"],
+    });
+    const chunks = [];
+    let stderr = "";
+    let size = 0;
+    let aborted = null;
+    const timer = setTimeout(() => {
+      aborted = `ssh timed out after ${timeoutMs}ms`;
+      child.kill("SIGKILL");
+    }, timeoutMs);
+    child.stdout.on("data", (chunk) => {
+      size += chunk.length;
+      if (size > maxBytes) {
+        aborted = `remote output exceeded ${maxBytes} bytes`;
+        child.kill("SIGKILL");
+        return;
+      }
+      chunks.push(chunk);
+    });
+    child.stderr.on("data", (chunk) => {
+      if (stderr.length < 65536) stderr += chunk.toString();
+    });
+    // A remote that exits before reading the program closes stdin; `close` reports it.
+    child.stdin.on("error", () => {});
+    child.on("error", (err) => {
+      clearTimeout(timer);
+      reject(err);
+    });
+    child.on("close", (code) => {
+      clearTimeout(timer);
+      if (aborted) {
+        reject(new Error(aborted));
+        return;
+      }
+      resolve({ code, stdout: Buffer.concat(chunks), stderr });
+    });
+    child.stdin.end(input || "");
+  });
+}
+
+/**
+ * Refresh the staged snapshot of a source's OpenCode store. The remote program
+ * compares the store's file signature with the last one received and prints
+ * nothing when nothing changed, so a quiet store costs one short SSH command.
+ */
+async function mirrorOpencodeSnapshot(source, home, stage) {
+  const signatureFile = path.join(stage, ".signature");
+  let seen = "";
+  try {
+    seen = fs.readFileSync(signatureFile, "utf8").trim();
+  } catch {
+    /* first snapshot */
+  }
+  const result = await runSshCapture(
+    source,
+    `python3 - ${shellQuoteArg(home)} ${shellQuoteArg(seen)}`,
+    {
+      input: SNAPSHOT_SCRIPT,
+      timeoutMs: OPENCODE_SNAPSHOT_TIMEOUT_MS,
+      maxBytes: OPENCODE_MAX_BYTES,
+    }
+  );
+  if (result.code === 3) throw unavailableError(`OpenCode store is missing (${home})`);
+  if (result.code === 127) {
+    throw unavailableError("python3 is not installed on the remote machine");
+  }
+  if (result.code !== 0) {
+    throw new Error(
+      `OpenCode snapshot failed (exit ${result.code}): ${remoteFailureDetail(result.stderr)}`
+    );
+  }
+  // Nothing printed: the store still matches the staged snapshot.
+  if (result.stdout.length === 0) return 0;
+  const snapshot = parseSnapshotOutput(result.stdout);
+  if (!snapshot) throw new Error("OpenCode snapshot output is not a SQLite database");
+  fs.mkdirSync(stage, { recursive: true });
+  const dbPath = path.join(stage, "opencode.db");
+  fs.writeFileSync(`${dbPath}.tmp`, snapshot.bytes);
+  fs.renameSync(`${dbPath}.tmp`, dbPath);
+  fs.writeFileSync(signatureFile, snapshot.signature);
+  return snapshot.bytes.length;
+}
+
+/** Import the staged OpenCode snapshot in the same result shape as a provider leg. */
+function ingestStagedOpencode(dbModule, source, stage) {
+  const result = syncOpencodeSessions(dbModule, {
+    dbPath: path.join(stage, "opencode.db"),
+    source: source.id,
+    originKey: sourceOriginKey(source),
+    activeWindowMs: REMOTE_ACTIVE_WINDOW_MS,
+  });
+  const ids = [...result.created, ...result.updated];
+  return {
+    provider: "opencode",
+    status: "ok",
+    // Counter keys match the other legs, which is what `sumProviderResults` sums.
+    counters: {
+      imported: result.created.length,
+      skipped: result.skipped,
+      backfilled: 0,
+      errors: result.errors,
+      sessions_seen: result.seen,
+      // Every session in the snapshot is this source's unless another source
+      // owns it, so all of those count: only the ones a sync wrote would read
+      // as "0 sessions" as soon as the store stopped changing.
+      sessions_tagged: result.seen - result.excluded.length,
+      sessions_excluded: result.excluded.length,
+      subagent_files_excluded: 0,
+      excluded_ids: result.excluded.slice(0, 50),
+    },
+    ids,
+    preExisting: new Set(result.updated),
+  };
+}
+
+/**
+ * Stamp magpie's per-model token usage onto this source's Antigravity
+ * sessions. Antigravity's summary store has no token counts; magpie, the local
+ * gateway those sessions ran through, keeps them per session id.
+ */
+async function fetchMagpieSessions(source, bin) {
+  // `~/…` is the login user's home on that machine; only its shell knows it.
+  const program = bin.startsWith("~/")
+    ? `"$HOME"/${shellQuoteArg(bin.slice(2))}`
+    : shellQuoteArg(bin);
+  const result = await runSshCapture(source, `${program} ${MAGPIE_SESSIONS_ARGS.join(" ")}`, {
+    timeoutMs: MAGPIE_TIMEOUT_MS,
+    maxBytes: MAGPIE_MAX_BYTES,
+  });
+  if (result.code !== 0) {
+    throw new Error(`magpie failed (exit ${result.code}): ${remoteFailureDetail(result.stderr)}`);
+  }
+  return result.stdout.toString("utf8");
+}
+
+async function applyMagpieUsage(dbModule, source, bin) {
+  const json = await fetchMagpieSessions(source, bin);
+  // The list belongs to the settings it was requested under.
+  assertSourceConfiguration(dbModule, source);
+  const originKey = sourceOriginKey(source);
+  const usage = syncMagpieUsage(dbModule, {
+    json,
+    isOwned: (row) => isOwnedBySource(row, source, originKey),
+  });
+  return { status: "ok", sessions_updated: usage.sessions };
+}
+
+/**
+ * Read a source's gateways with one read-only program over ssh. The program
+ * answers for each gateway by itself, so one that is down does not hide the
+ * others.
+ */
+async function readRemoteGateways(source, requests) {
+  if (requests.some(({ port, period }) => !Number.isInteger(port) || !PERIODS.has(period))) {
+    throw new Error("Invalid gateway request");
+  }
+  const specs = requests.map(({ port, period }) => `${port}:${period}`);
+  const result = await runSshCapture(source, `python3 - ${specs.join(" ")}`, {
+    input: REMOTE_GATEWAY_SCRIPT,
+    timeoutMs: GATEWAY_TIMEOUT_MS,
+    maxBytes: GATEWAY_MAX_BYTES,
+  });
+  if (result.code === 127) {
+    throw unavailableError("python3 is not installed on the remote machine");
+  }
+  if (result.code !== 0) {
+    throw new Error(
+      `Gateway usage read failed (exit ${result.code}): ${remoteFailureDetail(result.stderr)}`
+    );
+  }
+  return parseGatewayCapture(result.stdout.toString("utf8"));
 }
 
 /**
@@ -2055,6 +2386,11 @@ async function syncSource(dbModule, source, opts = {}) {
           providerStates.agy || null,
           source.id
         );
+        // The OpenCode collector is optional; its state has its own column and
+        // is only written while the collector is part of this sync.
+        if (providerStates.opencode) {
+          stmts.setRemoteSourceOpencodeStatus.run(providerStates.opencode, source.id);
+        }
       } else {
         stmts.setRemoteSourceStatus.run(status, reportedError, source.id);
       }
@@ -2080,9 +2416,10 @@ async function syncSource(dbModule, source, opts = {}) {
   try {
     emitStatus("syncing", null, providerStates);
 
+    const importProvider = opts.importProvider || importMirroredProvider;
     for (const provider of REMOTE_PROVIDERS) {
       try {
-        results[provider] = await importMirroredProvider(dbModule, source, provider, {
+        results[provider] = await importProvider(dbModule, source, provider, {
           onProgress,
           broadcast,
           full,
@@ -2100,7 +2437,97 @@ async function syncSource(dbModule, source, opts = {}) {
       emitStatus("syncing", null, providerStates);
     }
 
-    const successful = REMOTE_PROVIDERS.filter((provider) => results[provider]?.status === "ok");
+    // Optional second Codex home on the same machine (another OS user's CLI
+    // install). It mirrors into its own tree and folds into this source's
+    // Codex result, so the main home's import stands when the second one fails.
+    const codexAltHome = source.remote_codex_home_alt
+      ? String(source.remote_codex_home_alt).trim()
+      : null;
+    if (codexAltHome) {
+      try {
+        results.codex = foldCodexLegs(
+          results.codex,
+          await importProvider(dbModule, source, "codex", {
+            onProgress,
+            broadcast,
+            full,
+            homeOverride: codexAltHome,
+            stage: stagingDir(source.id, "codex", "alt"),
+          })
+        );
+      } catch (err) {
+        if (err?.code === "SOURCE_CHANGED") throw err;
+        // A configured home that cannot be read is a setup error, not a
+        // provider this machine merely lacks.
+        const error = (err?.message || String(err)).slice(0, 500);
+        results.codex = foldCodexLegs(results.codex, {
+          provider: "codex",
+          status: "error",
+          error: `second Codex home (${codexAltHome}): ${error}`,
+        });
+      }
+      providerStates.codex = results.codex.state;
+      emitStatus("syncing", null, providerStates);
+    }
+
+    // Optional collectors. OpenCode reports like a provider leg, with its own
+    // durable status; magpie only attaches usage to this source's Antigravity
+    // sessions, so its outcome never changes any provider's status.
+    const opencodeHome = source.remote_opencode_home
+      ? String(source.remote_opencode_home).trim()
+      : null;
+    if (opencodeHome) {
+      providerStates.opencode = "syncing";
+      try {
+        const stage = opencodeStageDir(source.id);
+        await mirrorOpencodeSnapshot(source, opencodeHome, stage);
+        // The snapshot belongs to the settings it was requested under.
+        assertSourceConfiguration(dbModule, source);
+        results.opencode = ingestStagedOpencode(dbModule, source, stage);
+        providerStates.opencode = "ok";
+      } catch (err) {
+        if (err?.code === "SOURCE_CHANGED") throw err;
+        const error = (err?.message || String(err)).slice(0, 500);
+        const status = err?.code === "UNAVAILABLE" ? "unavailable" : "error";
+        results.opencode = { provider: "opencode", status, error, ids: [], preExisting: new Set() };
+        providerStates.opencode = status;
+      }
+      emitStatus("syncing", null, providerStates);
+    }
+    const magpieBin = source.remote_magpie_bin ? String(source.remote_magpie_bin).trim() : null;
+    let magpieResult = null;
+    if (magpieBin) {
+      try {
+        magpieResult = await applyMagpieUsage(dbModule, source, magpieBin);
+      } catch (err) {
+        if (err?.code === "SOURCE_CHANGED") throw err;
+        magpieResult = { status: "error", error: (err?.message || String(err)).slice(0, 500) };
+      }
+    }
+
+    // The machine's gateways meter every request their agents make. Their rows
+    // stand in for token usage read from transcripts on the Analytics page.
+    const gatewayPorts = gatewayUsageEnabled()
+      ? parseGatewayPorts(source.remote_magpie_gateways)
+      : [];
+    let gatewaysResult = null;
+    if (gatewayPorts?.length) {
+      try {
+        gatewaysResult = await syncGatewayUsage(dbModule, {
+          source: source.id,
+          gateways: gatewayPorts,
+          read: (requests) => readRemoteGateways(source, requests),
+          assertCurrent: () => assertSourceConfiguration(dbModule, source),
+        });
+      } catch (err) {
+        if (err?.code === "SOURCE_CHANGED") throw err;
+        gatewaysResult = { status: "error", error: (err?.message || String(err)).slice(0, 500) };
+      }
+    }
+
+    const successful = [...REMOTE_PROVIDERS, ...COLLECTOR_PROVIDERS].filter(
+      (provider) => results[provider]?.status === "ok"
+    );
     const result = sumProviderResults(results);
     if (successful.length === 0) {
       const detail = REMOTE_PROVIDERS.map(
@@ -2108,6 +2535,8 @@ async function syncSource(dbModule, source, opts = {}) {
       ).join(" | ");
       throw new Error(detail);
     }
+    if (magpieResult) result.magpie = magpieResult;
+    if (gatewaysResult) result.magpie_gateways = gatewaysResult;
 
     const now = new Date().toISOString();
     assertSourceConfiguration(dbModule, source);
@@ -2165,7 +2594,7 @@ async function syncSource(dbModule, source, opts = {}) {
     return result;
   } catch (err) {
     const message = (err?.message || String(err)).slice(0, 500);
-    for (const provider of REMOTE_PROVIDERS) {
+    for (const provider of [...REMOTE_PROVIDERS, "opencode"]) {
       if (providerStates[provider] === "syncing") providerStates[provider] = "error";
     }
     emitStatus("error", message, providerStates);
@@ -2223,6 +2652,7 @@ module.exports = {
   publishMirroredTree,
   sourceConfigurationMatches,
   stagingDir,
+  opencodeStageDir,
   remoteProjectsPath,
   stagedSessionIds,
   reconcileRemoteSessionStatus,

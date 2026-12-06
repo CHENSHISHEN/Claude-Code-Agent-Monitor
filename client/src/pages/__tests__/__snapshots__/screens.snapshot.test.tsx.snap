@@ -13794,7 +13794,7 @@ exports[`screen snapshots > Settings 1`] = `
             <span
               class="mt-1 block text-xs leading-relaxed text-gray-500"
             >
-              Combine Claude Code, Cursor, Codex, and Antigravity data.
+              Combine Claude Code, Cursor, Codex, Antigravity, and OpenCode data.
             </span>
           </button>
         </div>
@@ -15775,7 +15775,7 @@ exports[`screen snapshots > Settings 1`] = `
         <p
           class="text-xs text-gray-500 mb-4"
         >
-          Collect Claude Code, Codex, and Antigravity usage from other machines over SSH - e.g. a dev box or cloud VM you drive over SSH while running this dashboard locally. Authentication uses your own SSH setup (~/.ssh/config, keys, agent); no passwords are stored here.
+          Collect Claude Code, Codex, Antigravity, and OpenCode usage from other machines over SSH - e.g. a dev box or cloud VM you drive over SSH while running this dashboard locally. Authentication uses your own SSH setup (~/.ssh/config, keys, agent); no passwords are stored here.
         </p>
         <p
           class="text-[11px] text-gray-600 italic mb-4 leading-snug"
@@ -16072,7 +16072,7 @@ exports[`screen snapshots > Settings 1`] = `
           <p
             class="text-xs text-gray-600 mt-1"
           >
-            Add a machine you reach over SSH to pull its Claude Code, Codex, and Antigravity usage in.
+            Add a machine you reach over SSH to pull its Claude Code, Codex, Antigravity, and OpenCode usage in.
           </p>
         </div>
       </div>

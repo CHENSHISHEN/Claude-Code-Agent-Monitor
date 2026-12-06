@@ -359,6 +359,7 @@ describe("cost snapshot", () => {
       null,
       null,
       null,
+      null,
       1
     );
     db.prepare(
@@ -419,7 +420,7 @@ describe("cost snapshot", () => {
 
   it("snapshots read-only and splits local from source changes on compare", () => {
     const src = uid("src");
-    stmts.insertRemoteSource.run(src, "Box", "u@box", null, null, null, null, null, null, 1);
+    stmts.insertRemoteSource.run(src, "Box", "u@box", null, null, null, null, null, null, null, 1);
     const loc = uid("loc");
     const rem = uid("rem");
     const still = uid("still");

@@ -9,6 +9,7 @@ const { parseSources } = require("../lib/source-filter");
 const { parseProviders } = require("../lib/provider-filter");
 const scoped = require("../lib/scoped-stats");
 const { parseTimeRange } = require("../lib/time-range");
+const { gatewayUsageEnabled, gatewayUsageStatus } = require("../lib/gateway-usage");
 
 const { calculateProviderCost } = require("./pricing");
 
@@ -199,6 +200,10 @@ router.get("/", async (req, res, next) => {
     overview,
     agents_by_status: Object.fromEntries(agentsByStatus.map((r) => [r.status, r.count])),
     sessions_by_status: Object.fromEntries(sessionsByStatus.map((r) => [r.status, r.count])),
+    // Which token usage in this scope comes from gateways, and how fresh that is.
+    ...(gatewayUsageEnabled()
+      ? { gateway_usage: gatewayUsageStatus({ db, stmts }, sources, providers) }
+      : {}),
   });
 });
 

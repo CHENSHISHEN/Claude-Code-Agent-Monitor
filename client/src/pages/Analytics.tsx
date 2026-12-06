@@ -89,6 +89,8 @@
  *   test selection.
  * - `DonutChart` (function) — top-level declaration that helps orient code review and focused test
  *   selection.
+ * - `GatewayUsageNote` (function) — top-level declaration that helps orient code review and focused
+ *   test selection.
  * - `Heatmap` (function) — top-level declaration that helps orient code review and focused test
  *   selection.
  * - `RANGE_PRESETS` (variable) — top-level declaration that helps orient code review and focused
@@ -298,7 +300,7 @@ import {
   type ProviderScope,
   type DataScope,
 } from "../lib/dataScope";
-import { fmt, fmtCost, fmtCostFull, formatModelName } from "../lib/format";
+import { fmt, fmtCost, fmtCostFull, formatModelName, formatTime } from "../lib/format";
 import { Tip } from "../components/Tip";
 import { CostEstimateInfo } from "../components/CostCoverage";
 import { PaginatedLegend } from "../components/PaginatedLegend";
@@ -1929,6 +1931,59 @@ function TokenWorkbench({
   );
 }
 
+// ── Gateway usage note ────────────────────────────────────────────────────────
+
+/**
+ * One line under the stat pills: which sources' token usage is read from their
+ * magpie gateways rather than from transcripts, and when they were last read.
+ * A source whose read failed or is overdue is named in red, with the reason: the
+ * page then shows its last copy, which may lag.
+ */
+function GatewayUsageNote({ usage }: { usage: NonNullable<AnalyticsData["gateway_usage"]> }) {
+  const { t } = useTranslation("analytics");
+  // Only this machine is unnamed; a remote source without a name is its id.
+  const name = (source: NonNullable<AnalyticsData["gateway_usage"]>["sources"][number]) =>
+    source.label || (source.source === "local" ? t("gatewayUsageThisMachine") : source.source);
+  const when = (iso: string) => formatTime(iso);
+  // How a language separates the items of a list is the language's to say.
+  const listSeparator = t("gatewayUsageListSeparator");
+  const detailSeparator = t("gatewayUsageDetailSeparator");
+  const lagging = usage.sources.filter((source) => source.stale);
+  if (!lagging.length) {
+    // The last read is the newest one across the sources in scope.
+    const reads = usage.sources.flatMap((source) =>
+      source.last_sync_at ? [source.last_sync_at] : []
+    );
+    const latest = reads.sort()[reads.length - 1];
+    return (
+      <p className="text-sm text-gray-400">
+        {t("gatewayUsage", {
+          sources: usage.sources.map(name).join(listSeparator),
+          when: latest ? when(latest) : "",
+        })}
+      </p>
+    );
+  }
+  return (
+    <p className="text-sm text-red-300">
+      {t("gatewayUsageStale", {
+        detail: lagging
+          .map((source) =>
+            source.error
+              ? t("gatewayUsageFailed", { source: name(source), error: source.error })
+              : source.last_sync_at
+                ? t("gatewayUsageLate", {
+                    source: name(source),
+                    when: when(source.last_sync_at),
+                  })
+                : t("gatewayUsageNeverRead", { source: name(source) })
+          )
+          .join(detailSeparator),
+      })}
+    </p>
+  );
+}
+
 // ── Main page ─────────────────────────────────────────────────────────────────
 
 /**
@@ -2509,6 +2564,7 @@ export function Analytics() {
               {t("estimatedTokenDates", { tokens: data.estimated_tokens.toLocaleString() })}
             </p>
           )}
+          {data.gateway_usage?.applies && <GatewayUsageNote usage={data.gateway_usage} />}
           {/* Range-aware activity charts and the optional annual calendar. */}
           {activeTab !== "tokens" && (
             <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

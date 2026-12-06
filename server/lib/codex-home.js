@@ -52,8 +52,10 @@ function findCompressedCodexRollouts(home, to) {
         continue;
       }
       if (!entry.isFile()) continue;
+      // A rollout Codex resumed names a second uuid after the thread's
+      // (`...-<thread>_<segment>.jsonl.zst`); both belong to that thread.
       const match =
-        /^rollout-(\d{4}-\d{2}-\d{2})T.*-([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})\.jsonl\.zst$/i.exec(
+        /^rollout-(\d{4}-\d{2}-\d{2})T.*-([a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})(?:_[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12})?\.jsonl\.zst$/i.exec(
           entry.name
         );
       if (!match || (latestFilenameDate && match[1] > latestFilenameDate)) continue;

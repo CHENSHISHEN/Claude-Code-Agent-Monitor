@@ -1131,8 +1131,9 @@ export interface Session {
   source?: string;
   /** Product that created this session. Historical records default to Claude;
    *  Codex rollouts are marked `codex` and use the GPT price card; sessions
-   *  mirrored from the Antigravity summary store are marked `agy`. */
-  provider?: "claude" | "cursor" | "codex" | "agy";
+   *  mirrored from the Antigravity summary store are marked `agy`; sessions
+   *  collected from a remote OpenCode store are marked `opencode`. */
+  provider?: "claude" | "cursor" | "codex" | "agy" | "opencode";
   /** Compact latest task progress attached to Sessions-list rows. Null when the
    * provider never emitted task/checklist/plan state. */
   todo_summary?: SessionTodoSummary | null;
@@ -1605,6 +1606,33 @@ export interface Analytics {
   agents_by_status: Record<string, number>;
   /** Session count keyed by `SessionStatus` value. */
   sessions_by_status: Record<string, number>;
+  /**
+   * Which sources' token usage is read from their magpie gateways rather than
+   * from transcripts, and when each was last read. Absent while
+   * `DASHBOARD_GATEWAY_USAGE=0`.
+   */
+  gateway_usage?: {
+    /** True when at least one (source, provider) pair in scope is read from a gateway. */
+    applies: boolean;
+    /** True when a source's last read failed or is overdue, so its numbers may lag. */
+    stale: boolean;
+    /** The sources in scope that are read from a gateway. */
+    sources: Array<{
+      /** Source id, or `local` for this machine. */
+      source: string;
+      /** Display name of a remote source; null for this machine. */
+      label: string | null;
+      status: "ok" | "error";
+      /** True when the last read failed or is overdue. */
+      stale: boolean;
+      /** ISO time of the last successful read, or null before the first one. */
+      last_sync_at: string | null;
+      /** Why the last read failed, or null. */
+      error: string | null;
+      /** How many gateways the source names. */
+      gateways: number;
+    }>;
+  };
 }
 
 // ───── Pricing & cost model ─────

@@ -341,6 +341,8 @@ export function statusFromEventType(type: string): "working" | "waiting" | "comp
     case "codex_user_message":
     case "codex_task_started":
     case "codex_tool_call":
+    case "opencode_user_message":
+    case "opencode_tool_call":
       return "working";
     // A tool returned. "waiting" (not "completed") because more activity
     // usually follows within the same turn. Codex reports the same moment
