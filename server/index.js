@@ -1230,7 +1230,9 @@ function startCodexSessionSync(broadcast) {
             // a transient read error would clear the marker and the file's
             // tool calls would stay unindexed until it next grew).
             const toolResult = selectLiveTranscripts.ownWrites(() =>
-              ingestCodexToolEvents(transcriptPath)
+              ingestCodexToolEvents(transcriptPath, {
+                liveTranscripts: selectLiveTranscripts(rolloutProbe, transcriptPath, stat),
+              })
             );
             publish(toolResult);
             if (toolResult?.failed) {
