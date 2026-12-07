@@ -4,6 +4,8 @@
  * direct clone) after a non-destructive fetch. Branch- and fork-aware:
  * picks the right remote, recognises feature-branch checkouts, and shapes
  * manual_command so it actually closes the gap for the user's situation.
+ * Also owns the DASHBOARD_UPDATE_CHECK switch: the predicate that turns every
+ * automatic check off and the payload served in its place.
  * @author Son Nguyen <hoangson091104@gmail.com>
  */
 
@@ -17,6 +19,16 @@ const DEFAULT_ROOT = path.join(__dirname, "..", "..");
 // Standard convention for fork workflows: "upstream" points at the canonical
 // repo, "origin" points at the user's fork. Prefer upstream when both exist.
 const REMOTE_PRIORITY = ["upstream", "origin"];
+
+/**
+ * True when automatic update checks are switched off with
+ * DASHBOARD_UPDATE_CHECK=0|false|off. Read on every call so a `.env` loaded
+ * during startup is honoured. A manual check (POST /api/updates/check) ignores it.
+ */
+function isUpdateCheckDisabled() {
+  const v = process.env.DASHBOARD_UPDATE_CHECK;
+  return v === "0" || v === "false" || v === "off";
+}
 
 // `env: gitSafeEnv()` is load-bearing, not hygiene. If this process was started
 // from a git hook (or anything else mid-git-operation), GIT_DIR / GIT_INDEX_FILE
@@ -268,4 +280,24 @@ async function getUpdatesStatus(gitRoot = DEFAULT_ROOT, options = {}) {
   };
 }
 
-module.exports = { getUpdatesStatus, DEFAULT_ROOT };
+/**
+ * What GET /api/updates/status returns while automatic checks are disabled:
+ * the same variant shape as getUpdatesStatus, answered from the filesystem
+ * alone so a page load never starts a (possibly slow) git fetch.
+ *
+ * @param {string} [gitRoot]
+ * @returns {object}
+ */
+function disabledUpdateStatus(gitRoot = DEFAULT_ROOT) {
+  const root = path.resolve(gitRoot);
+  return {
+    git_repo: fs.existsSync(path.join(root, ".git")),
+    update_available: false,
+    update_check_disabled: true,
+    repo_root: root,
+    message:
+      "Update checks are disabled (DASHBOARD_UPDATE_CHECK). POST /api/updates/check still runs a check on request.",
+  };
+}
+
+module.exports = { getUpdatesStatus, isUpdateCheckDisabled, disabledUpdateStatus, DEFAULT_ROOT };

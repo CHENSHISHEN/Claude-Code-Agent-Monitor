@@ -3443,7 +3443,7 @@ function createOpenApiSpec() {
                     type: "object",
                     additionalProperties: true,
                     description:
-                      "Includes git_repo, update_available, commits_behind, remote_ref, local_sha, remote_sha, manual_command, and optional error/message fields.",
+                      "Includes git_repo, update_available, commits_behind, remote_ref, local_sha, remote_sha, manual_command, and optional error/message fields. With DASHBOARD_UPDATE_CHECK set to 0, false, or off this endpoint instead returns git_repo, update_available: false, update_check_disabled: true, and a message, without running git.",
                   },
                 },
               },

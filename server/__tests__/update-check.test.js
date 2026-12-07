@@ -1,7 +1,8 @@
 /**
- * @file Branch- and fork-aware tests for getUpdatesStatus(). Each scenario
- * injects a fake git runner that returns canned output for the handful of
- * read-only queries the module makes, so the suite asserts the real
+ * @file Branch- and fork-aware tests for getUpdatesStatus(), plus the
+ * DASHBOARD_UPDATE_CHECK switch and the disabled payload it serves instead.
+ * Each scenario injects a fake git runner that returns canned output for the
+ * handful of read-only queries the module makes, so the suite asserts the real
  * branch/fork/detached-HEAD logic without ever spawning git.
  *
  * These tests deliberately create NO git repositories and run NO git commands.
@@ -22,7 +23,11 @@ const fs = require("fs");
 const os = require("os");
 const path = require("path");
 
-const { getUpdatesStatus } = require("../lib/update-check");
+const {
+  getUpdatesStatus,
+  isUpdateCheckDisabled,
+  disabledUpdateStatus,
+} = require("../lib/update-check");
 
 /**
  * Builds a fake `execGit`. `responses` maps a joined argv to its stdout; an
@@ -242,5 +247,39 @@ describe("getUpdatesStatus — fetch failure", () => {
     assert.equal(result.canonical_remote, "origin");
     assert.ok(result.fetch_error);
     assert.match(result.message, /Could not reach origin/);
+  });
+});
+
+describe("DASHBOARD_UPDATE_CHECK", () => {
+  const previous = process.env.DASHBOARD_UPDATE_CHECK;
+
+  after(() => {
+    if (previous === undefined) delete process.env.DASHBOARD_UPDATE_CHECK;
+    else process.env.DASHBOARD_UPDATE_CHECK = previous;
+  });
+
+  it("isUpdateCheckDisabled is true only for 0, false, or off", () => {
+    for (const value of ["0", "false", "off"]) {
+      process.env.DASHBOARD_UPDATE_CHECK = value;
+      assert.equal(isUpdateCheckDisabled(), true, `DASHBOARD_UPDATE_CHECK=${value}`);
+    }
+    for (const value of [undefined, "", "1", "no"]) {
+      if (value === undefined) delete process.env.DASHBOARD_UPDATE_CHECK;
+      else process.env.DASHBOARD_UPDATE_CHECK = value;
+      assert.equal(isUpdateCheckDisabled(), false, `DASHBOARD_UPDATE_CHECK=${value}`);
+    }
+  });
+
+  it("disabledUpdateStatus keeps the status shape and consults only the filesystem", () => {
+    const disabled = disabledUpdateStatus(repoRoot);
+
+    assert.equal(disabled.git_repo, true);
+    assert.equal(disabled.update_available, false);
+    assert.equal(disabled.update_check_disabled, true);
+    assert.equal(disabled.repo_root, path.resolve(repoRoot));
+    assert.equal(disabled.fetch_error, undefined);
+    assert.equal(disabled.remote_ref, undefined);
+    assert.equal(disabled.manual_command, undefined);
+    assert.equal(disabledUpdateStatus(path.join(tmpDir, "missing")).git_repo, false);
   });
 });

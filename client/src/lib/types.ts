@@ -1962,6 +1962,12 @@ export interface UpdateStatusPayload {
   /** True when `local_sha` is behind `remote_sha` on the canonical remote.
    *  Drives whether the "Update available" call-to-action is shown. */
   update_available: boolean;
+  /** True when automatic update checks are switched off with
+   *  DASHBOARD_UPDATE_CHECK (0 / false / off). GET /api/updates/status then
+   *  answers with only this flag, the two booleans above, `repo_root` and a
+   *  `message` - no ref, SHA or command is resolved, because no git command
+   *  runs - until a manual check replaces the status. */
+  update_check_disabled?: boolean;
   /** Absolute path to the detected git repository root. Example:
    *  `"/Users/dev/Claude-Code-Agent-Monitor"`. */
   repo_root?: string;

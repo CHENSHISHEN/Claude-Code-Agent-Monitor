@@ -52,6 +52,7 @@
   "updateAvailable": "Update available",
   "upToDate": "Up to date",
   "checkFailed": "Update check failed",
+  "updatesDisabled": "Update checks disabled",
   "switchLanguage": "Switch to {{language}}",
   "languageNames": {
     "en": "English",

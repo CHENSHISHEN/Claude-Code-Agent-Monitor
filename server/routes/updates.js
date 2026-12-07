@@ -5,7 +5,11 @@
  */
 
 const { Router } = require("express");
-const { getUpdatesStatus } = require("../lib/update-check");
+const {
+  getUpdatesStatus,
+  isUpdateCheckDisabled,
+  disabledUpdateStatus,
+} = require("../lib/update-check");
 
 const router = Router();
 
@@ -16,7 +20,14 @@ function updateStatusProvider(req) {
 
 router.get("/status", async (req, res) => {
   try {
-    const status = await updateStatusProvider(req)();
+    const provider = updateStatusProvider(req);
+    // A page load calls this endpoint, so with DASHBOARD_UPDATE_CHECK switched
+    // off it answers at once without running git. A manual check (POST /check)
+    // still runs, and an injected provider still decides its own result.
+    const status =
+      provider === getUpdatesStatus && isUpdateCheckDisabled()
+        ? disabledUpdateStatus()
+        : await provider();
     res.json(status);
   } catch (err) {
     res.status(500).json({

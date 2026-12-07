@@ -3,12 +3,7 @@
  * @author Son Nguyen <hoangson091104@gmail.com>
  */
 
-const { getUpdatesStatus } = require("./lib/update-check");
-
-function isUpdateCheckDisabled() {
-  const v = process.env.DASHBOARD_UPDATE_CHECK;
-  return v === "0" || v === "false" || v === "off";
-}
+const { getUpdatesStatus, isUpdateCheckDisabled } = require("./lib/update-check");
 
 function intervalMs() {
   const n = Number.parseInt(process.env.DASHBOARD_UPDATE_CHECK_INTERVAL_MS || "", 10);

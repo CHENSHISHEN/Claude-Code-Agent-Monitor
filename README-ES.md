@@ -619,7 +619,7 @@ flowchart LR
 | `DASHBOARD_PORT` | `4820` | Puerto del servidor Express. |
 | `CLAUDE_DASHBOARD_PORT` | sin definir (descubrimiento) | Anulación explícita del puerto del handler de hooks; se puede conservar al instalar con `--dashboard-port N`. |
 | `NODE_ENV` | `development` | Usa `production` para servir el cliente compilado. |
-| `DASHBOARD_UPDATE_CHECK` | enabled | Configura `0`, `false` u `off` para desactivar las comprobaciones programadas del upstream. |
+| `DASHBOARD_UPDATE_CHECK` | enabled | Configura `0`, `false` u `off` para desactivar todas las comprobaciones automáticas del upstream. Se desactivan las programadas y la que ejecuta una pestaña del dashboard al cargarse. Las comprobaciones manuales siguen funcionando. |
 | `DASHBOARD_UPDATE_CHECK_INTERVAL_MS` | `300000` | Intervalo de actualización, mínimo 60,000 ms. **Comprobar ahora** sigue disponible. |
 | `DASHBOARD_STALE_MINUTES` | `180` | Inactividad necesaria para que una sesión activa o En espera pase a abandonada. El watchdog lo aplica y el mantenimiento se ejecuta cada cuarto de este valor, acotado entre 60 segundos y 5 minutos. |
 | `DASHBOARD_WORKING_IDLE_SECONDS` | `120` | Recupera una cancelación con Esc sin marcador cuando no avanza ninguna herramienta, hook o actividad de transcripción. Los valores menores reaccionan antes, pero pueden clasificar brevemente turnos silenciosos largos. La actividad nueva lo corrige. Cursor usa la misma regla. |
@@ -1445,14 +1445,14 @@ Un solo cheque es barato (`git fetch <remote> --prune` contra el remoto canónic
 | Superficie | Comportamiento |
 | --- | --- |
 | **Modal** (`client/src/components/UpdateNotifier.tsx`) | Se abre cuando hay un nuevo `remote_sha` disponible. Muestra los commits de retraso, la referencia seguida, una nota opcional sobre la rama o el fork, el comando exacto y **Copiar comando**, **Comprobar ahora** y **Descartar**. Escape o un clic en el fondo lo descartan. El descarte se vincula al SHA en `localStorage`, por lo que un SHA nuevo vuelve a abrirlo. |
-| **Botón de la barra lateral** (`client/src/components/Sidebar.tsx`) | Siempre está visible. El verde indica retraso y el ámbar un fallo de fetch. Al hacer clic se borra el descarte y se llama a `POST /api/updates/check`. |
+| **Botón de la barra lateral** (`client/src/components/Sidebar.tsx`) | Siempre está visible. El verde indica retraso y el ámbar un fallo de fetch. Al hacer clic se borra el descarte y se llama a `POST /api/updates/check`.Mientras las comprobaciones automáticas están desactivadas, muestra **Búsqueda desactivada** hasta que se ejecuta una comprobación. |
 | **Terminal del servidor** | Imprime un comando enmarcado cuando el estado pasa de actualizado a retrasado, también para usuarios sin interfaz. |
 
 ### Superficie de la API
 
 | Punto final | Propósito |
 | --- | --- |
-| `GET /api/updates/status` | Comprobación de lectura única: ejecuta `git fetch` contra el remoto canónico, compara HEAD con su rama predeterminada, devuelve el payload. |
+| `GET /api/updates/status` | Comprobación de lectura única: ejecuta `git fetch` contra el remoto canónico, compara HEAD con su rama predeterminada, devuelve el payload.Con `DASHBOARD_UPDATE_CHECK` establecido en `0`, `false` u `off`, devuelve de inmediato el payload de desactivación que aparece abajo, sin ejecutar git. |
 | `POST /api/updates/check` | La misma comprobación, pero también transmite `update_status` a través de WebSocket para que todos los clientes conectados se actualicen al mismo tiempo. |
 
 Ambos extremos devuelven la misma forma de carga útil:
@@ -1479,6 +1479,20 @@ Ambos extremos devuelven la misma forma de carga útil:
 
 `situación` es una de `tracking_canonical` (clon típico en la rama predeterminada, `git pull --ff-only` funciona), `fork_or_diverged_tracking` (el nombre de la rama local coincide con el canónico, pero rastrea una ubicación remota diferente, `git fetch <remote> && git merge --ff-only <ref>`), `feature_branch` (fuera de la rama predeterminada, solo se busca, la integración queda a cargo del usuario) o `detached_head`.
 
+Con `DASHBOARD_UPDATE_CHECK` establecido en `0`, `false` u `off`, una pestaña del dashboard ya no inicia una comprobación al cargarse. `GET /api/updates/status` responde de inmediato, sin ejecutar git, y el botón de la barra lateral muestra **Búsqueda desactivada** hasta que se ejecuta una comprobación.
+
+```json
+{
+  "git_repo": true,
+  "update_available": false,
+  "update_check_disabled": true,
+  "repo_root": "/Users/you/Claude-Code-Agent-Monitor",
+  "message": "Update checks are disabled (DASHBOARD_UPDATE_CHECK). POST /api/updates/check still runs a check on request."
+}
+```
+
+`POST /api/updates/check` ignora este ajuste, así que las comprobaciones manuales siguen funcionando. Están disponibles en los botones **Comprobar ahora** y **Buscar actualizaciones**, en `ccam updates check` y en la herramienta MCP `dashboard_check_for_updates`.
+
 ### Lo que está intencionalmente **No** aquí
 
 No hay `POST /api/updates/apply` y no hay asistente de reinicio automático, por diseño. Actualizarse automáticamente un proceso desde dentro de sí mismo es poco fiable sin un supervisor externo: `npm run dev` (concurrentemente), `npm start`, `pm2`, `systemd`, `launchd` y Docker requieren diferentes lógica de reinicio, y los fallos de `git pull` / `npm install` en un servidor en peligro de muerte no tienen un camino de desinstalación limpio. La detección solo mantiene el comportamiento predecible en todos los supervisores, todos los sistemas operativos y todos los estados de la rama, mientras aún cierra la brecha de información de "¿cuándo necesito realizar una extracción?"; el usuario es el dueño de la actualización real en su propia shell.
@@ -1487,7 +1501,7 @@ No hay `POST /api/updates/apply` y no hay asistente de reinicio automático, por
 
 | Env Var | Valor predeterminado | Notas |
 | --- | --- | --- |
-| `DASHBOARD_UPDATE_CHECK` | habilitado | Establecido en `0` / `false` / `off` para deshabilitar por completo el programador. |
+| `DASHBOARD_UPDATE_CHECK` | habilitado | Establecido en `0` / `false` / `off` para desactivar todas las comprobaciones automáticas. Afecta al programador y a `GET /api/updates/status` al cargar la página. `POST /api/updates/check` se sigue ejecutando. |
 | `DASHBOARD_UPDATE_CHECK_INTERVAL_MS` | `300000` (5 min) | Intervalo entre las comprobaciones automáticas. El piso es de 60 000 ms, los valores inferiores están atornillados. |
 
 ---

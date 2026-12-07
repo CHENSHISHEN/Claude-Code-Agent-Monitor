@@ -8481,7 +8481,7 @@ paths:
       tags:
         - Updates
       summary: Check whether the dashboard git checkout is behind origin
-      description: 'Reports whether the dashboard''s own git checkout is behind its upstream remote, so a user can pull and restart manually (the dashboard never self-restarts). The response is a variant object: when it IS a git checkout it includes `git_repo: true`, `repo_root`, `update_available`, `commits_behind`, `remote_ref`, `local_sha`, `remote_sha`, and a copy-pasteable `manual_command`; when it is NOT a git checkout (e.g. an npm/tarball install) it returns `git_repo: false` with a `message` and no diff fields. Read-only — this only inspects git, it does not fetch destructively or modify the working tree.'
+      description: 'Reports whether the dashboard''s own git checkout is behind its upstream remote, so a user can pull and restart manually (the dashboard never self-restarts). The response is a variant object: when it IS a git checkout it includes `git_repo: true`, `repo_root`, `update_available`, `commits_behind`, `remote_ref`, `local_sha`, `remote_sha`, and a copy-pasteable `manual_command`; when it is NOT a git checkout (e.g. an npm/tarball install) it returns `git_repo: false` with a `message` and no diff fields. A dashboard tab calls this endpoint when it loads, so with `DASHBOARD_UPDATE_CHECK` set to `0`, `false`, or `off` it answers at once with `git_repo`, `update_available: false`, `update_check_disabled: true`, and a `message` — no git command runs; manual checks still do (POST /api/updates/check). Read-only — this only inspects git, it does not fetch destructively or modify the working tree.'
       operationId: getUpdatesStatus
       responses:
         '200':
@@ -8491,7 +8491,7 @@ paths:
               schema:
                 type: object
                 additionalProperties: true
-                description: Includes git_repo, update_available, commits_behind, remote_ref, local_sha, remote_sha, manual_command, and optional error/message fields.
+                description: 'Includes git_repo, update_available, commits_behind, remote_ref, local_sha, remote_sha, manual_command, and optional error/message fields. With DASHBOARD_UPDATE_CHECK set to 0, false, or off this endpoint instead returns git_repo, update_available: false, update_check_disabled: true, and a message, without running git.'
               examples:
                 updateAvailable:
                   summary: Behind origin — update available
@@ -8523,6 +8523,13 @@ paths:
                     git_repo: false
                     update_available: false
                     message: Not a git checkout — update detection is unavailable for this install.
+                disabled:
+                  summary: Automatic checks disabled by DASHBOARD_UPDATE_CHECK — no git ran
+                  value:
+                    git_repo: true
+                    update_available: false
+                    update_check_disabled: true
+                    message: Update checks are disabled (DASHBOARD_UPDATE_CHECK). POST /api/updates/check still runs a check on request.
         '500':
           description: Update status query failed
           content:
@@ -8538,7 +8545,7 @@ paths:
       tags:
         - Updates
       summary: Run an update check immediately and broadcast the result
-      description: Runs the same upstream check as GET /api/updates/status immediately and, in addition to returning the result, broadcasts it to every connected client as an `update_status` WebSocket message — so all open dashboard tabs refresh their update banner at once. The response shape is identical to GET /api/updates/status (the same git_repo / update_available / commits_behind / manual_command variant object). Read-only with respect to the working tree.
+      description: Runs the same upstream check as GET /api/updates/status immediately and, in addition to returning the result, broadcasts it to every connected client as an `update_status` WebSocket message — so all open dashboard tabs refresh their update banner at once. The response shape is identical to GET /api/updates/status (the same git_repo / update_available / commits_behind / manual_command variant object). It ignores `DASHBOARD_UPDATE_CHECK`, so it stays available when automatic checks are disabled. Read-only with respect to the working tree.
       operationId: triggerUpdatesCheck
       responses:
         '200':

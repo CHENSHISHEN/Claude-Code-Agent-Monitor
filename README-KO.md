@@ -622,7 +622,7 @@ flowchart LR
 | `DASHBOARD_PORT` | `4820` | Express server port. |
 | `CLAUDE_DASHBOARD_PORT` | 미설정(discovery) | Hook handler의 명시적 port override이며 설치 시 `--dashboard-port N`으로 영구 저장할 수 있습니다. |
 | `NODE_ENV` | `development` | 빌드된 client를 제공하려면 `production`을 사용합니다. |
-| `DASHBOARD_UPDATE_CHECK` | 활성화 | 예약 upstream 확인을 끄려면 `0`, `false`, `off`로 설정합니다. |
+| `DASHBOARD_UPDATE_CHECK` | 활성화 | `0`, `false`, `off`로 설정하면 자동 upstream 확인을 끕니다. 예약 확인과 대시보드 탭이 로드될 때 실행하는 확인을 모두 끕니다. 수동 확인은 계속 사용할 수 있습니다. |
 | `DASHBOARD_UPDATE_CHECK_INTERVAL_MS` | `300000` | 업데이트 간격이며 최솟값은 60,000 ms입니다. 수동 **Check now**는 계속 사용할 수 있습니다. |
 | `DASHBOARD_STALE_MINUTES` | `180` | active 또는 Waiting 세션이 abandoned가 되기 전 비활성 시간입니다. Watchdog이 적용하고 유지 관리는 이 값의 1/4 주기로 실행되며 60초에서 5분 사이로 제한됩니다. |
 | `DASHBOARD_WORKING_IDLE_SECONDS` | `120` | 도구, Hook, 트랜스크립트 활동이 진행하지 않을 때 마커 없는 Esc 취소를 복구합니다. 값을 낮추면 더 빨리 반응하지만 긴 무음 턴을 잠시 잘못 분류할 수 있으며, 새 활동이 자동 복구합니다. Cursor도 같은 규칙을 사용합니다. |
@@ -1454,14 +1454,14 @@ flowchart LR
 | 표면 | 동작 |
 | --- | --- |
 | **Modal** (`client/src/components/UpdateNotifier.tsx`) | 새로 사용할 수 있는 `remote_sha`가 있으면 열립니다. 뒤처진 commit 수, 추적 중인 ref, 선택적 branch/fork note, 정확한 명령, **Copy command**, **Check now**, **Dismiss**를 표시합니다. Escape 또는 backdrop으로 닫을 수 있습니다. 닫기 상태는 `localStorage`에 저장되므로 더 새로운 SHA가 생기면 다시 열립니다. |
-| **Sidebar button** (`client/src/components/Sidebar.tsx`) | 항상 표시됩니다. 녹색은 뒤처진 상태를, amber는 fetch 실패를 뜻합니다. 클릭하면 닫기 상태를 지우고 `POST /api/updates/check`를 호출합니다. |
+| **Sidebar button** (`client/src/components/Sidebar.tsx`) | 항상 표시됩니다. 녹색은 뒤처진 상태를, amber는 fetch 실패를 뜻합니다. 클릭하면 닫기 상태를 지우고 `POST /api/updates/check`를 호출합니다.자동 확인이 비활성화된 동안에는 확인이 실행될 때까지 **업데이트 확인 비활성화됨**으로 표시됩니다. |
 | **Server terminal** | 상태가 최신에서 뒤처짐으로 바뀌면 headless 사용자를 포함해 framed command를 출력합니다. |
 
 ### API 표면
 
 | 엔드포인트 | 목적 |
 | --- | --- |
-| `GET /api/updates/status` | 읽기 전용 검사: 정식 원격에 대해 `git fetch`를 실행하고, HEAD를 해당 기본 브랜치와 비교한 뒤 페이로드를 반환합니다. |
+| `GET /api/updates/status` | 읽기 전용 검사: 정식 원격에 대해 `git fetch`를 실행하고, HEAD를 해당 기본 브랜치와 비교한 뒤 페이로드를 반환합니다.`DASHBOARD_UPDATE_CHECK`가 `0`, `false` 또는 `off`로 설정되면 git을 실행하지 않고 아래의 비활성화 페이로드를 즉시 반환합니다. |
 | `POST /api/updates/check` | 동일한 검사이지만, 연결된 모든 클라이언트가 한 번에 업데이트되도록 WebSocket으로 `update_status`도 브로드캐스트합니다. |
 
 두 엔드포인트 모두 동일한 페이로드 형태를 반환합니다:
@@ -1488,6 +1488,20 @@ flowchart LR
 
 `situation`은 `tracking_canonical`(기본 브랜치의 일반적인 클론 — `git pull --ff-only`가 동작), `fork_or_diverged_tracking`(로컬 브랜치 이름은 정식 브랜치와 일치하지만 다른 원격을 추적 — `git fetch <remote> && git merge --ff-only <ref>`), `feature_branch`(기본 브랜치를 벗어남 — fetch만 수행하고 통합은 사용자에게 맡김), `detached_head` 중 하나입니다.
 
+`DASHBOARD_UPDATE_CHECK`가 `0`, `false` 또는 `off`로 설정되면 대시보드 탭이 로드될 때 더 이상 확인을 시작하지 않습니다. `GET /api/updates/status`는 git을 실행하지 않고 즉시 응답하고, 사이드바 버튼은 확인이 실행될 때까지 **업데이트 확인 비활성화됨**으로 표시됩니다.
+
+```json
+{
+  "git_repo": true,
+  "update_available": false,
+  "update_check_disabled": true,
+  "repo_root": "/Users/you/Claude-Code-Agent-Monitor",
+  "message": "Update checks are disabled (DASHBOARD_UPDATE_CHECK). POST /api/updates/check still runs a check on request."
+}
+```
+
+`POST /api/updates/check`는 이 설정을 무시하므로 수동 확인은 계속 동작합니다. **Check now** 및 **업데이트 확인** 버튼, `ccam updates check`, `dashboard_check_for_updates` MCP 도구에서 실행할 수 있습니다.
+
 ### 의도적으로 포함하지 **않은** 것
 
 설계상 `POST /api/updates/apply`도 자체 재시작 헬퍼도 없습니다. 프로세스가 내부에서 스스로를 업데이트하는 것은 외부 감독자 없이는 신뢰할 수 없습니다 — `npm run dev`(concurrently), `npm start`, `pm2`, `systemd`, `launchd`, Docker는 각각 다른 재시작 로직이 필요하고, 종료되어 가는 서버에서 `git pull` / `npm install`이 실패하면 깨끗한 롤백 경로가 없습니다. 감지 전용 방식은 모든 감독자, 모든 OS, 모든 브랜치 상태에서 동작을 예측 가능하게 유지하면서도 "언제 pull해야 하지?"라는 정보 격차를 해소합니다. 실제 업데이트는 사용자가 자신의 셸에서 직접 수행합니다.
@@ -1496,7 +1510,7 @@ flowchart LR
 
 | 환경 변수 | 기본값 | 비고 |
 | --- | --- | --- |
-| `DASHBOARD_UPDATE_CHECK` | 활성화됨 | `0` / `false` / `off`로 설정하면 스케줄러를 완전히 비활성화합니다. |
+| `DASHBOARD_UPDATE_CHECK` | 활성화됨 | `0` / `false` / `off`로 설정하면 모든 자동 확인을 끕니다. 스케줄러와 페이지 로드 시의 `GET /api/updates/status`가 해당합니다. `POST /api/updates/check`는 계속 실행됩니다. |
 | `DASHBOARD_UPDATE_CHECK_INTERVAL_MS` | `300000`(5분) | 자동 검사 사이의 간격입니다. 하한은 60 000 ms이며, 그보다 낮은 값은 하한으로 고정됩니다. |
 
 ---

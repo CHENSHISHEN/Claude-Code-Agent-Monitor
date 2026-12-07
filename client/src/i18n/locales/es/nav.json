@@ -52,6 +52,7 @@
   "updateAvailable": "Actualización disponible",
   "upToDate": "Al día",
   "checkFailed": "Error al buscar actualizaciones",
+  "updatesDisabled": "Búsqueda desactivada",
   "switchLanguage": "Cambiar a {{language}}",
   "languageNames": {
     "en": "Inglés",

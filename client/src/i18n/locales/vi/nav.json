@@ -52,6 +52,7 @@
   "updateAvailable": "Có bản cập nhật",
   "upToDate": "Đã là mới nhất",
   "checkFailed": "Kiểm tra cập nhật thất bại",
+  "updatesDisabled": "Đã tắt kiểm tra cập nhật",
   "switchLanguage": "Chuyển sang {{language}}",
   "languageNames": {
     "en": "English",

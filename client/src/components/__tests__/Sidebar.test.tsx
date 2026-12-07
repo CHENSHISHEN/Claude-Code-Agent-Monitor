@@ -28,47 +28,50 @@
  * ## Local dependency edges
  * - `../../i18n` — repository-local contract consumed by this module; review its exports before
  *   changing assumptions here.
+ * - `../../lib/eventBus` — repository-local contract consumed by this module; review its exports
+ *   before changing assumptions here.
+ * - `../../lib/types` — repository-local contract consumed by this module; review its exports
+ *   before changing assumptions here.
  * - `../Sidebar` — repository-local contract consumed by this module; review its exports before
  *   changing assumptions here.
  *
  * ## Package dependency edges
  * - `@testing-library/react` — external package boundary; keep usage within the installed version
  *   and the repository's existing adapter patterns.
- * - `@testing-library/user-event` — external package boundary; keep usage within the installed
- *   version and the repository's existing adapter patterns.
  * - `react-router` — external package boundary; keep usage within the installed version and the
  *   repository's existing adapter patterns.
  * - `vitest` — external package boundary; keep usage within the installed version and the
  *   repository's existing adapter patterns.
  *
  * ## Top-level implementation landmarks
+ * - `receiveUpdateStatus` (function) — top-level declaration that helps orient code review and
+ *   focused test selection.
  * - `renderSidebar` (function) — top-level declaration that helps orient code review and focused
  *   test selection.
  *
  * ## Named test contracts
- * - `should expose all five languages through the custom dropdown` — executable behavior named by
- *   this suite; preserve the observable contract or update the test with rationale.
  * - `should have correct navigation hrefs` — executable behavior named by this suite; preserve the
  *   observable contract or update the test with rationale.
+ * - `should name the collapsed icon button "Update checks disabled" for assistive technology` —
+ *   executable behavior named by this suite; preserve the observable contract or update the test
+ *   with rationale.
+ * - `should not render the language switcher (it lives on the Settings page)` — executable behavior
+ *   named by this suite; preserve the observable contract or update the test with rationale.
+ * - `should not render the retired product subtitle` — executable behavior named by this suite;
+ *   preserve the observable contract or update the test with rationale.
  * - `should render all navigation links` — executable behavior named by this suite; preserve the
  *   observable contract or update the test with rationale.
  * - `should render the brand name` — executable behavior named by this suite; preserve the
  *   observable contract or update the test with rationale.
- * - `should render the subtitle` — executable behavior named by this suite; preserve the observable
- *   contract or update the test with rationale.
+ * - `should say "Update checks disabled" while automatic checks are off, until a check reports` —
+ *   executable behavior named by this suite; preserve the observable contract or update the test
+ *   with rationale.
  * - `should show "Disconnected" when WebSocket is not connected` — executable behavior named by
  *   this suite; preserve the observable contract or update the test with rationale.
  * - `should show "Live" when WebSocket is connected` — executable behavior named by this suite;
  *   preserve the observable contract or update the test with rationale.
  * - `should show version number` — executable behavior named by this suite; preserve the observable
  *   contract or update the test with rationale.
- * - `should switch to Korean when Korean option is clicked` — executable behavior named by this
- *   suite; preserve the observable contract or update the test with rationale.
- * - `should switch to Vietnamese when Vietnamese option is clicked` — executable behavior named by
- *   this suite; preserve the observable contract or update the test with rationale.
- * - `should use an icon-only trigger and an unconstrained floating menu when collapsed` —
- *   executable behavior named by this suite; preserve the observable contract or update the test
- *   with rationale.
  * - `Sidebar` — executable behavior named by this suite; preserve the observable contract or update
  *   the test with rationale.
  *
@@ -196,10 +199,12 @@
  * ============================================================================= */
 
 import { beforeEach, describe, it, expect } from "vitest";
-import { render, screen } from "@testing-library/react";
+import { act, render, screen } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { Sidebar } from "../Sidebar";
 import i18n from "../../i18n";
+import { eventBus } from "../../lib/eventBus";
+import type { UpdateStatusPayload } from "../../lib/types";
 
 function renderSidebar(wsConnected: boolean, collapsed = false) {
   return render(
@@ -207,6 +212,13 @@ function renderSidebar(wsConnected: boolean, collapsed = false) {
       <Sidebar wsConnected={wsConnected} collapsed={collapsed} />
     </MemoryRouter>
   );
+}
+
+/** Deliver an update status the way useWebSocket does: as an eventBus message. */
+function receiveUpdateStatus(data: UpdateStatusPayload) {
+  act(() => {
+    eventBus.publish({ type: "update_status", data, timestamp: new Date().toISOString() });
+  });
 }
 
 describe("Sidebar", () => {
@@ -264,5 +276,29 @@ describe("Sidebar", () => {
     renderSidebar(true);
     expect(screen.queryByRole("button", { name: "English" })).not.toBeInTheDocument();
     expect(screen.queryByText("Language")).not.toBeInTheDocument();
+  });
+
+  it('should say "Update checks disabled" while automatic checks are off, until a check reports', () => {
+    renderSidebar(true);
+    expect(screen.getByRole("button", { name: "Check for updates" })).toBeInTheDocument();
+
+    // What GET /api/updates/status answers with DASHBOARD_UPDATE_CHECK switched off.
+    receiveUpdateStatus({ git_repo: true, update_available: false, update_check_disabled: true });
+    expect(screen.getByRole("button", { name: "Update checks disabled" })).toBeInTheDocument();
+
+    // A manual check's result replaces the disabled status.
+    receiveUpdateStatus({ git_repo: true, update_available: false });
+    expect(screen.getByRole("button", { name: "Up to date" })).toBeInTheDocument();
+    expect(
+      screen.queryByRole("button", { name: "Update checks disabled" })
+    ).not.toBeInTheDocument();
+  });
+
+  it('should name the collapsed icon button "Update checks disabled" for assistive technology', () => {
+    renderSidebar(true, true);
+    receiveUpdateStatus({ git_repo: true, update_available: false, update_check_disabled: true });
+    const button = screen.getByRole("button", { name: "Update checks disabled" });
+    expect(button).toHaveAttribute("title", "Update checks disabled");
+    expect(button).toBeEnabled();
   });
 });
