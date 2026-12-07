@@ -7,6 +7,14 @@ releases have no entry here.
 
 ## [Unreleased]
 
+### Changed
+
+- `DASHBOARD_UPDATE_CHECK=0` now turns off every automatic update check, not only the scheduler.
+  `GET /api/updates/status`, which a dashboard tab calls when it loads, answers at once with
+  `update_check_disabled: true` instead of running `git fetch`, and the sidebar button reads "Update
+  checks disabled" until a check runs. Manual checks still work: `POST /api/updates/check`, the
+  **Check for updates** button, `ccam updates check`, and the `dashboard_check_for_updates` MCP tool.
+
 ## [2.6.2] - 2026-12-06
 
 ### Merged from upstream

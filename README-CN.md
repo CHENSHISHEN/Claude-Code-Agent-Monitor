@@ -622,7 +622,7 @@ flowchart LR
 | `DASHBOARD_PORT` | `4820` | Express 服务器端口。 |
 | `CLAUDE_DASHBOARD_PORT` | 未设置（自动发现） | Hook Handler 使用的显式端口覆盖；可在安装时通过 `--dashboard-port N` 持久化。 |
 | `NODE_ENV` | `development` | 设为 `production` 时提供构建后的客户端。 |
-| `DASHBOARD_UPDATE_CHECK` | 已启用 | 设为 `0`、`false` 或 `off` 可禁用定时上游检查。 |
+| `DASHBOARD_UPDATE_CHECK` | 已启用 | 设为 `0`、`false` 或 `off` 可禁用自动上游检查：定时检查，以及仪表盘页面加载时执行的那一次。手动检查仍然可用。 |
 | `DASHBOARD_UPDATE_CHECK_INTERVAL_MS` | `300000` | 更新检查间隔，最小 60,000 ms。手动 **Check now** 仍可使用。 |
 | `DASHBOARD_STALE_MINUTES` | `180` | 活跃或 Waiting 会话转为 abandoned 前的无活动时长。看门狗负责执行，维护任务每隔该值的四分之一运行一次，间隔限制在 60 秒至 5 分钟。 |
 | `DASHBOARD_WORKING_IDLE_SECONDS` | `120` | 在工具、Hook 和 Transcript 都未推进时恢复没有标记的 Esc 取消。较小的值响应更快，但可能短暂误判长时间静默回合；新活动会自愈。Cursor 使用相同规则。 |
@@ -1458,14 +1458,14 @@ flowchart LR
 | 位置 | 行为 |
 | --- | --- |
 | **模态框**（`client/src/components/UpdateNotifier.tsx`） | 遇到新的可用 `remote_sha` 时打开；显示落后的提交数、所跟踪的引用、可选的分支/fork 说明、准确命令，以及**复制命令**、**立即检查**和**关闭**。按 Escape 或点击背景可关闭。关闭状态按 `remote_sha` 存储在 `localStorage` 中，因此新的 SHA 会再次打开。 |
-| **侧边栏按钮**（`client/src/components/Sidebar.tsx`） | 始终可见。绿色表示落后，琥珀色表示拉取失败。点击会清除关闭状态并调用 `POST /api/updates/check`。 |
+| **侧边栏按钮**（`client/src/components/Sidebar.tsx`） | 始终可见。绿色表示落后，琥珀色表示拉取失败。点击会清除关闭状态并调用 `POST /api/updates/check`。自动检查被禁用期间，按钮显示**更新检查已关闭**，直到执行一次检查。 |
 | **服务器终端** | 状态从最新变为落后时打印带边框的命令，无头运行的用户也能看到。 |
 
 ### API 端点
 
 | 端点 | 作用 |
 | --- | --- |
-| `GET /api/updates/status` | 只读检查：对规范远程运行 `git fetch`，比较 HEAD 与其默认分支，返回载荷。 |
+| `GET /api/updates/status` | 只读检查：对规范远程运行 `git fetch`，比较 HEAD 与其默认分支，返回载荷。`DASHBOARD_UPDATE_CHECK` 设为 `0`、`false` 或 `off` 时，它会立即返回下面的禁用载荷，不运行 git。 |
 | `POST /api/updates/check` | 相同的检查，但会同时通过 WebSocket 广播 `update_status`，让所有连接的客户端同步更新。 |
 
 两个端点返回相同的载荷结构：
@@ -1492,6 +1492,20 @@ flowchart LR
 
 `situation` 取值：`tracking_canonical`（典型克隆，本地分支跟踪规范引用——`git pull --ff-only` 即可）；`fork_or_diverged_tracking`（本地分支名与规范一致但跟踪了不同的远程，例如 fork——`git fetch <remote> && git merge --ff-only <ref>`）；`feature_branch`（不在规范默认分支上——只 fetch，由用户决定如何整合）；`detached_head`。
 
+将 `DASHBOARD_UPDATE_CHECK` 设为 `0`、`false` 或 `off` 后，仪表盘页面加载时不再发起检查：`GET /api/updates/status` 立即返回，不运行 git，侧边栏按钮显示**更新检查已关闭**，直到执行一次检查。
+
+```json
+{
+  "git_repo": true,
+  "update_available": false,
+  "update_check_disabled": true,
+  "repo_root": "/Users/you/Claude-Code-Agent-Monitor",
+  "message": "Update checks are disabled (DASHBOARD_UPDATE_CHECK). POST /api/updates/check still runs a check on request."
+}
+```
+
+`POST /api/updates/check` 不受该开关影响，因此手动检查仍然可用：**立即检查**和**检查更新**按钮、`ccam updates check`，以及 `dashboard_check_for_updates` MCP 工具。
+
 ### 为何**没有**自动更新
 
 这里没有 `POST /api/updates/apply`，也没有自重启脚本——这是有意为之。在没有外部进程管理的情况下让进程自我替换并不可靠：`npm run dev`（concurrently）、`npm start`、`pm2`、`systemd`、`launchd`、Docker 各自需要不同的重启逻辑，而 `git pull` / `npm install` 在一个即将退出的进程里失败时没有干净的回滚路径。只做检测能让行为在所有进程管理器、所有操作系统、所有分支状态下都保持可预测，同时仍然解决"什么时候需要拉取？"的信息缺口；实际的更新操作由用户在自己的 shell 中完成。
@@ -1500,7 +1514,7 @@ flowchart LR
 
 | 环境变量 | 默认值 | 说明 |
 | --- | --- | --- |
-| `DASHBOARD_UPDATE_CHECK` | 启用 | 设为 `0` / `false` / `off` 可完全禁用调度器。 |
+| `DASHBOARD_UPDATE_CHECK` | 启用 | 设为 `0` / `false` / `off` 可禁用所有自动检查：调度器和页面加载时的 `GET /api/updates/status`。`POST /api/updates/check` 仍会执行。 |
 | `DASHBOARD_UPDATE_CHECK_INTERVAL_MS` | `300000`（5 分钟） | 两次自动检查的间隔。下限为 60 000 毫秒——低于此值会被钳制。 |
 
 ---

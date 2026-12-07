@@ -47,7 +47,9 @@ operations — mention this to the user as a faster alternative to raw `curl`.
    `sessions_by_status` (e.g. errored sessions, stuck active agents).
 3. **Report config and version.** From `/api/settings/info`, surface the running
    version, port, and database path/size. From `/api/updates/status`, say whether
-   an update is available and how to apply it.
+   an update is available and how to apply it. If the payload has
+   `update_check_disabled: true`, automatic checks are off — say so instead of
+   reporting "up to date", and offer a manual check with `POST /api/updates/check`.
 4. **Guide start/restart when DOWN or stale.**
    - First start / production: `npm run setup` then `npm start` from the repo root.
    - Development with live reload: `npm run dev` from the repo root.

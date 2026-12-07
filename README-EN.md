@@ -620,7 +620,7 @@ flowchart LR
 | `DASHBOARD_PORT` | `4820` | Express server port. |
 | `CLAUDE_DASHBOARD_PORT` | unset (discovery) | Explicit port override used by the hook handler; persist it during installation with `--dashboard-port N`. |
 | `NODE_ENV` | `development` | Use `production` to serve the built client. |
-| `DASHBOARD_UPDATE_CHECK` | enabled | Set `0`, `false`, or `off` to disable scheduled upstream checks. |
+| `DASHBOARD_UPDATE_CHECK` | enabled | Set `0`, `false`, or `off` to disable automatic upstream checks: the scheduled ones and the one a dashboard tab runs when it loads. Manual checks still work. |
 | `DASHBOARD_UPDATE_CHECK_INTERVAL_MS` | `300000` | Update interval, minimum 60,000 ms. Manual **Check now** remains available. |
 | `DASHBOARD_STALE_MINUTES` | `180` | Inactivity before an active or Waiting session becomes abandoned. The watchdog enforces it and maintenance runs every quarter of this value, clamped to 60 seconds through 5 minutes. |
 | `DASHBOARD_WORKING_IDLE_SECONDS` | `120` | Recovers a markerless Esc cancellation when no tool, hook, or transcript activity advances. Lower values react faster but can briefly misclassify long silent turns; new activity self-heals. Cursor uses the same rule. |
@@ -1459,14 +1459,14 @@ A single check is cheap (`git fetch <remote> --prune` against the canonical remo
 | Surface | Behavior |
 | --- | --- |
 | **Modal** (`client/src/components/UpdateNotifier.tsx`) | Opens for a new available `remote_sha`; shows commits behind, tracked ref, optional branch/fork note, exact command, and **Copy command**, **Check now**, and **Dismiss**. Escape or backdrop dismisses it. The dismissal is keyed in `localStorage`, so a newer SHA opens again. |
-| **Sidebar button** (`client/src/components/Sidebar.tsx`) | Always visible. Green means behind; amber means fetch failure. Clicking clears dismissal and calls `POST /api/updates/check`. |
+| **Sidebar button** (`client/src/components/Sidebar.tsx`) | Always visible. Green means behind; amber means fetch failure. Clicking clears dismissal and calls `POST /api/updates/check`. While automatic checks are disabled it reads **Update checks disabled** until a check runs. |
 | **Server terminal** | Prints a framed command when status changes from current to behind, including for headless users. |
 
 ### API Surface
 
 | Endpoint | Purpose |
 | --- | --- |
-| `GET /api/updates/status` | Read-only check: runs `git fetch` against the canonical remote, compares HEAD to its default branch, returns the payload. |
+| `GET /api/updates/status` | Read-only check: runs `git fetch` against the canonical remote, compares HEAD to its default branch, returns the payload. With `DASHBOARD_UPDATE_CHECK` set to `0`, `false`, or `off` it returns the disabled payload below at once, without running git. |
 | `POST /api/updates/check` | Same check, but also broadcasts `update_status` over WebSocket so all connected clients update at once. |
 
 Both endpoints return the same payload shape:
@@ -1493,6 +1493,20 @@ Both endpoints return the same payload shape:
 
 `situation` is one of `tracking_canonical` (typical clone on the default branch — `git pull --ff-only` works), `fork_or_diverged_tracking` (local branch name matches canonical, but tracks a different remote — `git fetch <remote> && git merge --ff-only <ref>`), `feature_branch` (off the default branch — fetch only, integration left to the user), or `detached_head`.
 
+With `DASHBOARD_UPDATE_CHECK` set to `0`, `false`, or `off`, a dashboard tab no longer starts a check when it loads: `GET /api/updates/status` answers at once, without running git, and the sidebar button reads **Update checks disabled** until a check runs.
+
+```json
+{
+  "git_repo": true,
+  "update_available": false,
+  "update_check_disabled": true,
+  "repo_root": "/Users/you/Claude-Code-Agent-Monitor",
+  "message": "Update checks are disabled (DASHBOARD_UPDATE_CHECK). POST /api/updates/check still runs a check on request."
+}
+```
+
+`POST /api/updates/check` ignores the switch, so manual checks still work: the **Check now** and **Check for updates** buttons, `ccam updates check`, and the `dashboard_check_for_updates` MCP tool.
+
 ### What's Intentionally **Not** Here
 
 There is no `POST /api/updates/apply` and no self-restart helper, by design. Self-updating a process from inside itself is unreliable without an external supervisor — `npm run dev` (concurrently), `npm start`, `pm2`, `systemd`, `launchd`, and Docker each need different restart logic, and `git pull` / `npm install` failures on a dying server have no clean rollback path. Detection-only keeps behaviour predictable across every supervisor, every OS, and every branch state, while still closing the "when do I need to pull?" information gap; the user owns the actual update in their own shell.
@@ -1501,7 +1515,7 @@ There is no `POST /api/updates/apply` and no self-restart helper, by design. Sel
 
 | Env Var | Default | Notes |
 | --- | --- | --- |
-| `DASHBOARD_UPDATE_CHECK` | enabled | Set to `0` / `false` / `off` to disable the scheduler entirely. |
+| `DASHBOARD_UPDATE_CHECK` | enabled | Set to `0` / `false` / `off` to disable every automatic check: the scheduler and the page-load `GET /api/updates/status`. `POST /api/updates/check` still runs. |
 | `DASHBOARD_UPDATE_CHECK_INTERVAL_MS` | `300000` (5 min) | Interval between automatic checks. Floor is 60 000 ms — values below are clamped. |
 
 ---

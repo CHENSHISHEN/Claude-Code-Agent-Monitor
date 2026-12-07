@@ -620,7 +620,7 @@ flowchart LR
 | `DASHBOARD_PORT` | `4820` | Cổng máy chủ Express. |
 | `CLAUDE_DASHBOARD_PORT` | chưa đặt (discovery) | Ghi đè cổng tường minh cho trình xử lý hook; lưu bền khi cài đặt bằng `--dashboard-port N`. |
 | `NODE_ENV` | `development` | Dùng `production` để phục vụ client đã build. |
-| `DASHBOARD_UPDATE_CHECK` | bật | Đặt `0`, `false` hoặc `off` để tắt kiểm tra upstream theo lịch. |
+| `DASHBOARD_UPDATE_CHECK` | bật | Đặt `0`, `false` hoặc `off` để tắt mọi kiểm tra upstream tự động: theo lịch và lượt kiểm tra chạy khi một tab dashboard tải. Kiểm tra thủ công vẫn dùng được. |
 | `DASHBOARD_UPDATE_CHECK_INTERVAL_MS` | `300000` | Khoảng thời gian cập nhật, tối thiểu 60,000 ms. **Check now** thủ công vẫn dùng được. |
 | `DASHBOARD_STALE_MINUTES` | `180` | Thời gian không hoạt động trước khi phiên đang hoạt động hoặc Đang chờ bị coi là bỏ dở. Watchdog áp dụng ngưỡng này và bảo trì chạy sau mỗi một phần tư giá trị, giới hạn trong khoảng 60 giây đến 5 phút. |
 | `DASHBOARD_WORKING_IDLE_SECONDS` | `120` | Khôi phục lần hủy Esc không có dấu mốc khi không có công cụ, hook hoặc hoạt động transcript tiến lên. Giá trị thấp phản ứng nhanh hơn nhưng có thể tạm phân loại sai lượt im lặng dài; hoạt động mới sẽ tự sửa. Cursor dùng cùng quy tắc. |
@@ -1440,14 +1440,14 @@ Mỗi lần kiểm tra đều rẻ (`git fetch <remote> --prune` với remote ch
 | Bề mặt | Hành vi |
 | --- | --- |
 | **Modal** (`client/src/components/UpdateNotifier.tsx`) | Mở khi có `remote_sha` mới; hiển thị số commit chậm hơn, ref được theo dõi, ghi chú nhánh/fork tùy chọn, lệnh chính xác và các nút **Copy command**, **Check now**, **Dismiss**. Escape hoặc bấm nền sẽ đóng. Trạng thái bỏ qua được khóa trong `localStorage`, nên SHA mới hơn sẽ mở lại. |
-| **Nút thanh bên** (`client/src/components/Sidebar.tsx`) | Luôn hiển thị. Màu xanh lá nghĩa là chậm hơn; màu hổ phách nghĩa là fetch thất bại. Bấm sẽ xóa trạng thái bỏ qua và gọi `POST /api/updates/check`. |
+| **Nút thanh bên** (`client/src/components/Sidebar.tsx`) | Luôn hiển thị. Màu xanh lá nghĩa là chậm hơn; màu hổ phách nghĩa là fetch thất bại. Bấm sẽ xóa trạng thái bỏ qua và gọi `POST /api/updates/check`.Trong khi kiểm tra tự động bị tắt, nút hiển thị **Đã tắt kiểm tra cập nhật** cho đến khi có một lượt kiểm tra. |
 | **Terminal máy chủ** | In lệnh có khung khi trạng thái chuyển từ mới nhất sang chậm hơn, kể cả cho người dùng headless. |
 
 ### Giao diện API
 
 | Endpoint | Mục đích |
 | --- | --- |
-| `GET /api/updates/status` | Kiểm tra chỉ đọc: chạy `git fetch` đối với remote chuẩn, so sánh HEAD với nhánh mặc định của remote đó, trả về payload. |
+| `GET /api/updates/status` | Kiểm tra chỉ đọc: chạy `git fetch` đối với remote chuẩn, so sánh HEAD với nhánh mặc định của remote đó, trả về payload.Khi `DASHBOARD_UPDATE_CHECK` được đặt thành `0`, `false` hoặc `off`, nó trả về ngay payload bị tắt bên dưới mà không chạy git. |
 | `POST /api/updates/check` | Cùng một kiểm tra, nhưng đồng thời broadcast `update_status` qua WebSocket để mọi client đang kết nối cập nhật một lượt. |
 
 Cả hai endpoint trả về cùng một payload:
@@ -1474,6 +1474,20 @@ Cả hai endpoint trả về cùng một payload:
 
 `situation` nhận một trong: `tracking_canonical` (clone thông thường, nhánh cục bộ theo dõi ref chuẩn — `git pull --ff-only` là đủ); `fork_or_diverged_tracking` (tên nhánh cục bộ trùng với chuẩn nhưng theo dõi remote khác, ví dụ fork — `git fetch <remote> && git merge --ff-only <ref>`); `feature_branch` (không ở trên nhánh mặc định — chỉ fetch, để người dùng quyết định cách hợp nhất); `detached_head`.
 
+Khi `DASHBOARD_UPDATE_CHECK` được đặt thành `0`, `false` hoặc `off`, một tab dashboard không còn chạy kiểm tra khi tải: `GET /api/updates/status` trả về ngay mà không chạy git, và nút thanh bên hiển thị **Đã tắt kiểm tra cập nhật** cho đến khi có một lượt kiểm tra.
+
+```json
+{
+  "git_repo": true,
+  "update_available": false,
+  "update_check_disabled": true,
+  "repo_root": "/Users/you/Claude-Code-Agent-Monitor",
+  "message": "Update checks are disabled (DASHBOARD_UPDATE_CHECK). POST /api/updates/check still runs a check on request."
+}
+```
+
+`POST /api/updates/check` bỏ qua công tắc này, nên kiểm tra thủ công vẫn dùng được: các nút **Check now** và **Kiểm tra cập nhật**, `ccam updates check`, và công cụ MCP `dashboard_check_for_updates`.
+
 ### Vì sao **không** có tự cập nhật
 
 Không có `POST /api/updates/apply` và cũng không có script tự khởi động lại — đây là lựa chọn thiết kế. Việc để một tiến trình tự thay thế chính nó mà không có trình giám sát bên ngoài là không đáng tin cậy: `npm run dev` (concurrently), `npm start`, `pm2`, `systemd`, `launchd`, Docker đều cần logic khởi động lại khác nhau, và lỗi `git pull` / `npm install` trên một tiến trình đang thoát không có đường rollback sạch sẽ. Chỉ phát hiện thôi giúp hành vi có thể dự đoán được trên mọi trình giám sát, mọi hệ điều hành, mọi trạng thái nhánh, đồng thời vẫn lấp đầy khoảng trống thông tin "khi nào thì mình cần pull?"; thao tác cập nhật thực sự do người dùng tự thực hiện trong shell của mình.
@@ -1482,7 +1496,7 @@ Không có `POST /api/updates/apply` và cũng không có script tự khởi đ�
 
 | Biến môi trường | Mặc định | Ghi chú |
 | --- | --- | --- |
-| `DASHBOARD_UPDATE_CHECK` | bật | Đặt `0` / `false` / `off` để tắt hoàn toàn bộ lập lịch. |
+| `DASHBOARD_UPDATE_CHECK` | bật | Đặt `0` / `false` / `off` để tắt mọi kiểm tra tự động: bộ lập lịch và `GET /api/updates/status` khi tải trang. `POST /api/updates/check` vẫn chạy. |
 | `DASHBOARD_UPDATE_CHECK_INTERVAL_MS` | `300000` (5 phút) | Khoảng thời gian giữa các lần kiểm tra tự động. Sàn là 60 000 ms — giá trị thấp hơn sẽ bị kẹp. |
 
 ---

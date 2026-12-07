@@ -15,6 +15,7 @@ process.env.DASHBOARD_DB_PATH = TEST_DB;
 
 const { createApp, startServer } = require("../index");
 const { db } = require("../db");
+const { disabledUpdateStatus } = require("../lib/update-check");
 
 let server;
 let BASE;
@@ -87,6 +88,37 @@ describe("POST /api/updates/check", () => {
     assert.equal(res.status, 200);
     assert.equal(typeof res.body.git_repo, "boolean");
     assert.equal(typeof res.body.update_available, "boolean");
+  });
+});
+
+describe("DASHBOARD_UPDATE_CHECK switched off", () => {
+  const previous = process.env.DASHBOARD_UPDATE_CHECK;
+
+  after(() => {
+    if (previous === undefined) delete process.env.DASHBOARD_UPDATE_CHECK;
+    else process.env.DASHBOARD_UPDATE_CHECK = previous;
+  });
+
+  it("GET /api/updates/status answers the disabled payload without a fetch", async () => {
+    process.env.DASHBOARD_UPDATE_CHECK = "0";
+    const started = Date.now();
+    const res = await httpFetch("/api/updates/status");
+    assert.equal(res.status, 200);
+    // The payload comes from disabledUpdateStatus(), which reads the filesystem
+    // only — so no git command ran and no diff fields were resolved.
+    assert.deepStrictEqual(res.body, disabledUpdateStatus());
+    assert.equal(res.body.update_check_disabled, true);
+    assert.equal(res.body.update_available, false);
+    assert.ok(Date.now() - started < 5_000, "must answer at once, not after a fetch");
+  });
+
+  it("POST /api/updates/check still runs a real check", async () => {
+    process.env.DASHBOARD_UPDATE_CHECK = "0";
+    const res = await httpFetch("/api/updates/check", { method: "POST", body: "{}" });
+    assert.equal(res.status, 200);
+    assert.equal(typeof res.body.git_repo, "boolean");
+    assert.equal(typeof res.body.update_available, "boolean");
+    assert.equal(res.body.update_check_disabled, undefined);
   });
 });
 

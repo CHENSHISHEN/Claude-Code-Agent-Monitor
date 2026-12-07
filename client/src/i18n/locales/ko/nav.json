@@ -52,6 +52,7 @@
   "updateAvailable": "업데이트 가능",
   "upToDate": "최신 버전",
   "checkFailed": "업데이트 확인 실패",
+  "updatesDisabled": "업데이트 확인 비활성화됨",
   "switchLanguage": "{{language}}(으)로 전환",
   "languageNames": {
     "en": "영어",

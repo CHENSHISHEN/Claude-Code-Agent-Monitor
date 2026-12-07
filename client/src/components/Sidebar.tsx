@@ -646,9 +646,11 @@ export function Sidebar({ wsConnected, collapsed }: SidebarProps) {
       ? t("nav:checkFailed")
       : updateAvailable
         ? t("nav:updateAvailable")
-        : updateStatus
-          ? t("nav:upToDate")
-          : t("nav:checkForUpdates");
+        : updateStatus?.update_check_disabled
+          ? t("nav:updatesDisabled")
+          : updateStatus
+            ? t("nav:upToDate")
+            : t("nav:checkForUpdates");
 
   return (
     <aside
