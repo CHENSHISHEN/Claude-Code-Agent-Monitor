@@ -193,6 +193,21 @@ describe("GET /api/health", () => {
   });
 });
 
+it("applies the write origin guard before API routing", async () => {
+  const untrusted = await fetch("/api/health", {
+    method: "POST",
+    headers: { Origin: "null" },
+  });
+  assert.equal(untrusted.status, 403);
+  assert.equal(untrusted.body.error.code, "EBADORIGIN");
+
+  const trusted = await fetch("/api/health", {
+    method: "POST",
+    headers: { Origin: BASE },
+  });
+  assert.equal(trusted.status, 404); // Source accepted, but no write route exists.
+});
+
 describe("OpenAPI / Swagger", () => {
   it("should expose OpenAPI spec with complete endpoint coverage", async () => {
     const res = await fetch("/api/openapi.json");
@@ -1024,7 +1039,7 @@ describe("Hook Event Processing", () => {
   });
 
   it("broadcasts local-hook repo identity only after it is persisted", async () => {
-    const ws = new WebSocket(BASE.replace("http", "ws") + "/ws");
+    const ws = new WebSocket(BASE.replace("http", "ws") + "/ws", { origin: BASE });
     await new Promise((resolve, reject) => {
       ws.once("open", resolve);
       ws.once("error", reject);

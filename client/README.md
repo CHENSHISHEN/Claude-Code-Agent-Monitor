@@ -1189,6 +1189,8 @@ graph TB
 
 ## Development
 
+The Vite proxy preserves the browser-facing `Host` for the API and WebSocket origin checks.
+
 ### Prerequisites
 
 - Node.js >= 22.22.0 (Node 24 LTS recommended)

@@ -51,8 +51,10 @@ a privileged local tool:
   `?token=`). Reaching the dashboard by hostname/IP also requires listing that
   name in `DASHBOARD_ALLOWED_HOSTS` (a Host-header allowlist that blocks
   DNS-rebinding drive-bys).
-- **CORS** is restricted to loopback origins; cross-origin pages cannot read
-  responses.
+- Browser API writes and WebSocket upgrades require the request origin or an
+  explicit origin in `DASHBOARD_ALLOWED_ORIGINS`. CORS uses the same policy.
+  For a TLS-terminating proxy, list the public HTTPS origin with any non-default
+  port and preserve the browser-facing `Host`.
 
 See `.env.example` for the variables.
 

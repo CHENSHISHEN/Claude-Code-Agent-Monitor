@@ -32,6 +32,7 @@ ingress:
       hosts: [agent-monitor.example.com]
 config:
   DASHBOARD_ALLOWED_HOSTS: agent-monitor.example.com
+  DASHBOARD_ALLOWED_ORIGINS: https://agent-monitor.example.com
 monitoring:
   serviceMonitor:
     enabled: true

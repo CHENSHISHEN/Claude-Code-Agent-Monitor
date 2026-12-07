@@ -1072,8 +1072,20 @@ const paths = {
       tags: ["Settings"],
       summary: "Delete all dashboard data",
       description:
-        "⚠ DESTRUCTIVE — IRREVERSIBLE. Deletes ALL sessions, agents, events, token_usage rows, the fired-alert feed (alert_events), and the webhook delivery log. There is no confirmation step and no undo — export first via GET /api/settings/export if you need a backup. User CONFIGURATION survives: alert *rules*, webhook *targets*, model_pricing, and gpt_model_pricing are preserved (they're settings, not captured data). The response echoes the row counts that existed BEFORE the wipe so the UI can report what was removed.",
+        "⚠ DESTRUCTIVE — IRREVERSIBLE. Atomically deletes sessions, agents, events, token usage, fired alerts and webhook delivery history. Export first via GET /api/settings/export if you need a backup. Alert rules, webhook targets and pricing configuration are preserved. The response reports pre-deletion row counts.",
       operationId: "clearData",
+      requestBody: {
+        required: true,
+        content: {
+          "application/json": {
+            schema: {
+              type: "object",
+              required: ["confirm"],
+              properties: { confirm: { type: "string", enum: ["CLEAR_ALL_DATA"] } },
+            },
+          },
+        },
+      },
       responses: {
         200: {
           description: "Data cleared",
@@ -1082,6 +1094,18 @@ const paths = {
               schema: { $ref: "#/components/schemas/ClearDataResponse" },
               example: CLEAR_DATA_EXAMPLE,
             },
+          },
+        },
+        400: {
+          description: "Missing or invalid confirmation (CONFIRMATION_REQUIRED)",
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } },
+          },
+        },
+        403: {
+          description: "Untrusted browser source (EBADORIGIN) or Host (EBADHOST)",
+          content: {
+            "application/json": { schema: { $ref: "#/components/schemas/ErrorResponse" } },
           },
         },
       },

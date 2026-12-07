@@ -6,6 +6,8 @@
  * @author Son Nguyen <hoangson091104@gmail.com>
  */
 
+require("./isolate-data");
+
 const { describe, it, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("path");
