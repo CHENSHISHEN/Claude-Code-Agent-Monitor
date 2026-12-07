@@ -353,7 +353,7 @@ export function registerMaintenanceTools(context: ToolContext): void {
     async (args) => {
       const confirmationToken = args.confirmation_token as string;
       assertDestructiveEnabled(config, confirmationToken);
-      return api.post("/api/settings/clear-data");
+      return api.post("/api/settings/clear-data", { body: { confirm: confirmationToken } });
     }
   );
 }

@@ -22,15 +22,12 @@ const tags = [
 ];
 
 /**
- * Reusable response fragment for the loopback same-origin guard. Applied to
- * EVERY route in `server/routes/run.js` (the router-level `sameOriginGuard`
- * middleware): browser requests whose `Origin`/`Referer` host is not one of
- * localhost / 127.0.0.1 / ::1 / 0.0.0.0 are rejected before any handler runs.
- * Server/CLI requests (curl) usually carry no `Origin` and pass through.
+ * Reusable response fragment for the browser source policy shared by all
+ * Run routes, write APIs and WebSocket upgrades.
  */
 const ebadOrigin403 = {
   description:
-    "Cross-origin rejected (EBADORIGIN). Enforced by the router-level loopback same-origin guard on every /api/run route: a browser request carrying an Origin/Referer whose host is not localhost / 127.0.0.1 / ::1 / 0.0.0.0 is refused. Requests without an Origin header (e.g. curl) are allowed.",
+    "Cross-origin rejected (EBADORIGIN). The browser source must match the request origin or an entry in DASHBOARD_ALLOWED_ORIGINS. Command-line clients can omit browser source headers.",
   content: {
     "application/json": {
       schema: { $ref: "#/components/schemas/ErrorResponse" },

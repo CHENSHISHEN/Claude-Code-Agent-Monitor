@@ -15,6 +15,28 @@ releases have no entry here.
   checks disabled" until a check runs. Manual checks still work: `POST /api/updates/check`, the
   **Check for updates** button, `ccam updates check`, and the `dashboard_check_for_updates` MCP tool.
 
+### Security
+
+- Browser API writes, the `/api/run` routes, WebSocket upgrades and CORS share one origin check.
+  The browser source must match the request's scheme, host and port, or a full origin listed in the
+  new `DASHBOARD_ALLOWED_ORIGINS`. Command-line and server-to-server clients that send no browser
+  source headers keep working. Behind a TLS-terminating proxy, set `DASHBOARD_ALLOWED_ORIGINS` to
+  the public HTTPS origin and preserve the browser-facing `Host`.
+- `POST /api/settings/clear-data` requires `{"confirm":"CLEAR_ALL_DATA"}` and deletes in one
+  transaction, so a failed delete leaves the captured data untouched. The dashboard UI,
+  `ccam clear-data` and the MCP tool send the confirmation themselves; a script that called the
+  route without a body now gets `400 CONFIRMATION_REQUIRED`.
+
+### Fixed
+
+- The VAPID key file is written atomically with mode `0600`, so two starting processes no longer
+  leave a partial file behind.
+
+### Changed
+
+- `npm run test:server` keeps the dashboard data directory away from the real one
+  (`server/__tests__/isolate-data`).
+
 ## [2.6.2] - 2026-12-06
 
 ### Merged from upstream

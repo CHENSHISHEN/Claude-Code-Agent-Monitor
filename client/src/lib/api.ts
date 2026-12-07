@@ -1536,7 +1536,7 @@ export const api = {
      *
      * Empties the dashboard's own SQLite tables (it does not touch the user's
      * on-disk Claude Code transcripts). Guarded behind an explicit confirmation
-     * in the Settings UI. Sent as a bodyless POST.
+     * in the Settings UI and requires an explicit confirmation in the request.
      *
      * @returns `{ ok, cleared }` where `cleared` maps each table name to the
      *   number of rows deleted from it.
@@ -1544,6 +1544,7 @@ export const api = {
     clearData: () =>
       request<{ ok: boolean; cleared: Record<string, number> }>("/settings/clear-data", {
         method: "POST",
+        body: JSON.stringify({ confirm: "CLEAR_ALL_DATA" }),
       }),
     /**
      * POST /api/settings/reimport - re-scan `~/.claude/projects` and

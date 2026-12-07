@@ -6,6 +6,9 @@
  */
 window.__WIKI_CONTENT_I18N = {
   zh: {
+    "<code>DASHBOARD_ALLOWED_ORIGINS</code>": "<code>DASHBOARD_ALLOWED_ORIGINS</code>",
+    "Extra trusted browser origins, comma-separated. Include the scheme and any non-default port. Set the public HTTPS origin when a proxy terminates TLS.":
+      "逗号分隔的额外可信浏览器来源，包含协议和非默认端口。由反向代理终止 TLS 时填写公开的 HTTPS 来源。",
     "The global orchestration graph shows recorded execution elements for the current scope. Hover over the turn rail for the conversation preview and use the match arrows to navigate. Slash-command history shows descriptions when available. Open a saved conversation with an empty prompt to read its history and send a follow-up.":
       "全局编排图显示当前范围内有记录的执行要素。悬停轮次条可预览对话，匹配箭头可前后跳转。斜杠命令历史显示可用的用途说明。恢复已有会话时可以留空提示词，打开历史对话后再发送消息。",
     "Agent Config shows used slash commands from local history. In Workflows, choose a session to inspect its execution flow and select a model to highlight its recorded delegation links.":
@@ -1539,6 +1542,9 @@ window.__WIKI_CONTENT_I18N = {
       "<strong>服务端分页</strong>的表格，列出每一个已记录的会话。每一页只获取对应的数据片段，因此无论会话数量多少，成本计算都保持有界。针对 <code>id</code>、<code>name</code> 和 <code>cwd</code> 的不区分大小写搜索在服务端运行，并带有 300 ms 防抖；状态过滤器可与搜索组合以精确缩小范围。可搜索的复选框项目选择器支持选择多个目录；完整长路径仍可查看，紧凑的触发器文字让筛选栏保持易读。排序使用相同的自定义下拉模式。每一行显示会话的真实名称（从 transcript 实时同步：<code>/rename</code> 或 <code>claude -n</code> 标题，否则使用自动标题，再否则使用首条用户 prompt，并回退到短 ID）、状态徽章、agent 数量、时长、模型和预估成本。点击任意行即可深入查看完整的会话详情视图，包含对话记录和 agent 层级。",
   },
   vi: {
+    "<code>DASHBOARD_ALLOWED_ORIGINS</code>": "<code>DASHBOARD_ALLOWED_ORIGINS</code>",
+    "Extra trusted browser origins, comma-separated. Include the scheme and any non-default port. Set the public HTTPS origin when a proxy terminates TLS.":
+      "Danh sách nguồn gốc trình duyệt tin cậy bổ sung, phân cách bằng dấu phẩy. Ghi cả giao thức và cổng không mặc định. Khi proxy kết thúc TLS, khai báo nguồn gốc HTTPS công khai.",
     "The global orchestration graph shows recorded execution elements for the current scope. Hover over the turn rail for the conversation preview and use the match arrows to navigate. Slash-command history shows descriptions when available. Open a saved conversation with an empty prompt to read its history and send a follow-up.":
       "Sơ đồ điều phối tổng thể hiển thị các thành phần thực thi được ghi nhận trong phạm vi hiện tại. Di chuột qua thanh lượt để xem trước cuộc trò chuyện và dùng mũi tên để tìm kết quả khác. Lịch sử lệnh hiển thị mô tả khi có. Có thể mở phiên đã lưu với lời nhắc trống rồi gửi tin sau.",
     "Agent Config shows used slash commands from local history. In Workflows, choose a session to inspect its execution flow and select a model to highlight its recorded delegation links.":
@@ -3096,6 +3102,9 @@ window.__WIKI_CONTENT_I18N = {
       "Bảng <strong>phân trang phía máy chủ</strong> liệt kê mọi phiên đã ghi. Mỗi trang chỉ lấy phần dữ liệu của mình nên việc tính chi phí luôn có giới hạn, dù có bao nhiêu phiên. Tìm kiếm không phân biệt hoa thường trên <code>id</code>, <code>name</code> và <code>cwd</code> chạy ở phía máy chủ với độ trễ chống dội 300 ms; bộ lọc trạng thái kết hợp với tìm kiếm để thu hẹp chính xác. Bộ chọn dự án dạng hộp kiểm có thể tìm kiếm hỗ trợ chọn nhiều thư mục; đường dẫn dài vẫn có thể xem đầy đủ, còn văn bản gọn trên nút giữ thanh lọc dễ đọc. Sắp xếp dùng cùng mẫu menu tùy chỉnh. Mỗi hàng hiển thị tên thật của phiên (đồng bộ trực tiếp từ bản ghi: tiêu đề <code>/rename</code> hoặc <code>claude -n</code>, nếu không thì tiêu đề tự động, nếu vẫn không có thì prompt đầu tiên của người dùng, với dự phòng là ID ngắn), huy hiệu trạng thái, số lượng agent, thời lượng, mô hình và chi phí ước tính. Nhấp vào bất kỳ hàng nào để đi sâu vào chế độ xem chi tiết đầy đủ của phiên với bản ghi hội thoại và phân cấp agent.",
   },
   ko: {
+    "<code>DASHBOARD_ALLOWED_ORIGINS</code>": "<code>DASHBOARD_ALLOWED_ORIGINS</code>",
+    "Extra trusted browser origins, comma-separated. Include the scheme and any non-default port. Set the public HTTPS origin when a proxy terminates TLS.":
+      "쉼표로 구분한 추가 브라우저 허용 출처입니다. 스킴과 기본값이 아닌 포트를 포함합니다. 프록시에서 TLS를 종료할 때 공개 HTTPS 출처를 설정합니다.",
     "The global orchestration graph shows recorded execution elements for the current scope. Hover over the turn rail for the conversation preview and use the match arrows to navigate. Slash-command history shows descriptions when available. Open a saved conversation with an empty prompt to read its history and send a follow-up.":
       "전역 오케스트레이션 그래프는 현재 범위에서 기록된 실행 요소를 표시합니다. 턴 막대에 마우스를 올리면 대화 미리보기가 나타나며 화살표로 일치 항목을 이동합니다. 슬래시 명령 기록에 설명이 표시됩니다. 저장된 대화를 빈 프롬프트로 열어 기록을 읽고 후속 메시지를 보낼 수 있습니다.",
     "Agent Config shows used slash commands from local history. In Workflows, choose a session to inspect its execution flow and select a model to highlight its recorded delegation links.":
@@ -4603,6 +4612,9 @@ window.__WIKI_CONTENT_I18N = {
       "<strong>서버 페이지네이션</strong> 테이블은 기록된 모든 세션을 보여줍니다. 각 페이지는 해당 구간만 가져오므로 세션 수와 관계없이 비용 계산 범위가 제한됩니다. <code>id</code>, <code>name</code>, <code>cwd</code>에 대한 대소문자 구분 없는 검색은 300 ms 디바운스와 함께 서버 측에서 실행되며 상태 필터와 조합할 수 있습니다. 검색 가능한 체크박스 프로젝트 선택기로 여러 디렉터리를 고를 수 있고, 긴 경로는 전체를 확인할 수 있으며 간결한 트리거 텍스트가 필터 바를 읽기 쉽게 유지합니다. 정렬도 같은 맞춤 드롭다운 패턴을 사용합니다. 각 행은 세션의 실제 이름(트랜스크립트에서 실시간으로 동기화됨: <code>/rename</code> 또는 <code>claude -n</code> 제목, 없으면 자동 생성된 제목, 그마저도 없으면 첫 사용자 프롬프트, 최종적으로 짧은 ID로 대체), 상태 배지, 에이전트 수, 지속 시간, 모델, 예상 비용을 표시합니다. 행을 클릭하면 대화 트랜스크립트와 에이전트 계층 구조가 포함된 전체 세션 상세 화면으로 이동합니다.",
   },
   es: {
+    "<code>DASHBOARD_ALLOWED_ORIGINS</code>": "<code>DASHBOARD_ALLOWED_ORIGINS</code>",
+    "Extra trusted browser origins, comma-separated. Include the scheme and any non-default port. Set the public HTTPS origin when a proxy terminates TLS.":
+      "Orígenes de navegador de confianza adicionales, separados por comas. Incluye el esquema y el puerto si difiere del predeterminado. Configura el origen HTTPS público cuando el proxy termina TLS.",
     "The global orchestration graph shows recorded execution elements for the current scope. Hover over the turn rail for the conversation preview and use the match arrows to navigate. Slash-command history shows descriptions when available. Open a saved conversation with an empty prompt to read its history and send a follow-up.":
       "El gráfico global muestra los elementos de ejecución registrados en el ámbito actual. Pasa el puntero por la barra de turnos para ver la conversación y usa las flechas para navegar por las coincidencias. El historial de comandos muestra las descripciones disponibles. Abre una conversación guardada con una instrucción vacía para revisar su historial y responder después.",
     "Agent Config shows used slash commands from local history. In Workflows, choose a session to inspect its execution flow and select a model to highlight its recorded delegation links.":

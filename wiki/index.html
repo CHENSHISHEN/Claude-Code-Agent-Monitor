@@ -2093,6 +2093,11 @@ npm run mcp:start:repl         # interactive CLI with tab completion</code></pre
                   </td>
                 </tr>
                 <tr>
+                  <td><code>DASHBOARD_ALLOWED_ORIGINS</code></td>
+                  <td><code>(empty)</code></td>
+                  <td>Extra trusted browser origins, comma-separated. Include the scheme and any non-default port. Set the public HTTPS origin when a proxy terminates TLS.</td>
+                </tr>
+                <tr>
                   <td><code>DASHBOARD_TOKEN_FILE</code></td>
                   <td><code>(unset)</code></td>
                   <td>File-backed dashboard REST and WebSocket token for Docker or Kubernetes secrets</td>
@@ -7334,7 +7339,7 @@ npm run install-hooks</code></pre>
     <!-- Body-content translations — must load before script.js so the
          i18n engine sees window.__WIKI_CONTENT_I18N. Both are deferred, so they
          run in document order. -->
-    <script src="i18n-content.js?v=143" defer></script>
+    <script src="i18n-content.js?v=144" defer></script>
     <script src="script.js?v=59" defer></script>
     <script>
       (function () {
