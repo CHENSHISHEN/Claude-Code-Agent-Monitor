@@ -7,6 +7,15 @@ releases have no entry here.
 
 ## [Unreleased]
 
+### Security
+
+- Dependency upgrades that clear every critical and high Dependabot alert. Major bumps: `tar` 7 to 8
+  (archive import, monitoring installer, desktop build), `zod` 3 to 4 (MCP server), `vitest` 3 to 4
+  (client tests), and `vsce` replaced by its official successor `@vscode/vsce` (extension packaging).
+- MCP tool input schemas no longer advertise `additionalProperties: false`, and argument validation
+  errors use zod 4 wording. Unknown arguments are still dropped, as before.
+- Building the desktop app now needs Node.js 22.22.2+, 24.15+, or 26+ (required by `node-gyp` 13).
+
 ### Changed
 
 - `DASHBOARD_UPDATE_CHECK=0` now turns off every automatic update check, not only the scheduler.

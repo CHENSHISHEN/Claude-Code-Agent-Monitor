@@ -217,7 +217,7 @@ describe("createCollectorRegistrar", () => {
 
     register("number_tool", "Requires a number", { count: z.number().int() }, async (args) => args);
 
-    await assert.rejects(() => collector[0].handler({ count: "three" }), /Expected number/);
+    await assert.rejects(() => collector[0].handler({ count: "three" }), /expected number/i);
   });
 });
 
