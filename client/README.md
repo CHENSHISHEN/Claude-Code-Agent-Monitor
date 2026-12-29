@@ -57,7 +57,7 @@ The client is a single-page application (SPA) built with modern web technologies
 - **TypeScript 5.7** - Full type safety across components, utilities, and API contracts
 - **Vite 7.3** - Lightning-fast HMR during development, optimized production builds
 - **Tailwind CSS 3.4** - Utility-first CSS framework for rapid UI development
-- **React Router 8.3** - Declarative client-side routing with nested layouts
+- **React Router 8.5** - Declarative client-side routing with nested layouts
 - **WebSocket** - Real-time event streaming from server
 - **Lucide Icons** - Modern, consistent icon set
 

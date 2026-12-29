@@ -210,8 +210,9 @@ npm run desktop:win:portable # no-install portable .exe
 > npx electron-builder install-app-deps
 > ```
 >
-> A Node LTS (20/22) ships prebuilt `better-sqlite3` binaries and avoids the
-> compile entirely.
+> A Node LTS (22/24) ships prebuilt `better-sqlite3` binaries and avoids the
+> compile entirely. The desktop workspace needs Node.js 22.22.2+, 24.15+, or 26+
+> (required by `node-gyp` 13).
 
 > After `npm run clean` in `desktop/`, you must `npm run build` again before
 > packaging — `clean` removes `out/`, and `electron-builder` only packages, it
