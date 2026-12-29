@@ -13,13 +13,30 @@ const { getDataDir } = require("./claude-home");
 const KEYS_PATH = path.join(getDataDir(), "vapid-keys.json");
 
 function loadOrCreateVapidKeys() {
-  if (fs.existsSync(KEYS_PATH)) {
+  try {
     return JSON.parse(fs.readFileSync(KEYS_PATH, "utf8"));
+  } catch (error) {
+    if (error.code !== "ENOENT") throw error;
   }
-  const keys = webpush.generateVAPIDKeys();
-  fs.mkdirSync(path.dirname(KEYS_PATH), { recursive: true });
-  fs.writeFileSync(KEYS_PATH, JSON.stringify(keys, null, 2));
-  return keys;
+
+  const dataDir = path.dirname(KEYS_PATH);
+  fs.mkdirSync(dataDir, { recursive: true });
+  const tempDir = fs.mkdtempSync(path.join(dataDir, ".vapid-"));
+  const tempFile = path.join(tempDir, "keys.json");
+  try {
+    const keys = webpush.generateVAPIDKeys();
+    fs.writeFileSync(tempFile, JSON.stringify(keys, null, 2), { mode: 0o600, flush: true });
+    try {
+      // Publish the complete file only if no other process has published one.
+      fs.linkSync(tempFile, KEYS_PATH);
+      return keys;
+    } catch (error) {
+      if (error.code !== "EEXIST") throw error;
+      return JSON.parse(fs.readFileSync(KEYS_PATH, "utf8"));
+    }
+  } finally {
+    fs.rmSync(tempDir, { recursive: true, force: true });
+  }
 }
 
 const vapidKeys = loadOrCreateVapidKeys();

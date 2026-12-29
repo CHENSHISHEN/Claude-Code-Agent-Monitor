@@ -97,6 +97,12 @@ variable "allowed_hosts" {
   type        = string
 }
 
+variable "allowed_origins" {
+  description = "Comma-separated trusted browser origins, including scheme and any non-default port. A configured TLS Ingress supplies its HTTPS origin by default."
+  type        = string
+  default     = ""
+}
+
 variable "ingress_enabled" {
   description = "Create a standard Kubernetes Ingress."
   type        = bool

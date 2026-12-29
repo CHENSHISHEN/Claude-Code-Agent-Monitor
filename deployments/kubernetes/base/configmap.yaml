@@ -19,3 +19,4 @@ data:
   DASHBOARD_CODEX_HOME: "/app/data/codex"
   DASHBOARD_LIVENESS_PROBE: "0"
   DASHBOARD_ALLOWED_HOSTS: "agent-monitor,agent-monitor.example.com"
+  DASHBOARD_ALLOWED_ORIGINS: "https://agent-monitor.example.com"

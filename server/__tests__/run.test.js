@@ -22,7 +22,6 @@ process.env.DASHBOARD_DB_PATH = path.join(TMP, "dashboard.db");
 
 const { createApp } = require("../index");
 const runs = require("../lib/run-spawner");
-const runRoute = require("../routes/run");
 
 let server;
 let BASE;
@@ -120,9 +119,9 @@ describe("/api/run", () => {
     assert.ok(Array.isArray(body.items));
   });
 
-  it("allows localhost Origin", async () => {
+  it("allows the exact dashboard Origin", async () => {
     const { status } = await fetchJson("/api/run", {
-      headers: { Origin: "http://localhost:5173" },
+      headers: { Origin: BASE },
     });
     assert.equal(status, 200);
   });
@@ -408,40 +407,6 @@ describe("run-spawner unit", () => {
     const list = runs.listRuns();
     assert.equal(list[0].id, b.id);
     assert.equal(list[1].id, a.id);
-  });
-});
-
-describe("sameOriginGuard helper", () => {
-  it("loopback Origin passes", () => {
-    const next = () => "OK";
-    const res = {};
-    const result = runRoute.__sameOriginGuard(
-      { headers: { origin: "http://127.0.0.1:4820" } },
-      res,
-      next
-    );
-    assert.equal(result, "OK");
-  });
-  it("missing Origin passes (CLI use case)", () => {
-    const next = () => "OK";
-    const result = runRoute.__sameOriginGuard({ headers: {} }, {}, next);
-    assert.equal(result, "OK");
-  });
-  it("non-loopback Origin is blocked", () => {
-    let captured = null;
-    const res = {
-      status(code) {
-        captured = { code };
-        return this;
-      },
-      json(body) {
-        captured.body = body;
-        return this;
-      },
-    };
-    runRoute.__sameOriginGuard({ headers: { origin: "http://attacker.com" } }, res, () => {});
-    assert.equal(captured.code, 403);
-    assert.equal(captured.body.error.code, "EBADORIGIN");
   });
 });
 

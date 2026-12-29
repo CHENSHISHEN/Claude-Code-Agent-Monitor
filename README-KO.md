@@ -656,6 +656,7 @@ flowchart LR
 | `REMOTE_PUSH_TOKEN` / `REMOTE_PUSH_TOKEN_FILE` | 미설정 | Public `POST /api/hooks/ingest-batch`와 `/api/hooks/ingest-transcript`의 별도 gate입니다. 두 route는 기본적으로 비활성이고 local Hook token을 상속하지 않습니다. |
 | `REMOTE_TRANSCRIPT_MAX_FILE_MB` | `256` | `ingest-transcript`가 허용하는 파일별 최대 저장 크기(MiB)입니다. 요청별 chunk는 별도로 4 MiB로 제한됩니다. |
 | `DASHBOARD_ALLOWED_HOSTS` | loopback | DNS-rebinding guard가 허용하는 추가 HTTP 및 WebSocket `Host` 값을 쉼표로 구분합니다. |
+| `DASHBOARD_ALLOWED_ORIGINS` | — | 쉼표로 구분한 추가 브라우저 허용 출처입니다. 스킴과 기본값이 아닌 포트를 포함합니다. 프록시에서 TLS를 종료할 때 공개 HTTPS 출처를 설정합니다. |
 | `DASHBOARD_ENV_PATH` | 저장소 `.env` | Provider-home override를 저장하는 writable dotenv file입니다. Container 기본값은 `/app/config/.env`입니다. |
 | `CCAM_DASHBOARD_URL` | localhost 검색 | Remote Hook 목적지입니다. Non-loopback URL에는 HTTPS와 Hook token이 필요합니다. |
 | `CCAM_HOOK_TOKEN` / `CCAM_HOOK_TOKEN_FILE` | 미설정 | `x-ccam-hook-token`으로 전송되는 Hook-client credential입니다. |

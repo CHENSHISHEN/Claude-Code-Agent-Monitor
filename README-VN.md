@@ -654,6 +654,7 @@ flowchart LR
 | `REMOTE_PUSH_TOKEN` / `REMOTE_PUSH_TOKEN_FILE` | chưa đặt | Cổng riêng cho `POST /api/hooks/ingest-batch` và `/api/hooks/ingest-transcript` công khai. Cả hai route mặc định bị tắt và không kế thừa hook token cục bộ. |
 | `REMOTE_TRANSCRIPT_MAX_FILE_MB` | `256` | Kích thước lưu trữ tối đa theo MiB cho mỗi tệp mà `ingest-transcript` chấp nhận; mỗi chunk trong một request được giới hạn riêng ở 4 MiB. |
 | `DASHBOARD_ALLOWED_HOSTS` | loopback | Các giá trị `Host` HTTP và WebSocket bổ sung, phân cách bằng dấu phẩy, cho cơ chế bảo vệ DNS rebinding. |
+| `DASHBOARD_ALLOWED_ORIGINS` | — | Danh sách nguồn gốc trình duyệt tin cậy bổ sung, phân cách bằng dấu phẩy. Ghi cả giao thức và cổng không mặc định. Khi proxy kết thúc TLS, khai báo nguồn gốc HTTPS công khai. |
 | `DASHBOARD_ENV_PATH` | `.env` của kho mã | Tệp dotenv có thể ghi dùng để lưu override thư mục nhà cung cấp; container mặc định dùng `/app/config/.env`. |
 | `CCAM_DASHBOARD_URL` | phát hiện localhost | Đích hook từ xa. URL không phải loopback bắt buộc dùng HTTPS và hook token. |
 | `CCAM_HOOK_TOKEN` / `CCAM_HOOK_TOKEN_FILE` | chưa đặt | Thông tin xác thực client hook gửi dưới dạng `x-ccam-hook-token`. |

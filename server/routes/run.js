@@ -9,9 +9,8 @@
  *   - Local-first dashboard. The dashboard server is expected to bind to
  *     localhost (or the user's intranet at most). To prevent a malicious
  *     webpage from drive-by spawning processes via CSRF, we enforce a
- *     same-origin / loopback-Origin check on every route here. curl from the
- *     terminal (no Origin header) is allowed; browser requests must come from
- *     a localhost-ish origin.
+ *     shared browser origin check on every route here. CLI requests without
+ *     browser source headers can use the same routes.
  *   - cwd is sanitised: must be absolute and exist as a directory at request
  *     time. Anything else is rejected.
  *   - Concurrency cap (RUN_MAX_CONCURRENT, default 10) prevents runaway spawn.
@@ -27,46 +26,15 @@ const codexRuns = require("../lib/codex-run-spawner");
 const agyRuns = require("../lib/agy-run-spawner");
 const { startCodexAppServer } = require("../lib/codex-app-server");
 const { readRunContext } = require("../lib/run-context");
+const { browserOriginGuard } = require("../lib/security");
 
 const router = Router();
 
-const ALLOWED_ORIGIN_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "0.0.0.0"]);
-
-/**
- * Loopback-Origin guard. Browser requests carry Origin; if it's not localhost,
- * we reject. Server/CLI requests (curl) typically don't carry Origin and pass.
- *
- * Referer is checked as a fallback for older browsers / fetch with credentials
- * disabled — the same loopback-host rule applies.
- */
-function sameOriginGuard(req, res, next) {
-  const checkHost = (raw) => {
-    try {
-      const u = new URL(raw);
-      return ALLOWED_ORIGIN_HOSTS.has(u.hostname);
-    } catch {
-      return false;
-    }
-  };
-  const origin = req.headers.origin;
-  if (origin) {
-    if (!checkHost(origin)) {
-      return res.status(403).json({
-        error: { code: "EBADORIGIN", message: "cross-origin requests are not allowed" },
-      });
-    }
-    return next();
-  }
-  const referer = req.headers.referer;
-  if (referer && !checkHost(referer)) {
-    return res.status(403).json({
-      error: { code: "EBADORIGIN", message: "cross-origin requests are not allowed" },
-    });
-  }
+router.use((req, res, next) => {
+  // API writes already pass through this guard at the application boundary.
+  if (["GET", "HEAD"].includes(req.method)) return browserOriginGuard(req, res, next);
   return next();
-}
-
-router.use(sameOriginGuard);
+});
 
 function isExistingDir(p) {
   try {
@@ -556,5 +524,4 @@ router.delete("/:id", (req, res) => {
 });
 
 module.exports = router;
-module.exports.__sameOriginGuard = sameOriginGuard;
 module.exports.__sanitiseCwd = sanitiseCwd;

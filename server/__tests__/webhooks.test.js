@@ -371,9 +371,41 @@ describe("test probe + clear-data", () => {
     const created = await post("/api/webhooks", { name: "keep", type: "generic", url: RECV_URL });
     await webhooks.dispatchAlert(SAMPLE_ALERT);
     assert.ok(stmts.lastWebhookDeliveryForTarget.get(created.body.target.id));
-    await post("/api/settings/clear-data");
+    const unconfirmed = await post("/api/settings/clear-data");
+    assert.equal(unconfirmed.status, 400);
+    assert.equal(unconfirmed.body.error.code, "CONFIRMATION_REQUIRED");
+    assert.ok(stmts.lastWebhookDeliveryForTarget.get(created.body.target.id));
+
+    const cleared = await post("/api/settings/clear-data", { confirm: "CLEAR_ALL_DATA" });
+    assert.equal(cleared.status, 200);
     assert.equal(stmts.lastWebhookDeliveryForTarget.get(created.body.target.id), undefined);
     assert.ok(stmts.getWebhookTarget.get(created.body.target.id)); // target survives
+  });
+
+  it("clear-data rolls back earlier deletes if a later table cannot be cleared", async () => {
+    const created = await post("/api/webhooks", {
+      name: "rollback",
+      type: "generic",
+      url: RECV_URL,
+    });
+    await webhooks.dispatchAlert(SAMPLE_ALERT);
+    const sessionId = "clear-data-rollback";
+    await post("/api/hooks/event", { hook_type: "SessionStart", data: { session_id: sessionId } });
+    assert.ok(stmts.getSession.get(sessionId));
+    db.exec(`
+      CREATE TEMP TRIGGER fail_clear_delivery
+      BEFORE DELETE ON webhook_deliveries
+      BEGIN SELECT RAISE(ABORT, 'fixture delete failure'); END;
+    `);
+    try {
+      const res = await post("/api/settings/clear-data", { confirm: "CLEAR_ALL_DATA" });
+      assert.equal(res.status, 500);
+      assert.ok(stmts.getSession.get(sessionId));
+      assert.ok(stmts.lastWebhookDeliveryForTarget.get(created.body.target.id));
+      assert.equal(db.pragma("foreign_keys", { simple: true }), 1);
+    } finally {
+      db.exec("DROP TRIGGER fail_clear_delivery");
+    }
   });
 });
 

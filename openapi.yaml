@@ -7840,8 +7840,21 @@ paths:
       tags:
         - Settings
       summary: Delete all dashboard data
-      description: '⚠ DESTRUCTIVE — IRREVERSIBLE. Deletes ALL sessions, agents, events, token_usage rows, the fired-alert feed (alert_events), and the webhook delivery log. There is no confirmation step and no undo — export first via GET /api/settings/export if you need a backup. User CONFIGURATION survives: alert *rules*, webhook *targets*, model_pricing, and gpt_model_pricing are preserved (they''re settings, not captured data). The response echoes the row counts that existed BEFORE the wipe so the UI can report what was removed.'
+      description: ⚠ DESTRUCTIVE — IRREVERSIBLE. Atomically deletes sessions, agents, events, token usage, fired alerts and webhook delivery history. Export first via GET /api/settings/export if you need a backup. Alert rules, webhook targets and pricing configuration are preserved. The response reports pre-deletion row counts.
       operationId: clearData
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - confirm
+              properties:
+                confirm:
+                  type: string
+                  enum:
+                    - CLEAR_ALL_DATA
       responses:
         '200':
           description: Data cleared
@@ -7857,6 +7870,18 @@ paths:
                   events: 58117
                   model_pricing: 11
                   token_usage: 401
+        '400':
+          description: Missing or invalid confirmation (CONFIRMATION_REQUIRED)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
+        '403':
+          description: Untrusted browser source (EBADORIGIN) or Host (EBADHOST)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ErrorResponse'
   /api/settings/reimport:
     post:
       tags:
@@ -10570,7 +10595,7 @@ paths:
               schema:
                 $ref: '#/components/schemas/RunModelsResponse'
         '403':
-          description: 'Cross-origin rejected (EBADORIGIN). Enforced by the router-level loopback same-origin guard on every /api/run route: a browser request carrying an Origin/Referer whose host is not localhost / 127.0.0.1 / ::1 / 0.0.0.0 is refused. Requests without an Origin header (e.g. curl) are allowed.'
+          description: Cross-origin rejected (EBADORIGIN). The browser source must match the request origin or an entry in DASHBOARD_ALLOWED_ORIGINS. Command-line clients can omit browser source headers.
           content:
             application/json:
               schema:
@@ -10633,7 +10658,7 @@ paths:
                 maxConcurrent: 10000
                 activeCount: 1
         '403':
-          description: 'Cross-origin rejected (EBADORIGIN). Enforced by the router-level loopback same-origin guard on every /api/run route: a browser request carrying an Origin/Referer whose host is not localhost / 127.0.0.1 / ::1 / 0.0.0.0 is refused. Requests without an Origin header (e.g. curl) are allowed.'
+          description: Cross-origin rejected (EBADORIGIN). The browser source must match the request origin or an entry in DASHBOARD_ALLOWED_ORIGINS. Command-line clients can omit browser source headers.
           content:
             application/json:
               schema:
@@ -10734,7 +10759,7 @@ paths:
                       code: EBADSESSION
                       message: resumeSessionId is not a valid session id
         '403':
-          description: 'Cross-origin rejected (EBADORIGIN). Enforced by the router-level loopback same-origin guard on every /api/run route: a browser request carrying an Origin/Referer whose host is not localhost / 127.0.0.1 / ::1 / 0.0.0.0 is refused. Requests without an Origin header (e.g. curl) are allowed.'
+          description: Cross-origin rejected (EBADORIGIN). The browser source must match the request origin or an entry in DASHBOARD_ALLOWED_ORIGINS. Command-line clients can omit browser source headers.
           content:
             application/json:
               schema:
@@ -10810,7 +10835,7 @@ paths:
                     ended_at: '2026-06-25T17:01:42.500Z'
                     isLive: false
         '403':
-          description: 'Cross-origin rejected (EBADORIGIN). Enforced by the router-level loopback same-origin guard on every /api/run route: a browser request carrying an Origin/Referer whose host is not localhost / 127.0.0.1 / ::1 / 0.0.0.0 is refused. Requests without an Origin header (e.g. curl) are allowed.'
+          description: Cross-origin rejected (EBADORIGIN). The browser source must match the request origin or an entry in DASHBOARD_ALLOWED_ORIGINS. Command-line clients can omit browser source headers.
           content:
             application/json:
               schema:
@@ -10853,7 +10878,7 @@ paths:
                     path: /Users/dev/projects/my-app
                     label: my-app
         '403':
-          description: 'Cross-origin rejected (EBADORIGIN). Enforced by the router-level loopback same-origin guard on every /api/run route: a browser request carrying an Origin/Referer whose host is not localhost / 127.0.0.1 / ::1 / 0.0.0.0 is refused. Requests without an Origin header (e.g. curl) are allowed.'
+          description: Cross-origin rejected (EBADORIGIN). The browser source must match the request origin or an entry in DASHBOARD_ALLOWED_ORIGINS. Command-line clients can omit browser source headers.
           content:
             application/json:
               schema:
@@ -10907,7 +10932,7 @@ paths:
                   code: EBADCWD
                   message: 'cwd does not exist: /no/such/dir'
         '403':
-          description: 'Cross-origin rejected (EBADORIGIN). Enforced by the router-level loopback same-origin guard on every /api/run route: a browser request carrying an Origin/Referer whose host is not localhost / 127.0.0.1 / ::1 / 0.0.0.0 is refused. Requests without an Origin header (e.g. curl) are allowed.'
+          description: Cross-origin rejected (EBADORIGIN). The browser source must match the request origin or an entry in DASHBOARD_ALLOWED_ORIGINS. Command-line clients can omit browser source headers.
           content:
             application/json:
               schema:
@@ -10941,7 +10966,7 @@ paths:
                 path: /usr/local/bin/codex
                 provider: codex
         '403':
-          description: 'Cross-origin rejected (EBADORIGIN). Enforced by the router-level loopback same-origin guard on every /api/run route: a browser request carrying an Origin/Referer whose host is not localhost / 127.0.0.1 / ::1 / 0.0.0.0 is refused. Requests without an Origin header (e.g. curl) are allowed.'
+          description: Cross-origin rejected (EBADORIGIN). The browser source must match the request origin or an entry in DASHBOARD_ALLOWED_ORIGINS. Command-line clients can omit browser source headers.
           content:
             application/json:
               schema:
@@ -11011,7 +11036,7 @@ paths:
                       code: ESTDINCLOSED
                       message: stdin is not writable
         '403':
-          description: 'Cross-origin rejected (EBADORIGIN). Enforced by the router-level loopback same-origin guard on every /api/run route: a browser request carrying an Origin/Referer whose host is not localhost / 127.0.0.1 / ::1 / 0.0.0.0 is refused. Requests without an Origin header (e.g. curl) are allowed.'
+          description: Cross-origin rejected (EBADORIGIN). The browser source must match the request origin or an entry in DASHBOARD_ALLOWED_ORIGINS. Command-line clients can omit browser source headers.
           content:
             application/json:
               schema:
@@ -11101,7 +11126,7 @@ paths:
                         - type: text
                           text: Working on it...
         '403':
-          description: 'Cross-origin rejected (EBADORIGIN). Enforced by the router-level loopback same-origin guard on every /api/run route: a browser request carrying an Origin/Referer whose host is not localhost / 127.0.0.1 / ::1 / 0.0.0.0 is refused. Requests without an Origin header (e.g. curl) are allowed.'
+          description: Cross-origin rejected (EBADORIGIN). The browser source must match the request origin or an entry in DASHBOARD_ALLOWED_ORIGINS. Command-line clients can omit browser source headers.
           content:
             application/json:
               schema:
@@ -11145,7 +11170,7 @@ paths:
               example:
                 ok: true
         '403':
-          description: 'Cross-origin rejected (EBADORIGIN). Enforced by the router-level loopback same-origin guard on every /api/run route: a browser request carrying an Origin/Referer whose host is not localhost / 127.0.0.1 / ::1 / 0.0.0.0 is refused. Requests without an Origin header (e.g. curl) are allowed.'
+          description: Cross-origin rejected (EBADORIGIN). The browser source must match the request origin or an entry in DASHBOARD_ALLOWED_ORIGINS. Command-line clients can omit browser source headers.
           content:
             application/json:
               schema:

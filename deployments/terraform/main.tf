@@ -1,6 +1,7 @@
 locals {
-  kubeconfig_path = pathexpand(var.kubeconfig_path)
-  chart_path      = abspath("${path.module}/${var.chart_path}")
+  kubeconfig_path      = pathexpand(var.kubeconfig_path)
+  chart_path           = abspath("${path.module}/${var.chart_path}")
+  ingress_https_origin = var.ingress_enabled && var.hostname != "" && var.tls_secret_name != "" ? "https://${var.hostname}" : ""
 
   values = merge(
     {
@@ -26,15 +27,16 @@ locals {
         existingSecret = var.existing_secret_name
       }
       config = {
-        NODE_ENV                 = "production"
-        DASHBOARD_HOST           = "0.0.0.0"
-        DASHBOARD_PORT           = "4820"
-        DASHBOARD_DATA_DIR       = "/app/data"
-        DASHBOARD_ENV_PATH       = "/app/data/config/.env"
-        CLAUDE_HOME              = "/app/data/claude"
-        DASHBOARD_CODEX_HOME     = "/app/data/codex"
-        DASHBOARD_LIVENESS_PROBE = "0"
-        DASHBOARD_ALLOWED_HOSTS  = var.allowed_hosts
+        NODE_ENV                  = "production"
+        DASHBOARD_HOST            = "0.0.0.0"
+        DASHBOARD_PORT            = "4820"
+        DASHBOARD_DATA_DIR        = "/app/data"
+        DASHBOARD_ENV_PATH        = "/app/data/config/.env"
+        CLAUDE_HOME               = "/app/data/claude"
+        DASHBOARD_CODEX_HOME      = "/app/data/codex"
+        DASHBOARD_LIVENESS_PROBE  = "0"
+        DASHBOARD_ALLOWED_HOSTS   = var.allowed_hosts
+        DASHBOARD_ALLOWED_ORIGINS = var.allowed_origins != "" ? var.allowed_origins : local.ingress_https_origin
       }
       ingress = {
         enabled   = var.ingress_enabled

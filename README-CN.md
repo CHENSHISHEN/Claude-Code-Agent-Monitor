@@ -656,6 +656,7 @@ flowchart LR
 | `REMOTE_PUSH_TOKEN` / `REMOTE_PUSH_TOKEN_FILE` | 未设置 | 单独把守公网 `POST /api/hooks/ingest-batch` 和 `/api/hooks/ingest-transcript`。两条路由默认禁用，且绝不继承本地 Hook Token。 |
 | `REMOTE_TRANSCRIPT_MAX_FILE_MB` | `256` | `ingest-transcript` 接受的每个文件的最大存储大小（MiB）；每个请求分块另行限制为 4 MiB。 |
 | `DASHBOARD_ALLOWED_HOSTS` | loopback | DNS 重绑定防护允许的额外逗号分隔 HTTP 和 WebSocket `Host` 值。 |
+| `DASHBOARD_ALLOWED_ORIGINS` | — | 逗号分隔的额外可信浏览器来源，包含协议和非默认端口。由反向代理终止 TLS 时填写公开的 HTTPS 来源。 |
 | `DASHBOARD_ENV_PATH` | 仓库 `.env` | 用于持久化 Provider 主目录覆盖值的可写 dotenv 文件；容器默认使用 `/app/config/.env`。 |
 | `CCAM_DASHBOARD_URL` | localhost 发现 | 远程 Hook 目标。非 loopback URL 需要 HTTPS 和 Hook Token。 |
 | `CCAM_HOOK_TOKEN` / `CCAM_HOOK_TOKEN_FILE` | 未设置 | Hook 客户端作为 `x-ccam-hook-token` 发送的凭据。 |

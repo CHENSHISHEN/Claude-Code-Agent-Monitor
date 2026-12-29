@@ -654,6 +654,7 @@ flowchart LR
 | `REMOTE_PUSH_TOKEN` / `REMOTE_PUSH_TOKEN_FILE` | unset | Separate gate for public `POST /api/hooks/ingest-batch` and `/api/hooks/ingest-transcript`. Both stay disabled by default and never inherit the local hook token. |
 | `REMOTE_TRANSCRIPT_MAX_FILE_MB` | `256` | Maximum stored size in MiB for each file accepted by `ingest-transcript`; each request chunk is capped separately at 4 MiB. |
 | `DASHBOARD_ALLOWED_HOSTS` | loopback | Extra comma-separated HTTP and WebSocket `Host` values for the DNS-rebinding guard. |
+| `DASHBOARD_ALLOWED_ORIGINS` | — | Extra trusted browser origins, comma-separated. Include the scheme and any non-default port. Set the public HTTPS origin when a proxy terminates TLS. |
 | `DASHBOARD_ENV_PATH` | repo `.env` | Writable dotenv file used to persist provider-home overrides; containers default to `/app/config/.env`. |
 | `CCAM_DASHBOARD_URL` | localhost discovery | Remote hook destination. Non-loopback URLs require HTTPS and a hook token. |
 | `CCAM_HOOK_TOKEN` / `CCAM_HOOK_TOKEN_FILE` | unset | Hook-client credential sent as `x-ccam-hook-token`. |

@@ -315,6 +315,7 @@ All deployment-related actions are pinned by commit SHA.
 - [ ] `agent-monitor-secrets` has dashboard, hook, and MCP tokens
 - [ ] TLS terminates before any public endpoint
 - [ ] public hostname is in `DASHBOARD_ALLOWED_HOSTS`
+- [ ] full browser-facing HTTPS origin is in `DASHBOARD_ALLOWED_ORIGINS` when TLS terminates at the proxy
 - [ ] exactly one dashboard replica is rendered
 - [ ] PVC is ReadWriteOnce and retained
 - [ ] a verified backup exists outside the cluster

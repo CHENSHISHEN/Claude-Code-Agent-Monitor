@@ -164,10 +164,8 @@ router.get("/info", async (req, res, next) => {
   }
 });
 
-// POST /api/settings/clear-data — delete all sessions, agents, events, tokens
-router.post("/clear-data", (_req, res) => {
+const clearCapturedData = db.transaction(() => {
   const counts = getTableCounts();
-  db.pragma("foreign_keys = OFF");
   db.prepare("DELETE FROM token_usage").run();
   db.prepare("DELETE FROM events").run();
   db.prepare("DELETE FROM agents").run();
@@ -178,8 +176,17 @@ router.post("/clear-data", (_req, res) => {
   // Webhook delivery log is an audit trail of those fired alerts — wipe it too.
   // Webhook *targets* survive, like alert rules and pricing.
   db.prepare("DELETE FROM webhook_deliveries").run();
-  db.pragma("foreign_keys = ON");
-  res.json({ ok: true, cleared: counts });
+  return counts;
+});
+
+// POST /api/settings/clear-data — delete all sessions, agents, events, tokens
+router.post("/clear-data", (req, res) => {
+  if (req.body?.confirm !== "CLEAR_ALL_DATA") {
+    return res.status(400).json({
+      error: { code: "CONFIRMATION_REQUIRED", message: "confirm must be CLEAR_ALL_DATA" },
+    });
+  }
+  return res.json({ ok: true, cleared: clearCapturedData() });
 });
 
 // POST /api/settings/reimport — re-import Claude Code and Cursor local history.

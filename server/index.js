@@ -31,6 +31,7 @@ const {
   isLoopbackHostname,
   corsOptions,
   hostGuard,
+  writeOriginGuard,
   tokenGuard,
   hookGuard,
   remotePushGuard,
@@ -75,10 +76,10 @@ function createApp() {
   const app = express();
   const openApiSpec = createOpenApiSpec();
 
-  // Security hardening (GHSA-gr74-4xfh-6jw9): loopback-only CORS, a Host-header
-  // allowlist (anti DNS-rebinding), and an optional bearer-token gate on /api/*.
-  app.use(cors(corsOptions()));
+  // Reject untrusted browser writes before any API parser or route.
   app.use(hostGuard);
+  app.use(cors(corsOptions));
+  app.use("/api", writeOriginGuard);
   // Authenticate before buffering transcript chunks from this public-internet route. Chunks are
   // base64 inside JSON (up to ~5.4 MB), so this one path then gets a larger parser. body-parser
   // skips a request it already parsed, leaving the global 1 MB limit below unchanged elsewhere.

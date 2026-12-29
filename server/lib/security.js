@@ -10,7 +10,8 @@
  *      explicit DASHBOARD_HOST env (with a startup warning).
  *   2. Host-header allowlist — rejects requests whose Host isn't loopback (or an
  *      operator-allowlisted name), which defeats DNS-rebinding drive-bys.
- *   3. CORS restricted to loopback origins (no more `*`).
+ *   3. Browser origin checks for API writes and WebSocket upgrades. CORS
+ *      shares the same origin policy.
  *   4. An OPTIONAL bearer token (DASHBOARD_TOKEN) gating /api/* and the
  *      WebSocket — for operators who deliberately bind to a LAN. Off by default
  *      so the zero-config loopback experience is unchanged.
@@ -71,31 +72,55 @@ function hostGuard(req, res, next) {
   return res.status(403).json({ error: { code: "EBADHOST", message: "host not allowed" } });
 }
 
+function httpOrigin(value, originOnly = true) {
+  if (typeof value !== "string" || /[\s\\]/.test(value)) return null;
+  if (originOnly && !/^https?:\/\/[^/?#]+$/i.test(value)) return null;
+  try {
+    const url = new URL(value);
+    if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) return null;
+    return url.origin;
+  } catch {
+    return null;
+  }
+}
+
 /**
- * CORS options: allow same-origin / no-Origin (curl, the server's own client)
- * and loopback origins; refuse everything else (so a cross-origin page cannot
- * read responses). Credentials stay off — the API is token- or trust-gated, not
- * cookie-authed.
+ * Compare the browser source to the request's own origin. TLS-terminating
+ * proxies and explicitly trusted frontends can register their public origins.
+ * Forwarded headers are not used as proof of the request origin.
  */
-function corsOptions() {
-  return {
-    origin(origin, cb) {
-      if (!origin) return cb(null, true);
-      try {
-        const u = new URL(origin);
-        if (
-          isLoopbackHostname(u.hostname) ||
-          allowedHostnames().includes(u.hostname.toLowerCase())
-        ) {
-          return cb(null, true);
-        }
-      } catch {
-        /* malformed Origin → treat as disallowed */
-      }
-      return cb(null, false);
-    },
+function isBrowserOriginAllowed(req) {
+  const { origin, referer, host, "sec-fetch-site": fetchSite } = req.headers;
+  if (origin === undefined && referer === undefined) {
+    // Browsers can suppress Referer. Keep headerless CLI, hooks and peers working.
+    return fetchSite === undefined || fetchSite === "same-origin" || fetchSite === "none";
+  }
+  const source = origin === undefined ? httpOrigin(referer, false) : httpOrigin(origin);
+  if (!source) return false;
+  const protocol = req.socket?.encrypted ? "https" : "http";
+  if (host && source === httpOrigin(`${protocol}://${host}`)) return true;
+  return (process.env.DASHBOARD_ALLOWED_ORIGINS || "")
+    .split(",")
+    .some((value) => httpOrigin(value.trim()) === source);
+}
+
+function browserOriginGuard(req, res, next) {
+  if (isBrowserOriginAllowed(req)) return next();
+  return res.status(403).json({
+    error: { code: "EBADORIGIN", message: "cross-origin requests are not allowed" },
+  });
+}
+
+function writeOriginGuard(req, res, next) {
+  if (["GET", "HEAD", "OPTIONS"].includes(req.method)) return next();
+  return browserOriginGuard(req, res, next);
+}
+
+function corsOptions(req, callback) {
+  callback(null, {
+    origin: req.headers.origin !== undefined && isBrowserOriginAllowed(req),
     credentials: false,
-  };
+  });
 }
 
 function readSecret(envName, fileEnvName) {
@@ -259,6 +284,9 @@ module.exports = {
   hostnameOf,
   isHostAllowed,
   hostGuard,
+  isBrowserOriginAllowed,
+  browserOriginGuard,
+  writeOriginGuard,
   corsOptions,
   getDashboardToken,
   getHookToken,

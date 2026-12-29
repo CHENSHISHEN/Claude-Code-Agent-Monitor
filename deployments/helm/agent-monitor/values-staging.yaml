@@ -29,6 +29,7 @@ ingress:
       hosts: [agent-monitor.staging.internal]
 config:
   DASHBOARD_ALLOWED_HOSTS: agent-monitor.staging.internal
+  DASHBOARD_ALLOWED_ORIGINS: https://agent-monitor.staging.internal
 monitoring:
   serviceMonitor:
     enabled: true

@@ -148,10 +148,10 @@ export default defineConfig({
   },
   server: {
     port: 5173,
+    // Keep the browser-facing Host for both origin checks.
     proxy: {
       "/api": {
         target: `http://127.0.0.1:${DASHBOARD_PORT}`,
-        changeOrigin: true,
       },
       "/ws": {
         target: `ws://127.0.0.1:${DASHBOARD_PORT}`,

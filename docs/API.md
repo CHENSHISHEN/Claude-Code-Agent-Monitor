@@ -57,7 +57,7 @@ graph LR
 The server is **local-first** and is hardened to keep the dashboard off the network by default (see GHSA-gr74-4xfh-6jw9). The trust boundary is the loopback bind, layered with origin and host checks:
 
 - **Loopback bind by default** — the server binds `127.0.0.1`, so it is not network-reachable out of the box. Operators opt into a wider bind with `DASHBOARD_HOST` (e.g. `DASHBOARD_HOST=0.0.0.0` for LAN access), which logs a startup warning.
-- **CORS restricted to loopback origins** — cross-origin web pages cannot read API responses. Requests with no `Origin` (curl, server-to-server) still work.
+- **Browser source checks** apply to API writes, Run endpoints, WebSocket upgrades and CORS. The browser source must match the request's scheme, host and port or a full origin in `DASHBOARD_ALLOWED_ORIGINS`. CLI and server-to-server requests can omit browser source headers and use the existing token rules.
 - **Host-header allowlist** — both HTTP requests and WebSocket upgrades are checked against an allowlist to block DNS-rebinding. Add extra LAN names (when you bind beyond loopback) via `DASHBOARD_ALLOWED_HOSTS` (comma-separated).
 
 For deliberate LAN exposure, set `DASHBOARD_HOST` to a non-loopback address and list the names clients use in `DASHBOARD_ALLOWED_HOSTS`.
@@ -94,7 +94,7 @@ sequenceDiagram
 - Prefer the `Authorization: Bearer <token>` header for regular integrations. The query parameter is supported for constrained clients, but URLs are more likely to end up in shell history, browser history, and access logs.
 - Keep `DASHBOARD_TOKEN` in a secret store or environment variable; do not place it in a checked-in client bundle or example URL.
 - Treat `/api/health` as a liveness probe only. It is intentionally exempt from token checks and cannot verify that a client is authorized for protected API routes.
-- When exposing the dashboard beyond loopback, terminate TLS before the API, configure `DASHBOARD_ALLOWED_HOSTS` with the hostname clients use, and test both an authenticated REST request and WebSocket connection from the intended origin.
+- When a reverse proxy terminates TLS, preserve the browser-facing `Host` including any port, configure its hostname in `DASHBOARD_ALLOWED_HOSTS` and its full public HTTPS origin in `DASHBOARD_ALLOWED_ORIGINS`. Test both REST and WebSocket from that origin.
 
 ---
 
@@ -1480,7 +1480,7 @@ terminal session.
 | `GET` | `/api/settings/snapshots` | Transcript snapshot storage per provider and the retention policy |
 | `POST` | `/api/settings/snapshots/compress` | Losslessly compress snapshots whose original transcript is gone |
 | `POST` | `/api/settings/snapshots/prune` | Plan (dry run, default) or apply a snapshot prune |
-| `POST` | `/api/settings/clear-data` | Delete captured sessions, agents, events, token usage, fired alerts, and webhook delivery history |
+| `POST` | `/api/settings/clear-data` | Atomically delete captured sessions, agents, events, token usage, fired alerts, and webhook delivery history. Requires JSON `{"confirm":"CLEAR_ALL_DATA"}`. |
 | `GET` / `PUT` | `/api/settings/claude-home` | Read or update the Claude Code transcript/configuration root |
 | `GET` / `PUT` | `/api/settings/codex-home` | Read or update the Codex rollout/hooks root; saving re-arms the live watcher and schedules an immediate session scan |
 

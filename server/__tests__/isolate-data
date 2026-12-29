@@ -1,0 +1,23 @@
+#!/usr/bin/env node
+
+// Assign an independent dashboard data directory before test modules load.
+
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { isMainThread } = require("node:worker_threads");
+
+// Application workers inherit their suite's fixture paths.
+if (isMainThread) {
+  const testRoot = fs.mkdtempSync(path.join(os.tmpdir(), "ccam-server-test-"));
+  process.env.DASHBOARD_DATA_DIR = testRoot;
+  process.env.DASHBOARD_ENV_PATH = path.join(testRoot, ".env");
+  delete process.env.DASHBOARD_DB_PATH;
+  process.on("exit", () => {
+    try {
+      fs.rmSync(testRoot, { recursive: true, force: true });
+    } catch {
+      // A SQLite handle may still hold the file open on Windows.
+    }
+  });
+}

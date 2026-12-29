@@ -428,7 +428,7 @@ async function cmdClearData({ opts }) {
       hints: ["Re-run with --yes to confirm: ccam clear-data --yes"],
     });
   }
-  const r = await post("/api/settings/clear-data");
+  const r = await post("/api/settings/clear-data", { confirm: "CLEAR_ALL_DATA" });
   if (isJson()) return printJson(r);
   console.log(`${c.green("✔")} All data cleared (schema preserved)`);
 }
@@ -888,15 +888,20 @@ function register(program) {
       if (method !== "GET" && !opts.yes) {
         throw new CliError("Generic API writes require --yes.", { code: "CONFIRMATION_REQUIRED" });
       }
-      if (
-        pathname.split("?")[0] === "/api/settings/clear-data" &&
-        opts.confirm !== "CLEAR_ALL_DATA"
-      ) {
+      const clearingData =
+        method === "POST" && pathname.split("?")[0] === "/api/settings/clear-data";
+      if (clearingData && opts.confirm !== "CLEAR_ALL_DATA") {
         throw new CliError("clear-data requires --confirm CLEAR_ALL_DATA in addition to --yes.", {
           code: "CONFIRMATION_REQUIRED",
         });
       }
-      const result = await api(method, pathname, readJsonInput(opts), { timeoutMs: 600_000 });
+      const body = readJsonInput(opts);
+      const result = await api(
+        method,
+        pathname,
+        clearingData ? { ...body, confirm: opts.confirm } : body,
+        { timeoutMs: 600_000 }
+      );
       if (typeof result === "string")
         process.stdout.write(result.endsWith("\n") ? result : `${result}\n`);
       else if (isPretty()) renderTree(result);

@@ -3,11 +3,17 @@
  * @author Son Nguyen <hoangson091104@gmail.com>
  */
 
+require("./isolate-data");
+
 const { describe, it, before, after } = require("node:test");
 const assert = require("node:assert/strict");
 const path = require("path");
 const os = require("os");
 const http = require("http");
+const fs = require("node:fs");
+const { execFile } = require("node:child_process");
+const { promisify } = require("node:util");
+const execFileAsync = promisify(execFile);
 
 // Isolate test database
 const TEST_DB = path.join(os.tmpdir(), `push-test-${Date.now()}-${process.pid}.db`);
@@ -69,10 +75,56 @@ before(async () => {
 
 after(async () => {
   await new Promise((resolve) => server.close(resolve));
-  const fs = require("fs");
   try {
     fs.unlinkSync(TEST_DB);
   } catch {}
+});
+
+it("concurrent initializers publish and reuse one complete VAPID file", async () => {
+  const dataDir = fs.mkdtempSync(path.join(os.tmpdir(), "vapid-race-"));
+  const worker = `
+    const fs = require("node:fs");
+    const path = require("node:path");
+    const webpush = require(process.argv[1]);
+    const generate = webpush.generateVAPIDKeys;
+    webpush.generateVAPIDKeys = () => {
+      const dir = process.env.DASHBOARD_DATA_DIR;
+      const key = generate();
+      const own = process.argv[3];
+      const otherReady = path.join(dir, own === "first" ? "second" : "first");
+      fs.writeFileSync(path.join(dir, own), "");
+      const deadline = Date.now() + 5000;
+      const wait = new Int32Array(new SharedArrayBuffer(4));
+      while (!fs.existsSync(otherReady) && Date.now() < deadline) Atomics.wait(wait, 0, 0, 10);
+      if (!fs.existsSync(otherReady)) throw new Error("second initializer did not arrive");
+      return key;
+    };
+    process.stdout.write(require(process.argv[2]).getPublicKey());
+  `;
+  try {
+    const outcomes = await Promise.allSettled(
+      ["first", "second"].map((name) =>
+        execFileAsync(
+          process.execPath,
+          ["-e", worker, require.resolve("web-push"), require.resolve("../lib/push"), name],
+          { env: { ...process.env, DASHBOARD_DATA_DIR: dataDir }, timeout: 8000 }
+        )
+      )
+    );
+    assert.ok(
+      outcomes.every((outcome) => outcome.status === "fulfilled"),
+      "both workers initialized"
+    );
+    const keysPath = path.join(dataDir, "vapid-keys.json");
+    const persistedKey = JSON.parse(fs.readFileSync(keysPath, "utf8")).publicKey;
+    assert.ok(
+      outcomes.every((outcome) => outcome.value.stdout === persistedKey),
+      "both workers reused the published key"
+    );
+    assert.deepEqual(fs.readdirSync(dataDir).sort(), ["first", "second", "vapid-keys.json"]);
+  } finally {
+    fs.rmSync(dataDir, { recursive: true, force: true });
+  }
 });
 
 describe("GET /api/push/vapid-public-key", () => {

@@ -729,7 +729,7 @@ Because sync runs non-interactively (`ssh -o BatchMode=yes`), the connection mus
 | Method | Path                           | Description                                      |
 | ------ | ------------------------------ | ------------------------------------------------ |
 | `GET`  | `/api/settings/info`           | System info, DB stats, hooks status, cache stats. Also powers the Dashboard Health tab (server uptime, memory, CPU, DB record counts, WAL/journal mode, transcript cache hit/miss rates) |
-| `POST` | `/api/settings/clear-data`     | Delete all sessions/agents/events/token usage    |
+| `POST` | `/api/settings/clear-data`     | Atomically delete captured data. Requires JSON `{"confirm":"CLEAR_ALL_DATA"}`. |
 | `POST` | `/api/settings/reimport`       | Re-import legacy sessions from `~/.claude/`      |
 | `POST` | `/api/settings/reinstall-hooks`| Reinstall Claude Code hooks                      |
 | `POST` | `/api/settings/install-hooks` | Install selected Claude Code and/or Codex hook sets; preserves unrelated hook entries |
@@ -1673,6 +1673,7 @@ REMOTE_PUSH_TOKEN=                 # Separate token gating POST /api/hooks/inges
 REMOTE_PUSH_TOKEN_FILE=            # File-backed remote-push token
 REMOTE_TRANSCRIPT_MAX_FILE_MB=256  # Per-file MiB cap for ingest-transcript; each request chunk is capped at 4 MiB
 DASHBOARD_ALLOWED_HOSTS=           # Extra Host-header names to allow (comma-separated), e.g. for LAN access
+DASHBOARD_ALLOWED_ORIGINS=         # Full trusted browser origins (comma-separated), e.g. public HTTPS origins
 POD_IP=                            # Kubernetes downward-API pod IP; automatically accepted by the Host guard
 DASHBOARD_ENV_PATH=                # Writable dotenv path for persisted Settings overrides
 CLAUDE_HOME=                       # Optional dashboard override of Claude home
@@ -1777,8 +1778,11 @@ The server **binds `127.0.0.1` (loopback) by default**, so it is not
 network-reachable out of the box (CVE / advisory `GHSA-gr74-4xfh-6jw9`).
 The hardening helpers all live in [`server/lib/security.js`](lib/security.js):
 
-- **`corsOptions()`** restricts CORS to loopback origins — cross-origin pages
-  in a browser cannot read responses (no-Origin clients such as `curl` still work).
+- The browser source guard checks API writes and WebSocket upgrades. CORS uses
+  the same policy. Sources must match the incoming request origin or an entry in
+  **`DASHBOARD_ALLOWED_ORIGINS`**. For a TLS-terminating proxy, preserve the
+  client-facing `Host` and list its public HTTPS origin with any non-default port.
+  Clients such as `curl` can omit the browser source headers.
 - **`hostGuard`** enforces a Host-header allowlist on HTTP requests and WebSocket
   upgrades, blocking DNS-rebinding attacks.
 - **`tokenGuard`** is a no-op unless `DASHBOARD_TOKEN` is set; when it is, every
