@@ -146,6 +146,14 @@ vi.mock("../../lib/api", () => ({
     stats: { get: vi.fn() },
     agents: { list: vi.fn() },
     events: { list: vi.fn() },
+    workMemory: {
+      overview: vi.fn(async () => ({
+        series: [],
+        coverage: { groups: [], unknown_dates: 0, extra_gaps: 0 },
+        complete: false,
+      })),
+      items: { list: vi.fn(async () => ({ items: [], cursor: null })) },
+    },
     pricing: { totalCost: vi.fn() },
     sessions: { list: vi.fn() },
   },
@@ -181,6 +189,7 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
   localStorage.clear();
+  localStorage.setItem("dashboard_include_cost", "true");
   setScope({ mode: "local", selected: [], provider: "both" });
   vi.mocked(api.stats.get).mockResolvedValue({
     total_sessions: 1,
@@ -205,13 +214,36 @@ afterEach(() => {
 });
 async function mount() {
   const view = render(
-    <MemoryRouter>
+    <MemoryRouter initialEntries={["/?tab=monitor"]}>
       <Dashboard />
     </MemoryRouter>
   );
   await act(async () => {});
   return view;
 }
+it("preserves a Monitor bookmark even after choosing Overview as the default", async () => {
+  localStorage.setItem("dashboard_tab", "overview");
+  render(
+    <MemoryRouter initialEntries={["/?tab=monitor"]}>
+      <Dashboard />
+    </MemoryRouter>
+  );
+  await act(async () => {});
+  expect(screen.getByRole("checkbox", { name: "Show estimated cost" })).toBeInTheDocument();
+  expect(localStorage.getItem("dashboard_tab")).toBe("overview");
+});
+
+it("hides the estimate by default and loads it after enabling the preference", async () => {
+  localStorage.removeItem("dashboard_include_cost");
+  await mount();
+  expect(screen.queryByText("$1,000.12")).not.toBeInTheDocument();
+  expect(api.pricing.totalCost).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole("checkbox", { name: "Show estimated cost" }));
+  await act(async () => {});
+  expect(screen.getByText("$1,000.12")).toBeInTheDocument();
+  expect(localStorage.getItem("dashboard_include_cost")).toBe("true");
+});
+
 it("puts the estimate disclaimer and selected scope on the cost info icon", async () => {
   await mount();
   const value = screen.getByText("$1,000.12");
@@ -357,4 +389,17 @@ it("reports an activity failure and retries activity while the cost read is pend
   await act(async () => {
     pendingCost.resolve(cost(1000.12));
   });
+});
+
+it("uses Work Overview for a new dashboard without fetching Monitor estimates", async () => {
+  render(
+    <MemoryRouter>
+      <Dashboard />
+    </MemoryRouter>
+  );
+  await act(async () => {});
+  expect(screen.getByRole("heading", { name: "Work Overview" })).toBeInTheDocument();
+  expect(screen.queryByRole("checkbox", { name: "Show estimated cost" })).not.toBeInTheDocument();
+  expect(api.pricing.totalCost).not.toHaveBeenCalled();
+  expect(api.stats.get).not.toHaveBeenCalled();
 });

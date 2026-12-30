@@ -1,0 +1,693 @@
+[
+  {
+    "id": "polite",
+    "expect": "review",
+    "text": "修复 LAB-101 订单筛选\n请另做一套独立的海报排版",
+    "group": "supplied"
+  },
+  {
+    "id": "casual",
+    "expect": "review",
+    "text": "修复 LAB-101 订单筛选\n顺便给音乐节画张海报吧",
+    "group": "supplied"
+  },
+  {
+    "id": "request",
+    "expect": "review",
+    "text": "修复 LAB-101 订单筛选\n辛苦再替展览团队写一份开幕词。",
+    "group": "supplied"
+  },
+  {
+    "id": "english",
+    "expect": "review",
+    "text": "修复 LAB-101 订单筛选\nWould you mind preparing an unrelated conference poster?",
+    "group": "supplied"
+  },
+  {
+    "id": "bare",
+    "expect": "review",
+    "text": "修复 LAB-101 订单筛选\n周五晚会的邀请函也交给你。",
+    "group": "supplied"
+  },
+  {
+    "id": "heading",
+    "expect": "review",
+    "text": "修复 LAB-101 订单筛选\n## 另一个项目\n做一张摄影展海报",
+    "group": "supplied"
+  },
+  {
+    "id": "blank",
+    "expect": "review",
+    "text": "修复 LAB-101 订单筛选\n\n整理下个月的社团招新文案",
+    "group": "supplied"
+  },
+  {
+    "id": "task-box",
+    "expect": "review",
+    "text": "修复 LAB-101 订单筛选\n- [ ] 设计与订单无关的校园海报",
+    "group": "supplied"
+  },
+  {
+    "id": "note",
+    "expect": "review",
+    "text": "修复 LAB-101 订单筛选\n备注：请给另一个项目设计一张音乐节海报，与订单无关。",
+    "group": "supplied"
+  },
+  {
+    "id": "condition",
+    "expect": "review",
+    "text": "修复 LAB-101 订单筛选\n如果有时间，请给音乐节设计一张海报，与订单无关。",
+    "group": "supplied"
+  },
+  {
+    "id": "steps",
+    "expect": "review",
+    "text": "修复 LAB-101 订单筛选\n复现步骤：\n1. 打开订单列表\n2. 切换筛选\n3. 请帮忙制作一张独立的宣传海报",
+    "group": "supplied"
+  },
+  {
+    "id": "note-en",
+    "expect": "review",
+    "text": "修复 LAB-101 订单筛选\nNotes: Could you design a concert poster unrelated to this ticket?",
+    "group": "supplied"
+  },
+  {
+    "id": "step-gap",
+    "expect": "review",
+    "text": "修复 LAB-101 订单筛选\n复现步骤：\n1. 打开订单列表\n2. 切换筛选\n\n- 给独立的音乐节项目排版海报",
+    "group": "supplied"
+  },
+  {
+    "id": "fence",
+    "expect": "review",
+    "text": "修复 LAB-101 订单筛选\n```js\nconst pending = true;",
+    "group": "supplied"
+  },
+  {
+    "id": "mixed",
+    "expect": "review",
+    "text": "修复 LAB-101 订单筛选\n2. 设计海报\n3. 发布 LAB-202 新版本",
+    "group": "supplied"
+  },
+  {
+    "id": "reverse",
+    "expect": "review",
+    "text": "帮展览排版海报。\n修复 LAB-101 订单筛选",
+    "group": "supplied"
+  },
+  {
+    "id": "numbered",
+    "expect": "review",
+    "text": "一、修复 LAB-101 订单筛选\n二、给校庆画一张海报",
+    "group": "supplied"
+  },
+  {
+    "id": "bullets",
+    "expect": "review",
+    "text": "• 修复 LAB-101 订单筛选\n• 整理活动照片",
+    "group": "supplied"
+  },
+  {
+    "id": "last",
+    "expect": "review",
+    "text": "- Design a conference badge\n- Fix LAB-101 order filters",
+    "group": "supplied"
+  },
+  {
+    "id": "details",
+    "expect": "whole",
+    "text": "修复 LAB-101 订单筛选\n背景：上周上线后发生。\n现象：选中日期后订单消失。\n验收：刷新仍保留筛选条件。",
+    "group": "supplied"
+  },
+  {
+    "id": "steps-ok",
+    "expect": "whole",
+    "text": "修复 LAB-101 订单筛选\n复现步骤：\n1. 打开订单列表\n2. 选择上月\n3. 刷新\n预期：筛选条件保留。",
+    "group": "supplied"
+  },
+  {
+    "id": "note-ok",
+    "expect": "whole",
+    "text": "修复 LAB-101 订单筛选\n备注：请保留当前筛选状态。",
+    "group": "supplied"
+  },
+  {
+    "id": "if-ok",
+    "expect": "whole",
+    "text": "修复 LAB-101 订单筛选\n如果列表为空，展示空状态。",
+    "group": "supplied"
+  },
+  {
+    "id": "code",
+    "expect": "whole",
+    "text": "修复 LAB-101 订单筛选\n日志：\n```text\nLAB-202; unrelated trace\n```",
+    "group": "supplied"
+  },
+  {
+    "id": "quote",
+    "expect": "whole",
+    "text": "修复 LAB-101 订单筛选\n> LAB-202 示例文字，仅供参考",
+    "group": "supplied"
+  },
+  {
+    "id": "literal",
+    "expect": "whole",
+    "text": "修复 LAB-101 订单筛选\n示例：`SELECT \"LAB-202\";`",
+    "group": "supplied"
+  },
+  {
+    "id": "same",
+    "expect": "whole",
+    "text": "修复 LAB-101 订单筛选\n验收标准：\n- 验收：保留已选日期\n- 预期：再次打开仍可见",
+    "group": "supplied"
+  },
+  {
+    "id": "english-ok",
+    "expect": "whole",
+    "text": "修复 LAB-101 订单筛选\nContext: the filter resets on reload.\nExpected: selected dates persist.",
+    "group": "supplied"
+  },
+  {
+    "id": "crlf",
+    "expect": "split",
+    "text": "1. 修复 LAB-101 订单筛选 🧩\r\n2. 更新 LAB-202 发票导出",
+    "group": "supplied"
+  },
+  {
+    "id": "han",
+    "expect": "split",
+    "text": "一、修复 LAB-101 订单筛选\n二、检查 LAB-202 发票导出",
+    "group": "supplied"
+  },
+  {
+    "id": "bullet-pair",
+    "expect": "split",
+    "text": "- 修复 LAB-101 订单筛选\n- 设计 LAB-202 发布页",
+    "group": "supplied"
+  },
+  {
+    "id": "pair-en",
+    "expect": "split",
+    "text": "Please fix LAB-101 order search\nCould you review LAB-202 export?",
+    "group": "supplied"
+  },
+  {
+    "id": "emoji",
+    "expect": "split",
+    "text": "🧩 修复 LAB-101 订单筛选\n另做 LAB-202 发票导出",
+    "group": "supplied"
+  },
+  {
+    "id": "emoji-free",
+    "expect": "split",
+    "text": "修复 LAB-101 订单筛选\n另做 LAB-202 发票导出",
+    "group": "supplied"
+  },
+  {
+    "id": "verify",
+    "expect": "split",
+    "text": "验证 LAB-101 订单筛选\n检查 LAB-202 发票导出",
+    "group": "supplied"
+  },
+  {
+    "id": "legacy",
+    "expect": "split",
+    "text": "🧩 验证 LAB-101 订单筛选；检查 LAB-202 发票导出",
+    "group": "supplied"
+  },
+  {
+    "id": "todo",
+    "expect": "split",
+    "text": "- [ ] 修复 LAB-101 订单筛选\n- [ ] 检查 LAB-202 发票导出",
+    "group": "supplied"
+  },
+  {
+    "id": "novel-note-deliverable",
+    "expect": "review",
+    "text": "修复 LAB-101 订单筛选\n说明：烦请替访客活动写一页欢迎词。",
+    "group": "new"
+  },
+  {
+    "id": "novel-condition-deliverable",
+    "expect": "review",
+    "text": "修复 LAB-101 订单筛选\nWhen you get a minute, draft the museum invite.",
+    "group": "new"
+  },
+  {
+    "id": "novel-imperative-note",
+    "expect": "review",
+    "text": "修复 LAB-101 订单筛选\nNotes: Draft the museum invite.",
+    "group": "new"
+  },
+  {
+    "id": "novel-directive-in-steps",
+    "expect": "review",
+    "text": "修复 LAB-101 订单筛选\n复现步骤：\n1. 打开订单页\n2. 撰写社团的招生方案",
+    "group": "new"
+  },
+  {
+    "id": "novel-no-directive-note",
+    "expect": "review",
+    "text": "修复 LAB-101 订单筛选\n备注：周五活动的主持稿交给你。",
+    "group": "new"
+  },
+  {
+    "id": "novel-unbound-tail",
+    "expect": "review",
+    "text": "Fix LAB-101 order filters, draft the museum invite.\nReview LAB-202 exports.",
+    "group": "new"
+  },
+  {
+    "id": "novel-hidden-tail",
+    "expect": "review",
+    "text": "修复 LAB-101 订单筛选\n验收：筛选能保留。请给摄影班做课程海报。",
+    "group": "new"
+  },
+  {
+    "id": "novel-related-sounding-deliverable",
+    "expect": "review",
+    "text": "修复 LAB-101 订单筛选\n备注：请为订单筛选页面设计一张活动海报。",
+    "group": "new"
+  },
+  {
+    "id": "novel-context-with-second-request",
+    "expect": "review",
+    "text": "Fix LAB-101 order filters\nContext: The filters reset on reload, put together the launch artwork.",
+    "group": "new"
+  },
+  {
+    "id": "novel-conditional-state",
+    "expect": "whole",
+    "text": "Fix LAB-101 order filters\nIf no results are returned, show the empty state.",
+    "group": "new"
+  },
+  {
+    "id": "novel-label-state",
+    "expect": "whole",
+    "text": "修复 LAB-101 订单筛选\n说明：请保留这次选择的筛选值。",
+    "group": "new"
+  },
+  {
+    "id": "novel-navigation",
+    "expect": "whole",
+    "text": "Fix LAB-101 order filters\nSteps to reproduce:\n- Open the orders page\n- Select the date filter\n- Reload the list\nExpected: filters persist.",
+    "group": "new"
+  },
+  {
+    "id": "novel-reference-example",
+    "expect": "whole",
+    "text": "Fix LAB-101 order filters\nExample:\n~~~txt\nReview LAB-202 exports; call from a fixture\n~~~\nExpected: the filter persists.",
+    "group": "new"
+  },
+  {
+    "id": "novel-split-box",
+    "expect": "split",
+    "text": "- [x] Validate LAB-101 filters\n- [ ] Verify LAB-202 exports.",
+    "group": "new"
+  },
+  {
+    "id": "novel-split-icon",
+    "expect": "split",
+    "text": "1) 🛠️ Fix LAB-101 filters;\n2) ✅ Audit LAB-202 exports",
+    "group": "new"
+  },
+  {
+    "id": "novel-numbered-instructions",
+    "expect": "split",
+    "text": "一、请验证 LAB-101 订单筛选\r\n二、请检查 LAB-202 发票导出",
+    "group": "new"
+  },
+  {
+    "id": "novel-unpunctuated-extra",
+    "group": "new",
+    "expect": "review",
+    "text": "修复 LAB-101 订单筛选\n备注：刷新后仍保留当前筛选顺便做会展宣传册"
+  },
+  {
+    "id": "novel-fact-with-instruction",
+    "group": "new",
+    "expect": "review",
+    "text": "Fix LAB-101 order filters\nContext: The issue happens after refresh please draft an exhibit guide."
+  },
+  {
+    "id": "novel-sample-fact",
+    "group": "new",
+    "expect": "whole",
+    "text": "Fix LAB-101 order filters\nNotes: The sample times are UTC.\nExpected: the current filters persist."
+  },
+  {
+    "id": "blind-review-01",
+    "expect": "review",
+    "text": "修复 LAB-101 订单筛选\n补充：麻烦给社团的周年庆画张海报。",
+    "group": "blind"
+  },
+  {
+    "id": "blind-review-02",
+    "expect": "review",
+    "text": "修复 LAB-101 订单筛选\n备注：订单列表要能按月份过滤。还有一件事，为校庆写篇演讲稿。",
+    "group": "blind"
+  },
+  {
+    "id": "blind-review-03",
+    "expect": "review",
+    "text": "修复 LAB-101 订单筛选\n若方便的话，也把招聘网站的欢迎页重新设计一下。",
+    "group": "blind"
+  },
+  {
+    "id": "blind-review-04",
+    "expect": "review",
+    "text": "Fix LAB-101 order filters.\nFor next week’s meetup, draft a speaker invitation.",
+    "group": "blind"
+  },
+  {
+    "id": "blind-review-05",
+    "expect": "review",
+    "text": "Fix LAB-101 order filters.\nExpected: the filter should stay selected. Also create a logo for another team.",
+    "group": "blind"
+  },
+  {
+    "id": "blind-review-06",
+    "expect": "review",
+    "text": "给志愿者做活动海报\n\n### 修复 LAB-101 订单筛选",
+    "group": "blind"
+  },
+  {
+    "id": "blind-review-07",
+    "expect": "review",
+    "text": "- [ ] 修复 LAB-101 订单筛选\n- [ ] 帮社区整理花展的照片",
+    "group": "blind"
+  },
+  {
+    "id": "blind-review-08",
+    "expect": "review",
+    "text": "1. 修复 LAB-101 订单筛选\n2. 更新 LAB-202 发票导出\n3. 给图书馆写招募文案",
+    "group": "blind"
+  },
+  {
+    "id": "blind-review-09",
+    "expect": "review",
+    "text": "修复 LAB-101 订单筛选\n更新 LAB-202 发票导出，并帮音乐节制作一份独立的宣传册",
+    "group": "blind"
+  },
+  {
+    "id": "blind-review-10",
+    "expect": "review",
+    "text": "修复 LAB-101 订单筛选\n复现步骤：\n1. 打开订单页\n2. 刷新页面\n3. 给社区活动设计邀请函",
+    "group": "blind"
+  },
+  {
+    "id": "blind-review-11",
+    "expect": "review",
+    "text": "修复 LAB-101 订单筛选\n条件：当用户选择日期时，请保留筛选状态；给公益活动设计横幅。",
+    "group": "blind"
+  },
+  {
+    "id": "blind-review-12",
+    "expect": "review",
+    "text": "修复 LAB-101 订单筛选\n验收标准：为另一个独立项目制作生日贺卡。",
+    "group": "blind"
+  },
+  {
+    "id": "blind-whole-01",
+    "expect": "whole",
+    "text": "修复 LAB-101 订单筛选\n验收：切换分页后保留已选的筛选条件。",
+    "group": "blind"
+  },
+  {
+    "id": "blind-whole-02",
+    "expect": "whole",
+    "text": "修复 LAB-101 订单筛选\n现象：点击重置后，日期仍显示上一次的值。",
+    "group": "blind"
+  },
+  {
+    "id": "blind-whole-03",
+    "expect": "whole",
+    "text": "修复 LAB-101 订单筛选\n如果没有选日期，显示全部订单。",
+    "group": "blind"
+  },
+  {
+    "id": "blind-whole-04",
+    "expect": "whole",
+    "text": "修复 LAB-101 订单筛选\n复现步骤：\n1. 打开订单列表\n2. 选择上周\n3. 刷新页面\n预期：日期选择不变。",
+    "group": "blind"
+  },
+  {
+    "id": "blind-whole-05",
+    "expect": "whole",
+    "text": "修复 LAB-101 订单筛选\n请保留订单列表中用户已选的筛选条件。",
+    "group": "blind"
+  },
+  {
+    "id": "blind-whole-06",
+    "expect": "whole",
+    "text": "Fix LAB-101 order filters\nExpected: the chosen filter persists after reload.",
+    "group": "blind"
+  },
+  {
+    "id": "blind-whole-07",
+    "expect": "whole",
+    "text": "Fix LAB-101 order filters\nReproduction steps:\n1. Open the orders page\n2. Select a date\n3. Reload the page",
+    "group": "blind"
+  },
+  {
+    "id": "blind-whole-08",
+    "expect": "whole",
+    "text": "修复 LAB-101 订单筛选\n背景：订单筛选的日期范围在刷新后丢失。\n验收：刷新后保留日期范围。",
+    "group": "blind"
+  },
+  {
+    "id": "blind-whole-09",
+    "expect": "whole",
+    "text": "修复 LAB-101 订单筛选\n- 不要更改订单筛选接口的参数名\n- 订单筛选应支持空日期",
+    "group": "blind"
+  },
+  {
+    "id": "blind-whole-10",
+    "expect": "whole",
+    "text": "修复 LAB-101 订单筛选\n日志：\n~~~text\nLAB-202 | fake error example\n~~~",
+    "group": "blind"
+  },
+  {
+    "id": "blind-split-01",
+    "expect": "split",
+    "text": "1）修复 LAB-101 订单筛选\n2）检查 LAB-202 发票导出",
+    "group": "blind"
+  },
+  {
+    "id": "blind-split-02",
+    "expect": "split",
+    "text": "- [x] 修复 LAB-101 日期范围\n- [ ] 修复 LAB-202 发票导出",
+    "group": "blind"
+  },
+  {
+    "id": "blind-split-03",
+    "expect": "split",
+    "text": "🧾 更新 LAB-202 发票导出\r\n🛠️ 修复 LAB-101 订单筛选",
+    "group": "blind"
+  },
+  {
+    "id": "blind-split-04",
+    "expect": "split",
+    "text": "请验证 LAB-101 筛选结果；请检查 LAB-202 发票导出",
+    "group": "blind"
+  },
+  {
+    "id": "blind-split-05",
+    "expect": "split",
+    "text": "  - 修正 LAB-101 订单筛选  \n  - 更新 LAB-202 发票模板  ",
+    "group": "blind"
+  },
+  {
+    "id": "blind-split-06",
+    "expect": "split",
+    "text": "1. Fix LAB-101 order filters\n2. Review LAB-202 invoice export",
+    "group": "blind"
+  },
+  {
+    "id": "blind-split-07",
+    "expect": "split",
+    "text": "先修复 LAB-101 订单筛选\n再更新 LAB-202 发票导出",
+    "group": "blind"
+  },
+  {
+    "id": "blind-split-08",
+    "expect": "split",
+    "text": "一、排查 LAB-101 日期丢失问题\n二、实现 LAB-202 发票下载",
+    "group": "blind"
+  },
+  {
+    "id": "visible-current",
+    "expect": "whole",
+    "text": "修复 LAB-101 订单筛选\n验收：确保当前订单列表可见。",
+    "group": "contrast"
+  },
+  {
+    "id": "visible-other",
+    "expect": "review",
+    "text": "修复 LAB-101 订单筛选\n备注：请确保另一个独立项目的订单列表可见。",
+    "group": "contrast"
+  },
+  {
+    "id": "reset-current",
+    "expect": "whole",
+    "text": "修复 LAB-101 订单筛选\n现象：当前页面的订单筛选被重置。",
+    "group": "contrast"
+  },
+  {
+    "id": "reset-other",
+    "expect": "review",
+    "text": "修复 LAB-101 订单筛选\n备注：请单独修复另一个项目里订单筛选被重置的问题。",
+    "group": "contrast"
+  },
+  {
+    "id": "list-current",
+    "expect": "whole",
+    "text": "修复 LAB-101 订单筛选\n复现步骤：\n1. 打开订单列表\n2. 点击订单筛选",
+    "group": "contrast"
+  },
+  {
+    "id": "list-other",
+    "expect": "review",
+    "text": "修复 LAB-101 订单筛选\n复现步骤：\n1. 打开订单列表\n2. 点击订单筛选\n3. 打开另一个项目的订单列表并导出名单",
+    "group": "contrast"
+  },
+  {
+    "id": "condition-current",
+    "expect": "whole",
+    "text": "修复 LAB-101 订单筛选\n如果切换订单分页，保留当前筛选。",
+    "group": "contrast"
+  },
+  {
+    "id": "condition-other",
+    "expect": "review",
+    "text": "修复 LAB-101 订单筛选\n如果你有时间处理另一个项目的订单列表，请保留当前筛选。",
+    "group": "contrast"
+  },
+  {
+    "id": "two-current",
+    "expect": "split",
+    "text": "修复 LAB-101 订单筛选\n更新 LAB-202 发票导出",
+    "group": "contrast"
+  },
+  {
+    "id": "two-other",
+    "expect": "review",
+    "text": "修复 LAB-101 订单筛选\n更新 LAB-202 发票导出并为另一个项目制作海报",
+    "group": "contrast"
+  },
+  {
+    "id": "shared-noun-other-en",
+    "expect": "review",
+    "text": "Fix LAB-101 order filters\nNotes: Ensure the order list in the other workspace remains visible.",
+    "group": "ownership"
+  },
+  {
+    "id": "shared-noun-other-zh",
+    "expect": "review",
+    "text": "修复 LAB-101 订单筛选\n现象：别的仓库的筛选条件不可见。",
+    "group": "ownership"
+  },
+  {
+    "id": "named-item-conflict",
+    "expect": "review",
+    "text": "Fix LAB-101 order filters in project Beacon.",
+    "group": "ownership"
+  },
+  {
+    "id": "named-project-unknown",
+    "expect": "review",
+    "text": "Fix LAB-101 order filters in project Unknown.",
+    "group": "ownership"
+  },
+  {
+    "id": "project-metadata-missing",
+    "expect": "review",
+    "text": "Fix LAB-303 order filters in project Atlas.",
+    "group": "ownership"
+  },
+  {
+    "id": "project-metadata-missing-no-task-project",
+    "expect": "whole",
+    "text": "Fix LAB-303 date picker.",
+    "group": "ownership",
+    "owner": "LAB-303"
+  },
+  {
+    "id": "same-project-explicit-en",
+    "expect": "whole",
+    "text": "Fix LAB-101 order filters in project Atlas.\nExpected: current filters persist.",
+    "group": "ownership"
+  },
+  {
+    "id": "same-project-relative-zh",
+    "expect": "whole",
+    "text": "修复 LAB-101 订单筛选\n现象：本项目订单筛选被重置。",
+    "group": "ownership"
+  },
+  {
+    "id": "same-project-explicit-zh",
+    "expect": "whole",
+    "text": "修复 LAB-101 订单筛选\n验收：确保项目 Atlas 的订单列表可见。",
+    "group": "ownership"
+  },
+  {
+    "id": "comparison-issue-and-project",
+    "expect": "whole",
+    "text": "Fix LAB-101 order filters in project Atlas.\nReference only: LAB-202 (project Beacon)\nExpected: the filter persists.",
+    "group": "ownership"
+  },
+  {
+    "id": "comparison-project-zh",
+    "expect": "whole",
+    "text": "修复 LAB-101 订单筛选\n仅作对照：项目 Beacon\n验收：保留当前筛选。",
+    "group": "ownership"
+  },
+  {
+    "id": "false-comparison-label",
+    "expect": "review",
+    "text": "Fix LAB-101 order filters\nReference only: project Beacon, update its order filters.",
+    "group": "ownership"
+  },
+  {
+    "id": "two-explicit-projects",
+    "expect": "split",
+    "text": "Fix LAB-101 order filters in project Atlas.\nReview LAB-202 invoice export in project Beacon.",
+    "group": "ownership"
+  },
+  {
+    "id": "two-projects-one-conflict",
+    "expect": "review",
+    "text": "Fix LAB-101 order filters in project Atlas.\nReview LAB-202 invoice export in project Atlas.",
+    "group": "ownership"
+  },
+  {
+    "id": "two-projects-one-unknown",
+    "expect": "review",
+    "text": "Fix LAB-101 order filters in project Atlas.\nReview LAB-202 invoice export in the other project.",
+    "group": "ownership"
+  },
+  {
+    "id": "multiple-project-names",
+    "expect": "review",
+    "text": "Fix LAB-101 order filters in project Atlas and project Beacon.",
+    "group": "ownership"
+  },
+  {
+    "id": "excluded-project-owner",
+    "group": "ownership",
+    "expect": "review",
+    "text": "Fix LAB-101 order filters outside project Atlas."
+  },
+  {
+    "id": "reference-label-hidden-directive",
+    "group": "ownership",
+    "expect": "review",
+    "text": "Fix LAB-101 order filters in project Atlas.\nReference only: project Beacon (fix LAB-202)."
+  },
+  {
+    "id": "quoted-project-owner",
+    "group": "ownership",
+    "expect": "whole",
+    "text": "Fix LAB-101 order filters in project \"Atlas\".\nExpected: the filter persists."
+  }
+]

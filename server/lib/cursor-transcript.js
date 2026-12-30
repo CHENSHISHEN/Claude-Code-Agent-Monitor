@@ -18,7 +18,7 @@ function truncateObject(value, maxLen = TEXT_LIMIT) {
 }
 
 /** Return one renderable Cursor transcript message, or null for plumbing-only entries. */
-function parseCursorMessage(entry, line, isSubagentFile) {
+function parseCursorMessage(entry, line, isSubagentFile, textLimit = TEXT_LIMIT) {
   if (entry?.role !== "user" && entry?.role !== "assistant") return null;
   const rawContent = entry?.message?.content;
   if (!Array.isArray(rawContent)) return null;
@@ -40,7 +40,7 @@ function parseCursorMessage(entry, line, isSubagentFile) {
       }
       const userQuery = text.match(/<user_query>([\s\S]*?)<\/user_query>/i);
       if (userQuery) text = userQuery[1].trim();
-      if (text) content.push({ type: "text", text: truncate(text) });
+      if (text) content.push({ type: "text", text: truncate(text, textLimit) });
     } else if (entry.role === "assistant" && block?.type === "tool_use") {
       content.push({
         type: "tool_use",

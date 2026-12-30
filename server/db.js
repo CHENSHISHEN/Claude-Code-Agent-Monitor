@@ -1457,6 +1457,23 @@ for (const column of [
 // port, and holds only usage fields. `gateway_sync_state` records when each
 // gateway was last read, so a late or failing read can be shown as such.
 db.exec(`
+  -- Desk metadata never changes the monitored sessions, tasks or source tools.
+  CREATE TABLE IF NOT EXISTS desk_projects (
+    source TEXT NOT NULL, root TEXT NOT NULL, budget REAL, charter TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY(source,root)
+  );
+  CREATE TABLE IF NOT EXISTS desk_triage (
+    source TEXT NOT NULL, provider TEXT NOT NULL, item TEXT NOT NULL, state TEXT NOT NULL,
+    changed INTEGER NOT NULL, PRIMARY KEY(source,provider,item)
+  );
+  CREATE TABLE IF NOT EXISTS desk_reviews (
+    session_id TEXT NOT NULL REFERENCES sessions(id) ON DELETE CASCADE,
+    task TEXT NOT NULL, version INTEGER NOT NULL, summary TEXT NOT NULL,
+    evidence TEXT NOT NULL, revision TEXT NOT NULL, submitted INTEGER NOT NULL,
+    decision TEXT NOT NULL DEFAULT 'pending', reason TEXT, decided INTEGER,
+    PRIMARY KEY(session_id,task,version)
+  );
+
   CREATE TABLE IF NOT EXISTS gateway_usage (
     source TEXT NOT NULL,
     port INTEGER NOT NULL,
@@ -1491,6 +1508,21 @@ db.exec(`
     PRIMARY KEY (source, port)
   );
 `);
+
+// Older ledger rows remain valid at session level without request evidence.
+const meterColumns = new Set(
+  db
+    .prepare("PRAGMA table_info(gateway_usage)")
+    .all()
+    .map((c) => c.name)
+);
+for (const column of ["response_id", "native_session_id", "meter_time"]) {
+  if (!meterColumns.has(column))
+    db.exec("ALTER TABLE gateway_usage ADD COLUMN " + column + " TEXT");
+}
+db.exec(
+  "CREATE INDEX IF NOT EXISTS idx_gateway_response ON gateway_usage(source,agent,session_id,response_id) WHERE response_id IS NOT NULL"
+);
 
 // Migrate webhook_targets for first-class providers. Earlier installs created
 // the table with a 4-value `type` CHECK (slack/discord/teams/generic) and no
@@ -1928,6 +1960,10 @@ function optimizeQueryPlanner(connection = db) {
   }
 }
 
+require("./lib/work-memory/schema").migrateWorkMemory(db);
+require("./lib/work-memory/item-schema").migrateWorkItems(db);
+require("./lib/work-memory/analysis-schema").migrateAnalysis(db);
+
 // All migrations/index creation have finished. Prepared statements below should
 // be planned using the actual distribution of a populated history database.
 optimizeQueryPlanner();
@@ -2118,6 +2154,13 @@ const stmts = {
       source, port, at, agent, model, input_tokens, output_tokens,
       cache_read_tokens, cache_write_tokens, provider, cost, status, session_id, kind
     ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+  `),
+  insertMeteredRequest: db.prepare(`
+    INSERT OR IGNORE INTO gateway_usage (
+      source, port, at, agent, model, input_tokens, output_tokens,
+      cache_read_tokens, cache_write_tokens, provider, cost, status, session_id, kind,
+      response_id,native_session_id,meter_time
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
   `),
   // A sync replaces what it re-read: everything from the listing's oldest row on.
   // Args: source, port, at.

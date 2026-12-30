@@ -101,7 +101,7 @@ function projectGatewayRow(row) {
     Object.hasOwn(AGENT_PROVIDERS, row.agent) ? AGENT_PROVIDERS[row.agent] : null,
     Number.isFinite(row.cost) && row.cost > 0 ? row.cost : 0,
     Number.isInteger(row.status) ? row.status : 0,
-    text(row.session ?? row.native_session, 128),
+    text(row.session, 128)?.trim() || text(row.native_session, 128)?.trim() || null,
     text(row.kind, 64),
   ];
 }
@@ -270,6 +270,21 @@ function gatewayPeriod(state, now) {
 async function syncGatewayUsage(dbModule, { source, gateways, read, assertCurrent }) {
   const { stmts, db } = dbModule;
   if (!gateways.length) return { status: "ok", gateways: [] };
+  // Keep response identifiers only for the local read path. Never retain
+  // gateway account, key or endpoint fields.
+  const detailed = source === "local" && stmts.insertMeteredRequest;
+  const project = (entry) => {
+    const row = projectGatewayRow(entry);
+    if (!row || !detailed) return row;
+    return [
+      ...row,
+      typeof entry.response_id === "string" && entry.response_id.length <= 256
+        ? entry.response_id
+        : null,
+      text(entry.native_session, 128)?.trim() || null,
+      text(entry.t, 48),
+    ];
+  };
   const now = Date.now();
   const requests = gateways.map((port) => ({
     port,
@@ -301,7 +316,7 @@ async function syncGatewayUsage(dbModule, { source, gateways, read, assertCurren
       continue;
     }
     const oldestOf = (list) => list.reduce((oldest, row) => Math.min(oldest, row[0]), Infinity);
-    let rows = entry.map(projectGatewayRow).filter(Boolean);
+    let rows = entry.map(project).filter(Boolean);
     let oldest = oldestOf(rows);
     // A gateway may keep another timezone, so its day can start after the last
     // read: what fell before its midnight is not in today's listing.
@@ -309,7 +324,7 @@ async function syncGatewayUsage(dbModule, { source, gateways, read, assertCurren
       try {
         const week = (await read([{ port, period: "7d" }])).get(port);
         if (Array.isArray(week)) {
-          rows = week.map(projectGatewayRow).filter(Boolean);
+          rows = week.map(project).filter(Boolean);
           oldest = oldestOf(rows);
           period = "7d";
         }
@@ -331,7 +346,7 @@ async function syncGatewayUsage(dbModule, { source, gateways, read, assertCurren
       try {
         if (i === 0 && rows.length) stmts.deleteGatewayUsageSince.run(source, port, since);
         for (const row of rows.slice(i, i + INSERT_BATCH)) {
-          stmts.insertGatewayUsage.run(source, port, ...row);
+          (detailed || stmts.insertGatewayUsage).run(source, port, ...row);
         }
         if (i + INSERT_BATCH >= rows.length) {
           stmts.setGatewaySyncResult.run(

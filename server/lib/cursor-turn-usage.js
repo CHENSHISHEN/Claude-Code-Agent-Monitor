@@ -6,6 +6,7 @@
  */
 
 const { resolveCursorStoreModel } = require("./cursor-store-transcript");
+const { automaticHistoryScansEnabled } = require("./history-scan-policy");
 const {
   claimCursorHookReceipt,
   cursorSessionFamilyIds,
@@ -187,7 +188,7 @@ function applyCursorTurnUsage(stmts, sessionId, data, options = {}) {
       ...new Set([sessionId, sourceSessionId, ...familyIds].filter(Boolean)),
     ];
     resolvedModel = previous && !isModelAlias(previous.model) ? previous.model : eventModel;
-    if (isModelAlias(resolvedModel)) {
+    if (automaticHistoryScansEnabled() && isModelAlias(resolvedModel)) {
       resolvedModel = resolveCursorStoreModel(storeSessionIds, data?.text);
     }
   }

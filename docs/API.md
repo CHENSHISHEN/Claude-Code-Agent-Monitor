@@ -524,6 +524,61 @@ curl http://localhost:4820/api/sessions/sess_abc123/agents
 
 ---
 
+### Work Memory and Work Overview
+
+These endpoints use the standard dashboard token and `sources` / `providers` filters. Work Memory responses are marked `Cache-Control: no-store`.
+
+| Method | Path | Parameters and response |
+| --- | --- | --- |
+| GET | `/api/work-memory/search` | Literal `q` (max 256 UTF-16 code units), optional UTC `day` (YYYY-MM-DD), optional `type=prompts`. A day is required when the query is empty. Returns at most 25 `hits` and an opaque `cursor` for the next page. Each hit includes source, provider, session/agent/run IDs, stable message ID, revision, source identity, excerpt and UTF-16 ranges. Repeat the original filters with the cursor. |
+| GET | `/api/work-memory/evidence-candidates/:sessionId` | Page verified anchor coordinates for one scoped session, including Bot and subagent messages. Accepts an opaque cursor. Open the anchor to read the original. |
+| GET | `/api/work-memory/index/status` | Returns source and provider groups with enrollment and pause state, indexed/partial/unavailable session counts, in-progress verification and exclusion counts, undated human inputs, and last indexed time. |
+| POST | `/api/work-memory/index/backfill` | JSON `{"confirm":true,"receipt":"…"}`. Enrolls newly selected source/provider pairs. Revoked sessions and paused pairs retain their current state. Returns 202 with current progress. |
+| POST | `/api/work-memory/index/pause` | JSON `{"confirm":true}`. Pauses at a checkpoint for enrolled source/provider pairs in scope. |
+| POST | `/api/work-memory/index/resume` | JSON `{"confirm":true}`. Resumes at saved checkpoints for enrolled source/provider pairs in scope. |
+| POST | `/api/work-memory/index/clear` | JSON `{"confirm":true}`. Disables enrollment and removes the derived index within the selected scope. Original files remain available through the normal transcript viewer. |
+| GET | `/api/work-memory/index/authorization/:action` | Preview scoped counts and a confirmation receipt for `backfill` or `reauthorize`. |
+| POST | `/api/work-memory/index/reauthorize` | JSON `{"confirm":true,"receipt":"…"}`. Reauthorizes eligible revoked histories under active enrollment. Changed previews return 409. |
+| GET | `/api/work-memory/index/exclusions` | Returns the dashboard-wide custom project directory exclusions. |
+| PUT | `/api/work-memory/index/exclusions` | JSON `{"confirm":true,"directories":["/absolute/project"]}`. Replaces the custom exclusion list and removes matching derived records from the index. Relaxed exclusions require explicit backfill. |
+| GET | `/api/work-overview` | Optional UTC `from` day, defaulting to 13 days before today. Returns 14 days of indexed human text inputs and recorded Dashboard runs with a known session. Unavailable daily input counts are null. Coverage applies to the selected source scope. |
+
+#### Analysis
+
+| Method | Path | Purpose |
+| --- | --- | --- |
+| GET | `/api/work-memory/analysis` | State, budgets, usage, and scoped work counts. |
+| GET | `/api/work-memory/analysis/preview` | Scoped session groups and confirmation receipt for the current preview. |
+| POST | `/api/work-memory/analysis/configure` | Require the JSON boolean `confirm: true`, preview `receipt`, built-in `model`, `daily_limit`, and `batch_limit`. Other confirmation types return 400. |
+| POST | `/api/work-memory/analysis/control/:action` | Confirm pause, resume, cancellation, or failed-job retry. |
+| GET | `/api/work-memory/analysis/reviews` | Page scoped suggestions with source-stamped anchors. |
+| POST | `/api/work-memory/analysis/reviews/:id` | Accept, reject, or create an item from evidence with the current review `version`. A competing or stale review returns 409. A successful create returns the actual `item_id`. |
+| GET | `/api/work-memory/analysis/summary/:id` | Page evidence-backed facts with original-message references. |
+
+#### Work items
+
+All item requests use the Work Memory source and provider filters. An item and its audit are visible when their evidence affinities fit the current scope. A changed or missing session exposes no old anchor identifiers or source text.
+
+| Method | Endpoint | Request and result |
+| --- | --- | --- |
+| GET | `/api/work-memory/items` | Filter by `q`, `status`, `project`, `tag`, `recent`, and `cursor`. |
+| POST | `/api/work-memory/items` | Create with `title`, optional `objective`, `status`, and arrays `projects` and `tags`. |
+| GET | `/api/work-memory/items/:id` | Return current item, evidence timeline, audit, and `next` offset. Use `evidence_id` and `ref_offset` for a separate message page with its own `next_ref`. |
+| PATCH | `/api/work-memory/items/:id` | Update fields with the current item `version`. |
+| POST | `/api/work-memory/items/:id/evidence` | Submit `version` and an `anchor` containing `session_id`, `message_id`, `revision`, `source_identity`, optional `agent_id`, `run_id`, and UTF-16 `span`. Omitting the span explicitly links the current captured turn. |
+| POST | `/api/work-memory/items/:id/decision` | Set `decision` to `linked`, `unlinked`, or `rejected` for the requested evidence `ids`. Rejecting a snapshot suppresses linked siblings with the same stable identity. Lifting a refusal requires selecting a rejected snapshot. |
+| POST | `/api/work-memory/items/:id/split` | Move selected evidence `ids` to a new item with the supplied `title`. |
+| POST | `/api/work-memory/items/:id/move` | Move evidence `ids` to `target_id` at `target_version`. |
+| POST | `/api/work-memory/items/:id/merge` | Merge into `target_id` at `target_version`. A refusal on either side takes precedence over linked snapshots with the same evidence identity. |
+| POST | `/api/work-memory/items/:id/undo` | Undo an audit `change_id` when affected items remain at the recorded versions. |
+| GET | `/api/work-memory/items/:id/export` | Return `filename`, `mime`, and `content`. `format=md\|json` and `mode=all\|inputs\|handoff`. Only linked evidence is exported. Common credential formats are masked by default. Set `preview=true` for scope and counts. Export of unmasked text requires `redaction=original&confirm_original=true`. |
+
+Every mutation of an existing item includes its current `version`. Conflicting writes return 409. Item statuses are `open`, `active`, `waiting`, `review`, `closed`, and `archived`. Evidence availability is independent of the manual decision. `verifying` means the transcript is undergoing consistency verification, while `unavailable`, `ambiguous`, `changed`, and `stale` indicate other source states. A known prefix can be linked with `incomplete: true` when part of a turn cannot be attributed. Scope-widening merges and exports invalidated during reads return 409. Bounded exports that exceed the response limit return 413.
+
+#### Original-message context
+
+`GET /api/sessions/:id/transcript?around_message_id=<wm1_id>` selects original-message mode. Pass the exact `source_identity`, `agent_id` and any `run_id` from the search result or evidence picker. Anchors without the source identity report unavailable. Generate a fresh link from search or Conversation. Use `before_count` and `after_count` (0–30 each), plus optional `revision`. An exact selection needs both UTF-16 offsets `start` and `end` and the matching revision. The response has `status: "ok"`, normalized original text, and `before` / `after` message cursor IDs. Pass one cursor as `context_cursor` and choose `direction=before|after` to page without changing the anchor. Other statuses are `verifying`, `changed`, `ambiguous`, `unavailable`, and `stale`. Session ownership or scope mismatches return the existing 404. Requests without `around_message_id` use the existing transcript shape and line pagination.
+
 ### Agents
 
 #### Get Agent
@@ -982,6 +1037,48 @@ curl -X DELETE http://localhost:4820/api/pricing/gpt-5.1-codex
 | 500 | Database error |
 
 ---
+
+#### Workbench
+
+`GET /api/analytics/desk?from=<ms>&to=<ms>` reads a half-open period up to 32 days.
+The optional `session` parameter includes an older scoped review candidate. The browser uses calendar days, Monday weeks and calendar months. Both methods support
+`sources` and `providers`. The response includes current active sessions and signals,
+session and model costs during the period, saved projects, reviews and triage dispositions.
+Budgets compare the filtered monthly estimate with the saved project limit at 80% and 100%.
+Remote sync times are informational. Only local active sessions generate diagnostic alerts.
+A running tool with no new event for 15–60 minutes, three failures in ten minutes without
+a later success, or concurrent edits of one file in five minutes warrant inspection.
+
+`POST /api/analytics/desk` requires JSON with a scoped session `id` and `action`.
+
+| Action | Additional fields | Effect |
+|---|---|---|
+| triage | item, state (read, later, handled, open) | Save the disposition. Later snoozes for an hour. |
+| project | root, budget (USD or null), charter (reference or empty), optional clear | Group folders under a same-source ancestor. Clear removes the rule. |
+| submit | task (optional), version (initially 0), summary, evidence, revision | Create a pending revision. Use a commit identifier, PR#number, MR#number or diff:path. |
+| accept | task, version, confirm=true | Manually attest to verified evidence within seven days. |
+| return | task, version, reason | Preserve that revision and permit another submission. |
+
+An outdated or already decided version returns HTTP 409. The server never opens
+submitted evidence, runs tests, approves an agent operation or sends a report.
+Reports are generated locally for preview and optional clipboard copy.
+
+#### Local Orca activity
+
+`GET /api/analytics/orca` accepts `sources` and `providers`. A scope excluding local data returns
+`excluded: true` and empty arrays without invoking Orca. A product filter only includes attempts
+whose provider is known. The optional `orca` CLI must be on the server PATH. All calls use
+`--environment local`. The route reads lists and dispatch metadata, then looks up exact identifiers
+in the local search index. It never starts agents or returns search snippets.
+
+Local Claude requests may include a verified subtotal under `usage[].verified` when a unique response ID, transcript tool call, prompt and exact dispatch completion agree. Missing, inherited, ambiguous and older records stay at session level. This subtotal is part of the session cost.
+
+The result contains `sessions`, `tasks` with nested `attempts`, and `usage` grouped by distinct local
+session. Match by provider and session ID. Costs cover all recorded requests on the configured
+local Magpie ports for that session. They cannot be summed across attempts. The first read starts
+a background scan. Poll while `loading` is true. The inventory refreshes on demand after two minutes.
+Check `updatedAt`, `partial` and `stale` before interpreting missing records. Without an enabled index
+or an unambiguous match, attempts remain visible without attribution in the all-products view.
 
 #### Calculate Cost
 

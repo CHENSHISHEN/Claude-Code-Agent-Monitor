@@ -12,6 +12,7 @@ const { v4: uuidv4 } = require("uuid");
 const dbModule = require("../db");
 const { stmts, db } = dbModule;
 const { broadcast } = require("../websocket");
+const { automaticHistoryScansEnabled } = require("../lib/history-scan-policy");
 const TranscriptCache = require("../lib/transcript-cache");
 const {
   scanAndImportSubagents,
@@ -534,6 +535,7 @@ function syncCardPromptPreview(sessionId, result) {
  * @returns {object|null} Broadcast-ready event, or null without a session id.
  */
 const processEvent = db.transaction((hookType, data, origin = null) => {
+  const readHistory = origin?.importTranscript === true || automaticHistoryScansEnabled();
   // `events.data` stores the entire hook envelope. Normalize the field before
   // ANY downstream work so its original userinfo cannot bypass the sanitized
   // session column through this separate durable persistence path.
@@ -972,9 +974,12 @@ const processEvent = db.transaction((hookType, data, origin = null) => {
       // tail. A transient API error that the CLI retried past (successful turns
       // after it) has recovered, so exiting after a long healthy run must land
       // as `completed`, not a stale `error` frozen from days earlier.
-      const endResult = data.transcript_path ? transcriptCache.extract(data.transcript_path) : null;
+      const endResult =
+        readHistory && data.transcript_path ? transcriptCache.extract(data.transcript_path) : null;
       const finalSessionStatus =
-        endSession?.status === "error" && isErrorAtTail(endResult) ? "error" : "completed";
+        endSession?.status === "error" && (!readHistory || isErrorAtTail(endResult))
+          ? "error"
+          : "completed";
       const allAgents = stmts.listAgentsBySession.all(sessionId);
       const now = new Date().toISOString();
       for (const agent of allAgents) {
@@ -1055,7 +1060,7 @@ const processEvent = db.transaction((hookType, data, origin = null) => {
   //
   // Also detects compaction events (isCompactSummary in JSONL) and creates a
   // Compaction agent + event so the dashboard shows when context was compressed.
-  if (data.transcript_path) {
+  if (readHistory && data.transcript_path) {
     const result = transcriptCache.extract(data.transcript_path);
     if (result) {
       const { compaction, latestModel } = result;
@@ -1474,7 +1479,7 @@ function codexTranscriptPath(data) {
 router.post("/codex", (req, res) => {
   const hookType = req.body?.hook_type || req.body?.event_type || "unknown";
   const data = req.body?.data || req.body || {};
-  const transcriptPath = codexTranscriptPath(data);
+  const transcriptPath = automaticHistoryScansEnabled() ? codexTranscriptPath(data) : null;
   // A rollout is NOT required to identify a Codex session — every lifecycle
   // hook carries the thread id, and `codex exec --ephemeral` deliberately runs
   // without persisting session files at all. Requiring a transcript here meant
@@ -1548,7 +1553,11 @@ router.post("/event", (req, res) => {
   // its native meta.json + prompt_history.json carry the title, cwd, turn
   // history, and card context that the hook envelope omits. Enrich and snapshot
   // off the response path so Cursor never waits on local history I/O.
-  if (data.session_id && isCursorTranscriptPath(data.transcript_path)) {
+  if (
+    automaticHistoryScansEnabled() &&
+    data.session_id &&
+    isCursorTranscriptPath(data.transcript_path)
+  ) {
     setImmediate(() => {
       try {
         const { enrichCursorSession } = require("../lib/cursor-ingest");
@@ -1571,7 +1580,12 @@ router.post("/event", (req, res) => {
   // tool calls that aren't yet in the events table. Subagent tool_use blocks
   // never fire hooks on the parent session — this scan is the only path that
   // attributes them to the subagent's agent_id.
-  if (hook_type === "SubagentStop" && data.session_id && data.transcript_path) {
+  if (
+    automaticHistoryScansEnabled() &&
+    hook_type === "SubagentStop" &&
+    data.session_id &&
+    data.transcript_path
+  ) {
     // Models the live combined-transcript writer owns. The subagent scan must
     // SKIP these buckets — the writer above already includes flat subagents,
     // and writing one from two sources of different magnitude would trip
@@ -1630,6 +1644,7 @@ router.post("/event", (req, res) => {
   // Run on the lifecycle hooks that bracket a workflow finishing, off the
   // response path and fail-safe — a partial/absent journal is expected.
   if (
+    automaticHistoryScansEnabled() &&
     ["Stop", "SubagentStop", "SessionEnd"].includes(hook_type) &&
     data.session_id &&
     data.transcript_path
@@ -1712,8 +1727,14 @@ function watchdogCheck() {
   pendingWatchdog = pending;
   return pending;
 }
+async function reapIdleSessions() {
+  await livenessReapAsync();
+  await livenessReapAsync({ provider: "codex" });
+}
+
 async function watchdogTick() {
   try {
+    if (!automaticHistoryScansEnabled()) return await reapIdleSessions();
     const os = require("os");
     const path = require("path");
     const fs = require("fs");
@@ -1929,8 +1950,7 @@ async function watchdogTick() {
     //     sessions never flicker out on a transient mismatch. A false
     //     completion self-heals anyway: the next hook event reactivates the
     //     session via the existing needsReactivation path.
-    await livenessReapAsync();
-    await livenessReapAsync({ provider: "codex" });
+    await reapIdleSessions();
   } catch (err) {
     // Watchdog is best-effort — log but never crash the server
     console.warn("[WATCHDOG] Error during check:", err?.message || err);
@@ -2730,7 +2750,7 @@ function syncRemoteTranscript(sessionId, mainAbs, meta) {
       cwd: meta.cwd,
       session_name: meta.sessionName,
     },
-    { remotePush: true }
+    { remotePush: true, importTranscript: true }
   );
 
   // Same sequence as the SubagentStop branch of POST /event: tell the subagent scan which models

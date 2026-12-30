@@ -98,7 +98,7 @@ export function DataScopeSelect() {
         <Layers className="h-3.5 w-3.5" aria-hidden />
         {t("dataScope")}
       </span>
-      <div className="min-w-44 max-w-sm flex-1">
+      <div className="min-w-0 sm:min-w-44 max-w-sm flex-1">
         <Select<ScopeValue> value={value} onChange={onChange} options={options} />
       </div>
       <span className="ml-auto hidden shrink-0 text-[11px] text-gray-500 sm:inline">

@@ -1039,6 +1039,10 @@
             production mode.
           </p>
 
+          <p>Enable Work Memory for the selected sources to index historical prompts locally. Search human inputs, open the exact highlighted message, and page through the surrounding conversation. New dashboards open Work Overview with 7 or 14 days of recorded activity, current work status, and recent projects. Monitor can show estimated costs on request. Project directory exclusions apply across sources and remove matching derived text.</p>
+
+          <p>Link exact passages or verified turns from multiple sessions. Browse Bot and subagent evidence in Conversation. Downloads and copied handoff context mask common credential formats by default. The Analysis tab previews scope, limits local model calls, and queues uncertain matches for review.</p>
+
           <div class="carousel" id="feature-carousel">
             <div class="carousel-viewport">
               <div class="carousel-track">
@@ -1553,6 +1557,8 @@
               </button>
             </div>
           </div>
+
+          <p>Workbench separates open sessions by response state. The local Orca CLI automatically lists sessions, tasks and attempts. Verified links show Magpie estimates once per session, including shared sessions. Magpie freshness and today’s cost and token estimates follow the global scope, independent of list filters. Review the inbox, inspect project budgets and agents, record versioned acceptance and preview daily, weekly or monthly reports.</p>
 
           <h3>Screenshots</h3>
           <div class="screenshot-gallery">
@@ -2143,6 +2149,11 @@ npm run mcp:start:repl         # interactive CLI with tab completion</code></pre
                   <td>
                     Idle gate for watchdog-tick liveness reaps — the transcript must not have been written for at least this long (last hook write is the fallback clock); startup passes skip the gate
                   </td>
+                </tr>
+                <tr>
+                  <td><code>DASHBOARD_AUTO_HISTORY_SCAN</code></td>
+                  <td><code>1</code></td>
+                  <td>Set to 0 to stop automatic history discovery, repair and transcript reads. Stored statistics, live hook payloads and explicitly requested imports and indexing remain available.</td>
                 </tr>
                 <tr>
                   <td><code>DASHBOARD_SESSION_SYNC_MS</code></td>
@@ -7334,7 +7345,7 @@ npm run install-hooks</code></pre>
     <!-- Body-content translations — must load before script.js so the
          i18n engine sees window.__WIKI_CONTENT_I18N. Both are deferred, so they
          run in document order. -->
-    <script src="i18n-content.js?v=143" defer></script>
+    <script src="i18n-content.js?v=152" defer></script>
     <script src="script.js?v=59" defer></script>
     <script>
       (function () {

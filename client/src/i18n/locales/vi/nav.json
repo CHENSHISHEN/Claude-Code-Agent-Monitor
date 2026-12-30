@@ -131,5 +131,6 @@
   "scopeHint": "Lọc mọi trang phía dưới",
   "scopeAll": "Tất cả nguồn",
   "scopeLocal": "Máy này",
-  "scopeCustom": "Đã chọn {{n}}"
+  "scopeCustom": "Đã chọn {{n}}",
+  "workMemory": "Bộ nhớ công việc"
 }

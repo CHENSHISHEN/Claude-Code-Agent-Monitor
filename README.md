@@ -83,7 +83,7 @@ Monitor Claude Code, Cursor, and Codex sessions in real time. Follow agent execu
 
 ## See what your agents are doing
 
-CCAM combines native hooks with provider-aware transcript discovery. It stays local by default and turns agent activity into a searchable, durable operational record.
+CCAM combines native hooks with provider-aware transcript discovery. It stays local by default and turns agent activity into a searchable, durable operational record. Work Overview is the default dashboard for new visitors. It shows recorded activity and current work items. Work Memory searches opted-in prompts, opens exact messages, and links evidence to work items. Work Overview tracks recorded human inputs and Dashboard runs. Opt-in local classification proposes evidence links for review.
 
 - **One live fleet:** Claude Code, Cursor, and Codex sessions appear in the same Dashboard, Sessions, Activity Feed, and Kanban views.
 - **Complete conversations:** Rendered Markdown, highlighted code, tool calls, command output, queued prompts, attachments, and provider-native titles; Cursor adopts a generated title only when ingestion metadata proves the current fallback is CCAM-owned.

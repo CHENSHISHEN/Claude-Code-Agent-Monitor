@@ -182,6 +182,8 @@ npm run build   # Build the React client
 npm start       # Start Express serving client/dist on port 4820
 ```
 
+For a deployment that uses stored data and live hook payloads, start with `DASHBOARD_AUTO_HISTORY_SCAN=0 npm start`. This turns off background history discovery and repair, including startup sweeps and filesystem watchers. Analytics uses stored or metered totals. You can still request imports, sync, and scoped indexing, or open an individual conversation.
+
 Open **http://localhost:4820** in your browser.
 
 ---

@@ -208,7 +208,7 @@
 
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen, fireEvent, within, waitFor } from "@testing-library/react";
-import { MemoryRouter, Route, Routes } from "react-router";
+import { MemoryRouter, Route, Routes, useLocation } from "react-router";
 import { SessionDetail } from "../SessionDetail";
 import type { Agent, Session, DashboardEvent } from "../../lib/types";
 import { fmtCost } from "../../lib/format";
@@ -253,6 +253,7 @@ const eventBusHandlers = new Set<(message: { type: "new_event"; data: DashboardE
 
 vi.mock("../../lib/api", () => ({
   api: {
+    workMemory: { context: vi.fn(() => Promise.resolve({ status: "unavailable" })) },
     sessions: {
       get: vi.fn(() =>
         Promise.resolve({
@@ -262,6 +263,9 @@ vi.mock("../../lib/api", () => ({
         })
       ),
       transcripts: vi.fn(() => Promise.resolve({ transcripts: [] })),
+      transcript: vi.fn(() =>
+        Promise.resolve({ messages: [], total: 0, has_more: false, last_line: 0, first_line: 0 })
+      ),
       stats: vi.fn(() =>
         Promise.resolve({
           session_id: mockSession.id,
@@ -301,6 +305,7 @@ vi.mock("../../lib/api", () => ({
 
 vi.mock("../../lib/eventBus", () => ({
   eventBus: {
+    onConnection: vi.fn(() => () => {}),
     subscribe: vi.fn((handler: (message: { type: "new_event"; data: DashboardEvent }) => void) => {
       eventBusHandlers.add(handler);
       return () => eventBusHandlers.delete(handler);
@@ -308,11 +313,23 @@ vi.mock("../../lib/eventBus", () => ({
   },
 }));
 
-function renderPage() {
+function UrlProbe() {
+  return <output data-testid="session-url">{useLocation().search}</output>;
+}
+
+function renderPage(url = "/sessions/sess-1") {
   return render(
-    <MemoryRouter initialEntries={["/sessions/sess-1"]}>
+    <MemoryRouter initialEntries={[url]}>
       <Routes>
-        <Route path="/sessions/:id" element={<SessionDetail />} />
+        <Route
+          path="/sessions/:id"
+          element={
+            <>
+              <SessionDetail />
+              <UrlProbe />
+            </>
+          }
+        />
       </Routes>
     </MemoryRouter>
   );
@@ -330,6 +347,23 @@ describe("SessionDetail - Nested Agent Tree Rendering", () => {
     mockAgents = [];
     mockCost = { total_cost: 0, breakdown: [] };
     eventBusHandlers.clear();
+  });
+
+  it("clears the previous conversation anchor when an agent is selected", async () => {
+    mockAgents = [
+      makeAgent({ id: "main-1", name: "Review test agent", type: "main", status: "waiting" }),
+    ];
+    renderPage(
+      "/sessions/sess-1?tab=conversation&message_id=wm1_fixture&agent_id=old&run_id=old-run&revision=old&start=0&end=2"
+    );
+    expect(await screen.findByText("Original message is unavailable.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: /^Agents? \(/i }));
+    const tree = await findTree();
+    fireEvent.click(within(tree).getByText("Review test agent"));
+    await waitFor(() =>
+      expect(screen.getByTestId("session-url")).toHaveTextContent(/^\?tab=conversation$/)
+    );
+    expect(screen.queryByText("Original message is unavailable.")).toBeNull();
   });
 
   it("shows the session total cost on the main agent card (cost is loaded separately)", async () => {

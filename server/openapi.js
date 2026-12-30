@@ -80,6 +80,7 @@ function createOpenApiSpec() {
     tags: [
       { name: "Health", description: "Service liveness checks" },
       { name: "Metrics", description: "Prometheus / OpenMetrics scrape endpoint" },
+      { name: "Work Memory", description: "Scoped prompts, local indexing and work activity" },
       { name: "Sessions", description: "Claude Code, Cursor, and Codex session lifecycle" },
       { name: "Agents", description: "Main/subagent records and status" },
       { name: "Events", description: "Event stream persistence" },
@@ -686,6 +687,35 @@ function createOpenApiSpec() {
             title: {
               type: "string",
               description: "For type === session_event: the new session title.",
+            },
+          },
+        },
+        OriginalMessageContext: {
+          type: "object",
+          required: ["status"],
+          properties: {
+            status: {
+              type: "string",
+              enum: ["ok", "ambiguous", "unavailable", "changed", "stale", "verifying"],
+            },
+            message_id: { type: "string" },
+            revision: { type: "string" },
+            range: { type: "array", nullable: true, items: { type: "integer" } },
+            before: { type: "string", nullable: true },
+            after: { type: "string", nullable: true },
+            messages: {
+              type: "array",
+              items: {
+                type: "object",
+                properties: {
+                  message_id: { type: "string" },
+                  revision: { type: "string" },
+                  role: { type: "string" },
+                  origin: { type: "string" },
+                  timestamp: { type: "string", format: "date-time", nullable: true },
+                  text: { type: "string" },
+                },
+              },
             },
           },
         },
@@ -2112,6 +2142,236 @@ function createOpenApiSpec() {
           },
         },
       },
+      "/api/work-memory/search": {
+        get: {
+          tags: ["Work Memory"],
+          operationId: "searchWorkMemoryPrompts",
+          summary: "Search historical prompts in the opted-in local index",
+          parameters: [
+            { name: "q", in: "query", schema: { type: "string", maxLength: 256 } },
+            { name: "day", in: "query", schema: { type: "string", format: "date" } },
+            { name: "type", in: "query", schema: { type: "string", enum: ["prompts"] } },
+            { name: "cursor", in: "query", schema: { type: "string" } },
+            { name: "sources", in: "query", schema: { type: "string" } },
+            { name: "providers", in: "query", schema: { type: "string" } },
+          ],
+          responses: {
+            200: {
+              description:
+                "Up to 25 scoped prompt hits with message IDs, revisions, offsets and a next cursor",
+            },
+            400: { description: "Invalid query" },
+          },
+        },
+      },
+      ...Object.fromEntries(
+        [
+          ["", "get", "Scoped analysis state and budget"],
+          ["/preview", "get", "Preview scope for explicit local analysis authorization"],
+          ["/configure", "post", "Authorize local analysis with the current preview receipt"],
+          ["/control/{action}", "post", "Pause, resume, cancel or retry analysis"],
+          ["/reviews", "get", "Page evidence-linked analysis suggestions"],
+          ["/reviews/{id}", "post", "Accept or reject a versioned analysis suggestion"],
+          ["/summary/{id}", "get", "Read a scoped evidence-backed work item summary"],
+        ].map(([path, method, summary]) => [
+          "/api/work-memory/analysis" + path,
+          {
+            [method]: {
+              tags: ["Work Memory"],
+              summary,
+              parameters: [
+                ...(path.includes("{id}")
+                  ? [{ name: "id", in: "path", required: true, schema: { type: "string" } }]
+                  : []),
+                ...(path.includes("{action}")
+                  ? [{ name: "action", in: "path", required: true, schema: { type: "string" } }]
+                  : []),
+              ],
+              responses: {
+                200: { description: "Scoped analysis result" },
+                409: { description: "Current scope or review changed" },
+              },
+            },
+          },
+        ])
+      ),
+      "/api/work-memory/evidence-candidates/{sessionId}": {
+        get: {
+          tags: ["Work Memory"],
+          summary: "List original evidence anchor coordinates for a scoped session",
+          parameters: [
+            { name: "sessionId", in: "path", required: true, schema: { type: "string" } },
+            { name: "cursor", in: "query", schema: { type: "string" } },
+            { name: "sources", in: "query", schema: { type: "string" } },
+            { name: "providers", in: "query", schema: { type: "string" } },
+          ],
+          responses: {
+            200: { description: "Original anchor coordinates including source identity" },
+          },
+        },
+      },
+      "/api/work-memory/index/authorization/{action}": {
+        get: {
+          tags: ["Work Memory"],
+          summary: "Preview the exact scope and count for an index authorization",
+          parameters: [
+            {
+              name: "action",
+              in: "path",
+              required: true,
+              schema: { type: "string", enum: ["backfill", "reauthorize"] },
+            },
+            { name: "sources", in: "query", schema: { type: "string" } },
+            { name: "providers", in: "query", schema: { type: "string" } },
+          ],
+          responses: {
+            200: { description: "Scoped counts and confirmation receipt" },
+            400: { description: "Invalid authorization action or scope" },
+          },
+        },
+      },
+      ...Object.fromEntries(
+        [
+          ["", "get", "List work items"],
+          ["", "post", "Create a work item"],
+          ["/{id}", "get", "Read item evidence and audit"],
+          ["/{id}", "patch", "Edit a work item at the current version"],
+          ["/{id}/evidence", "post", "Link an exact original selection or captured turn"],
+          [
+            "/{id}/decision",
+            "post",
+            "Record a manual decision across snapshots of the same evidence identity",
+          ],
+          ["/{id}/split", "post", "Split selected evidence into a new item"],
+          ["/{id}/move", "post", "Move selected evidence to another item"],
+          ["/{id}/merge", "post", "Merge two work items"],
+          ["/{id}/undo", "post", "Undo a versioned manual operation"],
+          ["/{id}/export", "get", "Export verified linked evidence"],
+        ].reduce((entries, [path, method, summary]) => {
+          const key = "/api/work-memory/items" + path;
+          const previous = entries.get(key) || {};
+          const parameters = path
+            ? [{ name: "id", in: "path", required: true, schema: { type: "string" } }]
+            : [];
+          entries.set(key, {
+            ...previous,
+            [method]: {
+              tags: ["Work Memory"],
+              summary,
+              parameters,
+              responses: {
+                [method === "post" && !path ? 201 : 200]: {
+                  description: "Scoped work item result",
+                },
+                409: { description: "Version or evidence conflict" },
+              },
+            },
+          });
+          return entries;
+        }, new Map())
+      ),
+      "/api/work-memory/index/exclusions": {
+        get: {
+          tags: ["Work Memory"],
+          operationId: "getWorkMemoryExclusions",
+          summary: "Read excluded project directory prefixes",
+          responses: { 200: { description: "Dashboard-wide directory exclusions" } },
+        },
+        put: {
+          tags: ["Work Memory"],
+          operationId: "setWorkMemoryExclusions",
+          summary: "Save project directory exclusions and remove matching derived data",
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["confirm", "directories"],
+                  properties: {
+                    confirm: { type: "boolean", enum: [true] },
+                    directories: {
+                      type: "array",
+                      maxItems: 100,
+                      items: { type: "string", maxLength: 1024 },
+                    },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            200: { description: "Saved directory exclusions" },
+            400: { description: "Invalid confirmation or directory list" },
+          },
+        },
+      },
+      "/api/work-memory/index/status": {
+        get: {
+          tags: ["Work Memory"],
+          operationId: "getWorkMemoryIndexStatus",
+          summary: "Inspect scope-specific index coverage",
+          responses: {
+            200: { description: "Source and provider coverage counts and indexing state" },
+          },
+        },
+      },
+      ...Object.fromEntries(
+        ["backfill", "reauthorize", "pause", "resume", "clear"].map((action) => [
+          "/api/work-memory/index/" + action,
+          {
+            post: {
+              tags: ["Work Memory"],
+              operationId: action + "WorkMemoryIndex",
+              summary: action + " the opted-in local index in the current scope",
+              parameters: [
+                { name: "sources", in: "query", schema: { type: "string" } },
+                { name: "providers", in: "query", schema: { type: "string" } },
+              ],
+              requestBody: {
+                required: true,
+                content: {
+                  "application/json": {
+                    schema: {
+                      type: "object",
+                      required:
+                        action === "backfill" || action === "reauthorize"
+                          ? ["confirm", "receipt"]
+                          : ["confirm"],
+                      properties: {
+                        confirm: { type: "boolean", enum: [true] },
+                        receipt: {
+                          type: "string",
+                          pattern: "^[a-f0-9]{64}$",
+                          description: "Receipt from the same authorization preview and scope",
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+              responses: {
+                202: { description: "Accepted with current index coverage" },
+                400: { description: "Invalid scope, confirmation or required receipt" },
+                409: { description: "Authorization preview changed" },
+              },
+            },
+          },
+        ])
+      ),
+      "/api/work-overview": {
+        get: {
+          tags: ["Work Memory"],
+          operationId: "getWorkOverview",
+          summary: "Get 14 UTC days of indexed human inputs and recorded Dashboard runs",
+          parameters: [
+            { name: "from", in: "query", schema: { type: "string", format: "date" } },
+            { name: "sources", in: "query", schema: { type: "string" } },
+            { name: "providers", in: "query", schema: { type: "string" } },
+          ],
+          responses: { 200: { description: "Daily recorded activity and source coverage" } },
+        },
+      },
       "/api/sessions/{id}/transcript": {
         get: {
           tags: ["Sessions"],
@@ -2120,6 +2380,34 @@ function createOpenApiSpec() {
             "Returns parsed messages from a JSONL transcript with cursor-based pagination. Pass `agent_id` to select a specific subagent or compaction transcript. The frontend uses `after` for incremental live updates on `new_event` and `before` to load older messages on scroll-up.",
           operationId: "getSessionTranscript",
           parameters: [
+            { name: "around_message_id", in: "query", schema: { type: "string" } },
+            {
+              name: "source_identity",
+              in: "query",
+              schema: { type: "string" },
+              description:
+                "Required for original-message mode. Use the exact search or evidence picker identity.",
+            },
+            { name: "run_id", in: "query", schema: { type: "string" } },
+            { name: "revision", in: "query", schema: { type: "string" } },
+            {
+              name: "before_count",
+              in: "query",
+              schema: { type: "integer", minimum: 0, maximum: 30 },
+            },
+            {
+              name: "after_count",
+              in: "query",
+              schema: { type: "integer", minimum: 0, maximum: 30 },
+            },
+            { name: "context_cursor", in: "query", schema: { type: "string" } },
+            {
+              name: "direction",
+              in: "query",
+              schema: { type: "string", enum: ["before", "after"] },
+            },
+            { name: "start", in: "query", schema: { type: "integer", minimum: 0 } },
+            { name: "end", in: "query", schema: { type: "integer", minimum: 0 } },
             { $ref: "#/components/parameters/SessionIdPath" },
             {
               name: "agent_id",
@@ -2161,7 +2449,12 @@ function createOpenApiSpec() {
               description: "Parsed messages with cursor metadata",
               content: {
                 "application/json": {
-                  schema: { $ref: "#/components/schemas/TranscriptResponse" },
+                  schema: {
+                    oneOf: [
+                      { $ref: "#/components/schemas/TranscriptResponse" },
+                      { $ref: "#/components/schemas/OriginalMessageContext" },
+                    ],
+                  },
                 },
               },
             },
@@ -2428,6 +2721,116 @@ function createOpenApiSpec() {
                     "# HELP ccam_sessions Number of sessions by lifecycle status.\n" +
                     "# TYPE ccam_sessions gauge\n" +
                     'ccam_sessions{status="active"} 3\n',
+                },
+              },
+            },
+          },
+        },
+      },
+      "/api/analytics/desk": {
+        get: {
+          tags: ["Analytics"],
+          operationId: "readDesk",
+          summary: "Read scoped project and triage data with gateway estimates",
+          parameters: [
+            ...["sources", "providers", "session"].map((name) => ({
+              name,
+              in: "query",
+              schema: { type: "string" },
+            })),
+            ...["from", "to"].map((name) => ({
+              name,
+              in: "query",
+              required: true,
+              description: "Epoch milliseconds, start inclusive and end exclusive",
+              schema: { type: "integer", format: "int64" },
+            })),
+          ],
+          responses: {
+            200: {
+              description:
+                "Scoped sessions, costs, projects, triage, alerts, reviews, gateways and origins",
+            },
+            400: { description: "Invalid period" },
+          },
+        },
+        post: {
+          tags: ["Analytics"],
+          operationId: "annotateDesk",
+          summary: "Save local triage, project configuration or a versioned review",
+          parameters: ["sources", "providers"].map((name) => ({
+            name,
+            in: "query",
+            schema: { type: "string" },
+          })),
+          requestBody: {
+            required: true,
+            content: {
+              "application/json": {
+                schema: {
+                  type: "object",
+                  required: ["id", "action"],
+                  properties: {
+                    id: { type: "string" },
+                    action: {
+                      type: "string",
+                      enum: ["triage", "project", "submit", "accept", "return"],
+                    },
+                    version: { type: "integer" },
+                    task: { type: "string" },
+                    root: { type: "string" },
+                    budget: { type: "number", nullable: true },
+                    charter: { type: "string" },
+                    clear: { type: "boolean" },
+                    item: { type: "string" },
+                    state: { type: "string" },
+                    summary: { type: "string" },
+                    revision: { type: "string" },
+                    evidence: { type: "string" },
+                    confirm: { type: "boolean" },
+                    reason: { type: "string" },
+                  },
+                },
+              },
+            },
+          },
+          responses: {
+            200: { description: "Saved" },
+            400: { description: "Invalid action or missing evidence" },
+            404: { description: "Session outside scope" },
+            409: { description: "Version conflict" },
+            415: { description: "JSON required" },
+          },
+        },
+      },
+      "/api/analytics/orca": {
+        get: {
+          tags: ["Analytics"],
+          summary: "Local Orca inventory, execution attempts and distinct session usage",
+          operationId: "getOrcaActivity",
+          parameters: ["sources", "providers"].map((name) => ({
+            name,
+            in: "query",
+            schema: { type: "string" },
+          })),
+          responses: {
+            200: {
+              description: "Local snapshot, possibly still loading or stale",
+              content: {
+                "application/json": {
+                  schema: {
+                    type: "object",
+                    properties: {
+                      sessions: { type: "array", items: { type: "object" } },
+                      tasks: { type: "array", items: { type: "object" } },
+                      usage: { type: "array", items: { type: "object" } },
+                      updatedAt: { type: "string", format: "date-time" },
+                      loading: { type: "boolean" },
+                      partial: { type: "boolean" },
+                      stale: { type: "boolean" },
+                      excluded: { type: "boolean" },
+                    },
+                  },
                 },
               },
             },

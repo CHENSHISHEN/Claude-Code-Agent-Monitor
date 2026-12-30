@@ -243,7 +243,7 @@ import {
   useRef,
   type ReactNode,
 } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { useTranslation } from "react-i18next";
 import {
   LayoutDashboard,
@@ -267,7 +267,7 @@ import {
   Database,
   Search,
 } from "lucide-react";
-import { api } from "../lib/api";
+import { api, type OrcaSnapshot, type DeskSession, type DeskSnapshot } from "../lib/api";
 import { eventBus } from "../lib/eventBus";
 import { isRemoteDataRefreshMessage } from "../lib/remoteDataEvents";
 import { mergeFreshestById } from "../lib/merge-by-id";
@@ -279,13 +279,1553 @@ import { AgentStatusBadge } from "../components/StatusBadge";
 import { EmptyState } from "../components/EmptyState";
 import { Tip } from "../components/Tip";
 import { useUrlTab } from "../hooks/usePageShortcuts";
+import { WorkOverview } from "../components/work-memory/WorkOverview";
 import { usePaletteAction } from "../components/PaletteActionProvider";
-import { timeAgo, fmt, fmtCostFull, formatModelName } from "../lib/format";
+import { timeAgo, fmt, fmtCostFull, formatModelName, pathBasename } from "../lib/format";
+import {
+  isSessionAwaitingInput,
+  sessionAwaitingReason,
+  type Analytics,
+  type CostResult,
+} from "../lib/types";
 import { activityStatusFromEvent } from "../lib/event-grouping";
 import type { Stats, Agent, DashboardEvent, WSMessage, WorkflowData, Session } from "../lib/types";
 
-/** Tab keys in render order — also the order `1`/`2` and `[`/`]` address them. */
-const DASHBOARD_TABS = ["monitor", "health"] as const;
+/** Tab keys in render order. */
+const DASHBOARD_TABS = ["monitor", "desk", "health", "overview"] as const;
+
+const focusStates = ["reply", "interrupted", "unknown", "active", "idle"] as const;
+type FocusState = (typeof focusStates)[number];
+const focusColors: Record<FocusState, string> = {
+  reply: "text-amber-400",
+  interrupted: "text-rose-400",
+  unknown: "text-violet-400",
+  active: "text-emerald-400",
+  idle: "text-gray-400",
+};
+
+function focusState(session: Session): FocusState {
+  if (!isSessionAwaitingInput(session)) return "active";
+  switch (sessionAwaitingReason(session)) {
+    case "notification":
+      return "reply";
+    case "interrupted":
+      return "interrupted";
+    case "stop":
+    case "session_start":
+      return "idle";
+    default:
+      return "unknown";
+  }
+}
+
+function OrcaPanel({
+  data,
+  choose,
+}: {
+  data: OrcaSnapshot | undefined;
+  choose: (id: string, task?: string) => void;
+}) {
+  const { t } = useTranslation("dashboard");
+  const [tab, setTab] = useState<"tasks" | "sessions" | "usage">("tasks");
+  const [focusedUsage, setFocusedUsage] = useState<string>();
+  const focusedRow = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (tab === "usage" && focusedUsage) focusedRow.current?.scrollIntoView?.({ block: "nearest" });
+  }, [tab, focusedUsage]);
+  if (data?.excluded) return null;
+  const attempts = data?.tasks.flatMap((task) => task.attempts) ?? [];
+  const matches = (row: { sessionId?: string; provider?: string }) =>
+    data?.usage.find((u) => u.id === row.sessionId && u.provider === row.provider);
+  function badge(state: string) {
+    const color =
+      state === "failed" || state === "blocked"
+        ? "text-amber-400 bg-amber-400/10"
+        : state === "done" || state === "completed"
+          ? "text-emerald-400 bg-emerald-400/10"
+          : "text-sky-400 bg-sky-400/10";
+    return (
+      <span className={"rounded-md px-2 py-1 text-xs shrink-0 " + color}>
+        {t("desk.states." + state, { defaultValue: state })}
+      </span>
+    );
+  }
+  function sessionLink(u: OrcaSnapshot["usage"][number]) {
+    return (
+      <Link
+        to={"/sessions/" + encodeURIComponent(u.id)}
+        className="text-accent hover:underline break-all"
+      >
+        {u.provider} · {u.id.slice(0, 8)} · {t("desk.events", { n: fmt(u.events) })} →
+      </Link>
+    );
+  }
+  return (
+    <section className="card min-w-0 overflow-hidden">
+      <div className="p-5">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="flex items-center gap-2 font-semibold text-gray-100">
+            <GitBranch className="w-4 h-4 text-accent" />
+            {t("desk.orca")}
+          </h2>
+          <span
+            role="status"
+            className={
+              "text-xs " + (data?.stale || data?.partial ? "text-amber-400" : "text-gray-400")
+            }
+          >
+            {!data || data.loading
+              ? t("desk.syncing")
+              : data.stale
+                ? t("desk.offline")
+                : data.partial
+                  ? t("desk.incomplete")
+                  : t("desk.fresh")}
+            {data?.updatedAt && " · " + timeAgo(data.updatedAt)}
+          </span>
+        </div>
+        {data?.updatedAt && (
+          <>
+            <p className="mt-2 text-xs text-gray-400">
+              {t("desk.coverage", {
+                linked: attempts.filter(matches).length,
+                total: attempts.length,
+              })}
+            </p>
+            <div className="flex flex-wrap gap-1 mt-4">
+              {(["tasks", "sessions", "usage"] as const).map((k) => (
+                <button
+                  key={k}
+                  aria-pressed={tab === k}
+                  onClick={() => {
+                    setFocusedUsage(undefined);
+                    setTab(k);
+                  }}
+                  className={
+                    "rounded-md px-3 py-1.5 text-xs " +
+                    (tab === k ? "bg-accent/15 text-accent" : "text-gray-400 hover:bg-surface-4")
+                  }
+                >
+                  {t("desk." + k)} · {data[k].length}
+                </button>
+              ))}
+            </div>
+            {tab === "usage" && (
+              <p className="mt-3 text-xs leading-5 text-gray-400">{t("desk.usageHint")}</p>
+            )}
+          </>
+        )}
+      </div>
+      {data?.updatedAt && (
+        <div className="max-h-80 overflow-y-auto text-xs">
+          {!data[tab].length && <p className="px-5 pb-4 text-gray-400">{t("desk.none")}</p>}
+          {tab === "tasks" &&
+            data.tasks.map((task) => (
+              <details key={task.runId + ":" + task.id} className="group border-t border-border">
+                <summary className="flex cursor-pointer items-center gap-2 px-4 py-3 hover:bg-surface-3">
+                  <ChevronRight className="w-4 h-4 shrink-0 group-open:rotate-90 text-gray-500" />
+                  <span
+                    className="flex-1 min-w-0 truncate text-sm text-gray-200"
+                    title={task.title}
+                  >
+                    {task.title || task.id}
+                  </span>
+                  <span className="text-gray-400">
+                    {t("desk.runs", { n: task.attempts.length })}
+                  </span>
+                  {badge(task.status)}
+                </summary>
+                <div className="px-5 pb-4 pl-10 break-words text-gray-400">
+                  <p className="text-gray-200">{task.title}</p>
+                  <p className="mt-1 font-mono break-all">
+                    {task.runId} / {task.id}
+                  </p>
+                  {task.attempts.map((a) => {
+                    const u = matches(a);
+                    const part = u?.verified?.find((v) => v.id === a.id);
+                    return (
+                      <div key={a.id} className="mt-3 border-l-2 border-border pl-3 space-y-2">
+                        <div className="flex flex-wrap items-center gap-2">
+                          {badge(a.status)}
+                          <span className="font-mono">{a.id}</span>
+                          {a.start && (
+                            <span>
+                              {new Date(a.start).toLocaleString()}{" "}
+                              {a.end && " → " + new Date(a.end).toLocaleString()}
+                            </span>
+                          )}
+                        </div>
+                        <div>
+                          {u
+                            ? sessionLink(u)
+                            : t(
+                                data.loading
+                                  ? "desk.syncing"
+                                  : a.sessionId
+                                    ? "desk.noLocal"
+                                    : a.orcaId
+                                      ? "desk.noMatch"
+                                      : "desk.noOwner"
+                              )}
+                        </div>
+                        {u && (
+                          <div className="flex flex-wrap items-center gap-2 text-xs">
+                            <button className={deskBtn} onClick={() => choose(u.id, task.id)}>
+                              {t("ops.review")}
+                            </button>
+                            {part ? (
+                              <span className="text-accent">
+                                {t("ops.verified")} · {fmtCostFull(part.cost, 4)} ·{" "}
+                                {t("desk.requests", { n: part.requests })}
+                              </span>
+                            ) : (
+                              <span>{t("ops.noSplit")}</span>
+                            )}
+                          </div>
+                        )}
+                        {u && (
+                          <button
+                            className="text-gray-400 hover:text-accent"
+                            onClick={() => {
+                              setFocusedUsage(u.id);
+                              setTab("usage");
+                            }}
+                          >
+                            {t(u.attempts > 1 ? "desk.shared" : "desk.usage")} →
+                          </button>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              </details>
+            ))}
+          {tab === "sessions" &&
+            data.sessions.map((s) => {
+              const u = matches(s);
+              return (
+                <div
+                  key={s.id}
+                  className="flex gap-3 items-center justify-between border-t border-border px-5 py-3"
+                >
+                  <div className="min-w-0">
+                    <p className="text-sm text-gray-200 truncate" title={s.title}>
+                      {s.title || s.id}
+                    </p>
+                    <p className="text-gray-400 mt-1">
+                      {s.provider} · {s.kind} · {u ? sessionLink(u) : s.id.slice(0, 8)}
+                    </p>
+                  </div>
+                  {badge(s.status)}
+                </div>
+              );
+            })}
+          {tab === "usage" &&
+            data.usage.map((u) => (
+              <div
+                key={u.id}
+                ref={focusedUsage === u.id ? focusedRow : undefined}
+                className={
+                  "flex flex-wrap items-center justify-between gap-2 px-5 py-3 border-t border-border " +
+                  (focusedUsage === u.id ? "bg-accent/10 border-l-2 border-l-accent" : "")
+                }
+              >
+                <div className="min-w-0">
+                  <p className="truncate text-sm text-gray-200 mb-1">
+                    {u.name || u.id.slice(0, 8)}
+                  </p>
+                  {sessionLink(u)}
+                  {u.attempts > 1 && (
+                    <p className="mt-1 text-amber-400">
+                      {t("desk.shared")} · {t("desk.runs", { n: u.attempts })}
+                    </p>
+                  )}
+                </div>
+                <div className="text-right text-gray-400 tabular-nums">
+                  <p className="text-sm text-gray-100">
+                    {u.cost && u.cost > 0 ? fmtCostFull(u.cost, 4) : t("desk.noPrice")}
+                  </p>
+                  {u.verified?.length && (
+                    <p>
+                      {t("ops.noSplit")} ·{" "}
+                      {fmtCostFull((u.cost || 0) - u.verified.reduce((n, c) => n + c.cost, 0), 4)}
+                    </p>
+                  )}
+                  {u.requests > 0 && (
+                    <p className="mt-1">
+                      {fmt(u.tokens || 0)} tokens · {t("desk.requests", { n: fmt(u.requests) })}
+                    </p>
+                  )}
+                </div>
+              </div>
+            ))}
+        </div>
+      )}
+    </section>
+  );
+}
+
+type DeskTab = "overview" | "inbox" | "projects" | "agents" | "ledger" | "review" | "report";
+type Period = "day" | "week" | "month";
+const deskBtn =
+  "rounded-md border border-border px-2.5 py-1.5 text-xs text-gray-300 hover:bg-surface-4 disabled:opacity-40";
+const deskField = "input min-w-0 w-full text-sm";
+function deskDates(period: Period, offset: number) {
+  const start = new Date();
+  start.setHours(0, 0, 0, 0);
+  if (period === "month") start.setMonth(start.getMonth() + offset, 1);
+  else if (period === "week")
+    start.setDate(start.getDate() - ((start.getDay() + 6) % 7) + offset * 7);
+  else start.setDate(start.getDate() + offset);
+  const end = new Date(start);
+  if (period === "month") end.setMonth(end.getMonth() + 1);
+  else end.setDate(end.getDate() + (period === "week" ? 7 : 1));
+  return [start.getTime(), Math.min(Date.now() + 1, end.getTime())] as const;
+}
+function deskGroups<T>(items: T[], key: (item: T) => string) {
+  const map = new Map<string, T[]>();
+  for (const item of items) {
+    const k = key(item);
+    const group = map.get(k) ?? [];
+    group.push(item);
+    map.set(k, group);
+  }
+  return map;
+}
+function deskItems(data: DeskSnapshot, orca?: OrcaSnapshot) {
+  type Issue = {
+    id: string;
+    session: DeskSession;
+    kind: string;
+    when: string;
+    state: string;
+    events: DeskSnapshot["alerts"][number]["events"];
+    task: string;
+  };
+  const items = new Map<string, Issue>();
+  const sessions = new Map(data.sessions.map((s) => [s.id, s]));
+  const add = (
+    s: DeskSession,
+    kind: string,
+    when: string,
+    events: Issue["events"] = [],
+    task = ""
+  ) => {
+    const id = JSON.stringify([s.id, kind, when, task, events[0]?.tool]);
+    const saved = data.triage.find(
+      (x) => x.source === s.source && x.provider === s.provider && x.item === id
+    );
+    const state =
+      saved && (saved.state !== "later" || Date.now() - saved.changed < 3600000)
+        ? saved.state
+        : "open";
+    items.set(id, { id, session: s, kind, when, events, state, task });
+  };
+  for (const s of data.sessions) {
+    if (s.status === "active" && s.awaiting_input_since && focusState(s) !== "idle")
+      add(s, focusState(s), s.awaiting_input_since);
+    if (
+      s.status === "error" &&
+      Date.parse(s.last_activity || s.started_at) >= data.from &&
+      Date.parse(s.last_activity || s.started_at) < data.to
+    )
+      add(s, "failed", s.last_activity || s.started_at);
+  }
+  for (const a of data.alerts) {
+    const s = sessions.get(a.sessionId);
+    if (s && a.events[0]) add(s, a.kind, a.events[0].at, a.events);
+  }
+  for (const r of data.reviews) {
+    const s = sessions.get(r.session_id);
+    if (s && r.decision === "pending")
+      add(s, "pending", new Date(r.submitted).toISOString(), [], r.task);
+  }
+  const rank = [
+    "reply",
+    "interrupted",
+    "unknown",
+    "failed",
+    "pending",
+    "repeat",
+    "stall",
+    "conflict",
+  ];
+  const queue = [...items.values()].sort(
+    (a, b) => rank.indexOf(a.kind) - rank.indexOf(b.kind) || a.when.localeCompare(b.when)
+  );
+  const blocked = orca?.stale
+    ? []
+    : orca?.tasks.filter((t) => ["blocked", "failed", "waiting"].includes(t.status)) || [];
+  const waiting = orca?.stale
+    ? []
+    : orca?.sessions.filter((s) => ["blocked", "waiting"].includes(s.status)) || [];
+  return { queue, blocked, waiting };
+}
+
+function DeskBoard({
+  tab,
+  data,
+  orca,
+  period,
+  onChange,
+  choose,
+  selected,
+}: {
+  tab: DeskTab;
+  data: DeskSnapshot;
+  orca?: OrcaSnapshot;
+  period: Period;
+  onChange: () => void;
+  choose: (id: string, task?: string) => void;
+  selected: { id: string; task: string };
+}) {
+  const { t } = useTranslation("dashboard");
+  const l = (k: string) => t("ops." + k);
+  const [history, setHistory] = useState(false);
+  const [query, setQuery] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [message, setMessage] = useState("");
+
+  const [copied, setCopied] = useState(false);
+  const save = async (id: string, action: string, values: Record<string, unknown>) => {
+    if (busy) return;
+    setBusy(true);
+    setMessage("");
+    try {
+      await api.analytics.annotate({ id, action, ...values });
+      setMessage("saved");
+      onChange();
+    } catch {
+      setMessage("saveError");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const byId = new Map(data.sessions.map((s) => [s.id, s]));
+  const costs = deskGroups(data.costs, (c) => c.sessionId || "");
+  const sum = (rows: DeskSnapshot["costs"]) => rows.reduce((a, b) => a + b.cost, 0);
+  const keyOf = (s: DeskSession) => JSON.stringify([s.source, s.root]);
+  const groups = deskGroups(
+    data.sessions.filter((s) => !!s.root),
+    keyOf
+  );
+  const charges = (s: DeskSession) => sum(costs.get(s.id) || []);
+  const total = sum(data.costs);
+  const unassigned = data.costs.filter((c) => !c.sessionId || !byId.get(c.sessionId)?.root);
+  const tasks = (s: DeskSession) =>
+    s.source !== "local"
+      ? []
+      : orca?.tasks.filter((task) =>
+          task.attempts.some((a) => a.sessionId === s.id && a.provider === s.provider)
+        ) || [];
+  const { queue, blocked, waiting } = deskItems(data, orca);
+  const visible = queue.filter((i) => history === ["later", "handled"].includes(i.state));
+  const pending = queue.filter((i) => i.kind === "pending");
+  const inRange = (ms: number | null) => ms !== null && ms >= data.from && ms < data.to;
+  const accepted = data.reviews.filter((r) => r.decision === "accept" && inRange(r.decided));
+  const returned = data.reviews.filter((r) => r.decision === "return" && inRange(r.decided));
+  const projectRows = [...groups.values()]
+    .map((ss) => {
+      const s = ss[0]!;
+      const rule = data.projects.find((p) => s.source === p.source && s.root === p.root);
+      const amount = ss.reduce((n, x) => n + charges(x), 0);
+      const ratio = period === "month" && rule?.budget ? amount / rule.budget : 0;
+      return { ss, s, rule, amount, ratio };
+    })
+    .sort((a, b) => b.ratio - a.ratio || b.amount - a.amount);
+  const name = (s: DeskSession) => s.name || s.id.slice(0, 12);
+  const link = (s: DeskSession) => (
+    <Link
+      className="text-accent hover:underline break-all"
+      to={"/sessions/" + encodeURIComponent(s.id)}
+    >
+      {name(s)} →
+    </Link>
+  );
+  const sessionRow = (s: DeskSession) => (
+    <div
+      className="flex items-center justify-between gap-2 border-t border-border py-2 flex-wrap"
+      key={s.id}
+    >
+      <div className="min-w-0 flex-1">
+        {link(s)}
+        <div className="text-gray-400 mt-1">
+          {s.provider} · {s.model || "—"} ·{" "}
+          {s.status === "active" ? t("desk." + focusState(s)) : s.status} ·{" "}
+          {timeAgo(s.last_activity || s.started_at)}
+        </div>
+      </div>
+      <span>{costs.has(s.id) ? fmtCostFull(charges(s), 4) : "—"}</span>
+      <button className={deskBtn} onClick={() => choose(s.id)}>
+        {l("review")}
+      </button>
+    </div>
+  );
+  const stale = data.gateways.some(
+    (g) => g.status === "error" || !g.last_sync_at || Date.now() - g.last_sync_at > 900000
+  );
+  const origins = data.origins.filter(
+    (o) =>
+      o.status === "error" || !o.last_sync_at || Date.now() - Date.parse(o.last_sync_at) > 900000
+  );
+  const title = (kind: string) =>
+    ["reply", "unknown", "interrupted"].includes(kind) ? t("desk." + kind) : l(kind);
+  const report = [
+    l(period) +
+      " · " +
+      new Date(data.from).toLocaleDateString() +
+      " – " +
+      new Date(data.to - 1).toLocaleDateString(),
+    l("inbox") + " · " + visibleCount(queue) + " + Orca " + (blocked.length + waiting.length),
+    ...queue
+      .filter((i) => !["handled", "later"].includes(i.state))
+      .map(
+        (i) => "• " + title(i.kind) + " · " + i.session.provider + " · " + i.session.id.slice(0, 8)
+      ),
+    ...blocked.map((x) => "• Orca · " + x.id + " · " + x.status),
+    ...waiting.map((x) => "• Orca · " + x.provider + " · " + x.status),
+    l("ledger") +
+      " · " +
+      fmtCostFull(total, 4) +
+      " · " +
+      l("unassigned") +
+      " " +
+      fmtCostFull(sum(unassigned), 4),
+    ...projectRows
+      .filter((x) => x.amount > 0)
+      .map(
+        (x) =>
+          "• " + x.s.source + " / " + pathBasename(x.s.root!) + " · " + fmtCostFull(x.amount, 4)
+      ),
+    l("accept") + " " + accepted.length + " · " + l("return") + " " + returned.length,
+    ...accepted.map((r) => "• v" + r.version + " · " + r.summary + " · " + r.revision),
+    ...(stale || !data.gateways.length || origins.length || orca?.stale || orca?.partial
+      ? [t("desk.lag")]
+      : []),
+    l("reportHint"),
+  ].join("\n");
+  function visibleCount(a: typeof queue) {
+    return a.filter((i) => !["handled", "later"].includes(i.state)).length;
+  }
+  const reviewSession = byId.get(selected.id);
+  const versions = data.reviews.filter(
+    (r) => r.session_id === selected.id && r.task === selected.task
+  );
+  const last = versions[0];
+  const summary = (label: string, value: string | number) => (
+    <div className="p-3 bg-surface-1 rounded-lg border border-border">
+      <div className="text-gray-400 mb-1">{label}</div>
+      <strong className="text-gray-100 text-base tabular-nums break-words">{value}</strong>
+    </div>
+  );
+  const empty = <p className="py-4 text-gray-400">{t("desk.none")}</p>;
+  return (
+    <section className="card p-4 sm:p-5 text-sm text-gray-300 min-w-0 space-y-4">
+      <div className="flex flex-wrap gap-2 items-center justify-between">
+        <h2 className="font-semibold text-gray-100">{l(tab)}</h2>
+        {message && (
+          <span
+            role="status"
+            className={message === "saved" ? "text-emerald-400" : "text-amber-400"}
+          >
+            {l(message)}
+          </span>
+        )}
+        {tab === "inbox" && (
+          <button className={deskBtn} onClick={() => setHistory(!history)}>
+            {history ? l("open") : l("history")}
+          </button>
+        )}
+        {["projects", "agents"].includes(tab) && (
+          <input
+            type="search"
+            className="input max-w-xs w-full"
+            placeholder={t("desk.search")}
+            aria-label={t("desk.search")}
+            value={query}
+            onChange={(e) => setQuery(e.target.value)}
+          />
+        )}
+      </div>
+      {origins.map((o) => (
+        <p key={o.id} className="text-amber-400 text-xs">
+          {o.id} · {t("desk.stale")} · {o.last_sync_at ? timeAgo(o.last_sync_at) : t("desk.never")}
+        </p>
+      ))}
+      {tab === "inbox" && (
+        <>
+          {!history && (
+            <>
+              <p className="text-xs text-gray-400">{l("liveHint")}</p>
+              {orca?.stale && <p className="text-amber-400">{t("desk.offline")}</p>}
+              {[...blocked, ...waiting].map((a) => (
+                <div className="text-amber-400 break-all" key={a.id}>
+                  Orca · {a.title || a.id} · {a.status}
+                </div>
+              ))}
+              {projectRows
+                .filter((x) => x.ratio >= 0.8)
+                .map((x) => (
+                  <div className="text-amber-400 break-all" key={keyOf(x.s)}>
+                    {x.s.root} · {l("budget")} · {Math.floor(x.ratio * 100)}%
+                  </div>
+                ))}
+            </>
+          )}
+          {visible.map((i) => (
+            <article key={i.id} className="border-t border-border pt-3">
+              <div className="flex flex-wrap gap-2 items-center">
+                <b className={i.state === "read" ? "text-gray-400" : "text-amber-400"}>
+                  {title(i.kind)}
+                </b>
+                <span className="text-xs text-gray-400">
+                  {i.session.source} · {i.session.provider} · {timeAgo(i.when)}
+                </span>
+                {link(i.session)}
+              </div>
+              {i.events.length > 0 && (
+                <div className="mt-2 text-xs text-gray-400 break-all">
+                  {i.events.map((e) => (
+                    <Link
+                      key={e.id}
+                      className="block text-accent hover:underline"
+                      to={`/sessions/${encodeURIComponent(i.session.id)}?tab=timeline&event=${e.id}&at=${encodeURIComponent(e.at)}`}
+                    >
+                      #{e.id} · {new Date(e.at).toLocaleString()} · {e.type} · {e.tool} →
+                    </Link>
+                  ))}
+                  <p>{l("diagnosis")}</p>
+                </div>
+              )}
+              <div className="mt-2 flex flex-wrap gap-2">
+                {i.kind === "pending" ? (
+                  <button className={deskBtn} onClick={() => choose(i.session.id, i.task)}>
+                    {l("review")} →
+                  </button>
+                ) : (
+                  (history ? ["open"] : ["read", "later", "handled"]).map((state) => (
+                    <button
+                      key={state}
+                      className={deskBtn}
+                      disabled={busy || i.state === state}
+                      onClick={() => save(i.session.id, "triage", { state, item: i.id })}
+                    >
+                      {l(state)}
+                    </button>
+                  ))
+                )}
+              </div>
+            </article>
+          ))}
+          {!visible.length &&
+            (history ||
+              (!(blocked.length + waiting.length) && !projectRows.some((x) => x.ratio >= 0.8))) &&
+            empty}
+        </>
+      )}
+      {tab === "projects" && (
+        <>
+          <p className="text-xs leading-5 text-gray-400">{l("rootHint")}</p>
+          {projectRows
+            .filter(({ ss }) =>
+              ss.some((s) =>
+                [s.cwd, name(s), s.provider, s.model, s.source]
+                  .join(" ")
+                  .toLowerCase()
+                  .includes(query.toLowerCase())
+              )
+            )
+            .map(({ s, ss, rule, amount, ratio }) => {
+              const ids = new Set(ss.map((x) => x.id));
+              const memory = data.reviews.filter(
+                (r) => r.decision === "accept" && ids.has(r.session_id)
+              );
+              const work = Array.from(new Map(ss.flatMap(tasks).map((t) => [t.id, t])).values());
+              return (
+                <details className="border-t border-border pt-3" key={keyOf(s)}>
+                  <summary className="cursor-pointer">
+                    <b className="text-gray-100 break-all">{pathBasename(s.root!)} </b>
+                    <span className="text-xs text-gray-400">
+                      {" "}
+                      · {s.source} · {t("desk.sessions")} {ss.length} · {t("desk.tasks")}{" "}
+                      {work.length}
+                    </span>
+                    <span
+                      className={
+                        ratio >= 1
+                          ? "text-red-400"
+                          : ratio >= 0.8
+                            ? "text-amber-400"
+                            : "text-accent"
+                      }
+                    >
+                      {" "}
+                      · {fmtCostFull(amount)}{" "}
+                      {rule?.budget &&
+                        period === "month" &&
+                        " / " + fmtCostFull(rule.budget) + " · " + Math.floor(ratio * 100) + "%"}
+                    </span>
+                    <p className="text-xs text-gray-400 mt-1 break-all">{s.root}</p>
+                  </summary>
+                  <form
+                    key={JSON.stringify(rule)}
+                    className="my-4 grid gap-2 text-xs"
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      const v = new FormData(e.currentTarget);
+                      void save(s.id, "project", {
+                        root: v.get("root"),
+                        charter: v.get("charter"),
+                        budget: v.get("budget") ? Number(v.get("budget")) : null,
+                      });
+                    }}
+                  >
+                    <label>
+                      {l("root")}
+                      <input
+                        className={deskField}
+                        required
+                        name="root"
+                        defaultValue={s.root || ""}
+                      />
+                    </label>
+                    <div className="grid sm:grid-cols-2 gap-3">
+                      <label>
+                        {l("budget")}
+                        <input
+                          className={deskField}
+                          type="number"
+                          min=".01"
+                          step=".01"
+                          name="budget"
+                          defaultValue={rule?.budget ?? ""}
+                        />
+                      </label>
+                      <label>
+                        {l("charter")}
+                        <input
+                          className={deskField}
+                          placeholder="AGENTS.md"
+                          maxLength={300}
+                          name="charter"
+                          defaultValue={rule?.charter || ""}
+                        />
+                      </label>
+                    </div>
+                    <div className="flex gap-2">
+                      <button className={deskBtn} disabled={busy}>
+                        {l("save")}
+                      </button>
+                      {rule && (
+                        <button
+                          type="button"
+                          className={deskBtn}
+                          disabled={busy}
+                          onClick={() => {
+                            if (window.confirm(l("clear")))
+                              void save(s.id, "project", { root: s.root, clear: true });
+                          }}
+                        >
+                          {l("clear")}
+                        </button>
+                      )}
+                    </div>
+                  </form>
+                  {memory.length > 0 && <h3 className="text-emerald-400">{l("memory")}</h3>}
+                  {memory.map((r) => (
+                    <p
+                      className="break-all text-xs my-2"
+                      key={JSON.stringify([r.session_id, r.task, r.version])}
+                    >
+                      v{r.version} · {r.summary} · {r.revision} · {r.evidence}
+                    </p>
+                  ))}
+                  {work.map((t) => (
+                    <p key={t.id} className="text-xs break-all py-1">
+                      Orca · {t.title} · {t.status}
+                    </p>
+                  ))}
+                  {ss.map(sessionRow)}
+                </details>
+              );
+            })}
+          {!projectRows.length && empty}
+        </>
+      )}
+      {tab === "agents" && (
+        <>
+          <p className="text-gray-400 text-xs">{l("observed")}</p>
+          {[...deskGroups(data.sessions, (s) => JSON.stringify([s.source, s.provider]))].map(
+            ([k, ss]) => {
+              const s = ss[0]!;
+              const children = ss.reduce((a, x) => a + x.children, 0);
+              const rows = ss.filter((x) =>
+                [x.source, x.provider, x.cwd, x.model, name(x)]
+                  .join(" ")
+                  .toLowerCase()
+                  .includes(query.toLowerCase())
+              );
+              if (!rows.length) return null;
+              return (
+                <details className="border-t border-border pt-3" key={k}>
+                  <summary className="cursor-pointer break-all">
+                    <b>
+                      {s.provider} · {s.source}
+                    </b>{" "}
+                    · {timeAgo(s.last_activity || s.started_at)}
+                    <p className="text-xs text-gray-400 mt-1">
+                      {t("desk.sessions")} {ss.length} · {l("children")} {children} ·{" "}
+                      {fmtCostFull(ss.reduce((n, x) => n + charges(x), 0))}
+                    </p>
+                    <p className="mt-1 text-xs text-accent">
+                      {[
+                        ss.some((x) => x.eventId) && l("events"),
+                        ss.some((x) => tasks(x).length) && "Orca",
+                        ss.some((x) => costs.has(x.id)) && "Magpie",
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </p>
+                  </summary>
+                  {rows.map(sessionRow)}
+                </details>
+              );
+            }
+          )}
+        </>
+      )}
+      {tab === "ledger" && (
+        <>
+          <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs">
+            {summary("Magpie · USD", fmtCostFull(total, 4))}
+            {summary(l("assigned"), fmtCostFull(total - sum(unassigned), 4))}
+            {summary(l("unassigned"), fmtCostFull(sum(unassigned), 4))}
+            {summary(l("zero"), fmt(data.costs.reduce((a, b) => a + b.zeroCost, 0)))}
+          </div>
+          <p className="text-xs text-gray-400 leading-5">{l("ledgerHint")}</p>
+          {(stale || !data.gateways.length) && (
+            <p className="text-amber-400 text-xs">{t("desk.lag")}</p>
+          )}
+          {data.gateways.map((g) => (
+            <div className="text-xs text-gray-400" key={g.source + ":" + g.port}>
+              {g.source} · {g.port} · {g.status} ·{" "}
+              {g.last_sync_at ? timeAgo(new Date(g.last_sync_at).toISOString()) : t("desk.never")}
+            </div>
+          ))}
+          {[
+            ...deskGroups(data.costs, (c) =>
+              JSON.stringify([c.source, c.provider, c.model, c.port])
+            ),
+          ]
+            .sort((a, b) => sum(b[1]) - sum(a[1]))
+            .map(([k, list]) => {
+              const row = list[0]!;
+              return (
+                <details key={k} className="border-t border-border pt-3">
+                  <summary className="cursor-pointer break-all">
+                    {row.source} · {row.port} · {row.provider} · {row.model} ·{" "}
+                    <b className="text-accent">{fmtCostFull(sum(list), 4)}</b>
+                  </summary>
+                  {list.map((c) => {
+                    const s = byId.get(c.sessionId || "");
+                    return (
+                      <div key={c.sessionId || "none"} className="mt-2 text-xs break-all">
+                        {s ? link(s) : l("unassigned")} · {fmtCostFull(c.cost, 4)} · {fmt(c.tokens)}{" "}
+                        tokens · {t("desk.requests", { n: fmt(c.requests) })}
+                        {s && (
+                          <div className="mt-1 text-gray-400">
+                            {s.root || l("unassigned")}{" "}
+                            {tasks(s).map((t) => (
+                              <p key={t.id}>
+                                Orca · {t.id} · {t.title} · {l("noSplit")}
+                              </p>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </details>
+              );
+            })}
+          {!data.costs.length && empty}
+        </>
+      )}
+      {tab === "review" && (
+        <>
+          <p className="text-xs leading-5 text-gray-400">{l("reviewHint")}</p>
+          <label className="block text-xs">
+            {t("desk.sessions")}
+            <select
+              className={deskField}
+              value={selected.id}
+              onChange={(e) => choose(e.target.value)}
+            >
+              <option value="">—</option>
+              {data.sessions.map((s) => (
+                <option value={s.id} key={s.id}>
+                  {s.source} · {s.provider} · {name(s)} · {s.id.slice(0, 8)}
+                </option>
+              ))}
+            </select>
+          </label>
+          {!reviewSession &&
+            pending.map((i) => (
+              <button className={deskBtn} key={i.id} onClick={() => choose(i.session.id, i.task)}>
+                {l("pending")} · {name(i.session)} {i.task}
+              </button>
+            ))}
+          {reviewSession && (
+            <div className="space-y-3 break-words" key={JSON.stringify(selected)}>
+              {link(reviewSession)}
+              <label className="block text-xs">
+                {t("desk.tasks")}
+                <select
+                  className={deskField}
+                  value={selected.task}
+                  onChange={(e) => choose(selected.id, e.target.value)}
+                >
+                  <option value="">{t("desk.sessions")}</option>
+                  {[
+                    ...new Set([
+                      ...tasks(reviewSession).map((t) => t.id),
+                      ...data.reviews
+                        .filter((r) => r.session_id === selected.id && r.task)
+                        .map((r) => r.task),
+                    ]),
+                  ].map((id) => (
+                    <option key={id} value={id}>
+                      {tasks(reviewSession).find((x) => x.id === id)?.title || id} · {id}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              {last?.decision !== "pending" && (
+                <form
+                  className="grid gap-3 text-xs"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    void save(selected.id, "submit", {
+                      task: selected.task,
+                      version: last?.version || 0,
+                      ...Object.fromEntries(new FormData(e.currentTarget)),
+                    });
+                  }}
+                >
+                  <label>
+                    {l("result")}
+                    <textarea className={deskField} name="summary" required maxLength={500} />
+                  </label>
+                  <label>
+                    {l("evidence")}
+                    <input className={deskField} required name="evidence" maxLength={300} />
+                  </label>
+                  <label>
+                    {l("revision")}
+                    <input
+                      className={deskField}
+                      name="revision"
+                      placeholder="PR#123 / diff:result.patch"
+                      required
+                      maxLength={128}
+                    />
+                  </label>
+                  <button disabled={busy} className={deskBtn}>
+                    {l("submit")} · v{(last?.version || 0) + 1}
+                  </button>
+                </form>
+              )}
+              {versions.map((r) => (
+                <article
+                  key={r.version}
+                  className="rounded-lg bg-surface-1 p-4 space-y-2 text-xs break-all"
+                >
+                  <b>
+                    v{r.version} · {l(r.decision)} ·{" "}
+                    {new Date(r.decided || r.submitted).toLocaleString()}
+                  </b>
+                  <p>{r.summary}</p>
+                  <p>
+                    {l("evidence")} · {r.evidence}
+                  </p>
+                  <p>
+                    {l("revision")} · {r.revision}
+                  </p>
+                  {r.reason && <p className="text-amber-400">{r.reason}</p>}
+                  {r.decision === "pending" && (
+                    <>
+                      {Date.now() - r.submitted <= 604800000 ? (
+                        <form
+                          className="flex flex-wrap items-center gap-2"
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            void save(selected.id, "accept", {
+                              task: r.task,
+                              version: r.version,
+                              confirm: true,
+                            });
+                          }}
+                        >
+                          <label>
+                            <input type="checkbox" required /> {l("confirm")}
+                          </label>
+                          <button className={deskBtn} disabled={busy}>
+                            {l("accept")}
+                          </button>
+                        </form>
+                      ) : (
+                        <p>{l("expired")}</p>
+                      )}
+                      <form
+                        className="flex gap-2"
+                        onSubmit={(e) => {
+                          e.preventDefault();
+                          void save(selected.id, "return", {
+                            task: r.task,
+                            version: r.version,
+                            reason: new FormData(e.currentTarget).get("reason"),
+                          });
+                        }}
+                      >
+                        <input
+                          className={deskField}
+                          placeholder={l("reason")}
+                          aria-label={l("reason")}
+                          maxLength={300}
+                          name="reason"
+                          required
+                        />
+                        <button className={deskBtn + " shrink-0"} disabled={busy}>
+                          {l("return")}
+                        </button>
+                      </form>
+                    </>
+                  )}
+                </article>
+              ))}
+            </div>
+          )}
+        </>
+      )}
+      {tab === "report" && (
+        <>
+          <pre className="bg-surface-1 p-4 text-sm leading-7 whitespace-pre-wrap break-words rounded-lg">
+            {report}
+          </pre>
+          <button
+            className={deskBtn}
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(report);
+                setCopied(true);
+              } catch {
+                setMessage("copyError");
+              }
+            }}
+          >
+            {l(copied ? "copied" : "copy")}
+          </button>
+        </>
+      )}
+    </section>
+  );
+}
+
+function Workbench({
+  sessions,
+  loaded,
+  incomplete,
+  refresh,
+}: {
+  sessions: Map<string, Session>;
+  loaded: boolean;
+  incomplete: boolean;
+  refresh: number;
+}) {
+  const { t } = useTranslation("dashboard");
+  const [filter, setFilter] = useState<FocusState | "all">("all");
+  const [query, setQuery] = useState("");
+  const [orcaOnly, setOrcaOnly] = useState(false);
+  const [orca, setOrca] = useState<OrcaSnapshot>();
+  useEffect(() => {
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout>;
+    async function update() {
+      let busy = false;
+      try {
+        const result = await api.analytics.orca();
+        if (disposed) return;
+        setOrca(result);
+        if (result.excluded) return;
+        busy = !!result.loading;
+      } catch {
+        if (disposed) return;
+        setOrca((old) => ({
+          sessions: [],
+          tasks: [],
+          usage: [],
+          ...old,
+          stale: true,
+          loading: false,
+        }));
+      }
+      timer = setTimeout(update, busy ? 2500 : 60000);
+    }
+    void update();
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+    };
+  }, [refresh]);
+  const [tab, setTab] = useUrlTab<DeskTab>(
+    ["overview", "inbox", "projects", "agents", "ledger", "review", "report"],
+    "overview",
+    { param: "view" }
+  );
+  const [period, setPeriod] = useState<Period>("month");
+  const [offset, setOffset] = useState(0);
+  const [version, setVersion] = useState(0);
+  const [selected, setSelected] = useState({ id: "", task: "" });
+  const [desk, setDesk] = useState<DeskSnapshot>();
+  const [failed, setFailed] = useState(false);
+  const [limit, setLimit] = useState(40);
+  const choose = (id: string, task = "") => {
+    setSelected({ id, task });
+    setTab("review");
+  };
+  useEffect(() => {
+    let disposed = false;
+    let timer: ReturnType<typeof setTimeout>;
+    async function update() {
+      try {
+        const value = await api.analytics.desk(...deskDates(period, offset), selected.id);
+        if (!disposed) {
+          setDesk(value);
+          setFailed(false);
+        }
+      } catch {
+        if (!disposed) setFailed(true);
+      }
+      if (!disposed) timer = setTimeout(update, 30000);
+    }
+    void update();
+    return () => {
+      disposed = true;
+      clearTimeout(timer);
+    };
+  }, [refresh, version, period, offset, selected.id]);
+  const active = desk
+    ? desk.sessions
+        .filter((s) => s.status === "active")
+        .map((s) => ({ ...sessions.get(s.id), ...s }))
+    : Array.from(sessions.values());
+  const inbox = desk ? deskItems(desk, orca) : null;
+  const count = inbox
+    ? inbox.queue.filter((x) => !["handled", "later"].includes(x.state)).length +
+      inbox.blocked.length +
+      inbox.waiting.length
+    : 0;
+  useEffect(() => setLimit(40), [filter, query, orcaOnly]);
+  const rows = active
+    .filter((s) => s.status === "active" && !s.id.startsWith("codex-process:"))
+    .map((s) => {
+      const key = JSON.stringify([s.source || "local", s.provider || "claude", s.id]);
+      const provider = {
+        claude: "Claude Code",
+        cursor: "Cursor",
+        codex: "Codex",
+        agy: "Antigravity",
+        opencode: "OpenCode",
+      }[s.provider || "claude"];
+      return {
+        s,
+        key,
+        provider,
+        linked:
+          (s.source || "local") === "local" &&
+          orca?.usage.some((u) => u.id === s.id && u.provider === (s.provider || "claude")),
+        state: focusState(s),
+      };
+    })
+    .filter(
+      ({ s, provider, linked }) =>
+        (!orcaOnly || linked) &&
+        [s.name, s.cwd, s.model, s.id, s.source, provider].some((v) =>
+          v?.toLowerCase().includes(query.trim().toLowerCase())
+        )
+    )
+    .sort(
+      (a, b) =>
+        focusStates.indexOf(a.state) - focusStates.indexOf(b.state) ||
+        (a.s.awaiting_input_since || "").localeCompare(b.s.awaiting_input_since || "")
+    );
+  const shown = rows.filter((row) => filter === "all" || row.state === filter);
+  return (
+    <div className="min-w-0 space-y-4">
+      <div className="flex gap-1 flex-wrap items-center rounded-xl bg-surface-2 border border-border p-2">
+        {(["overview", "inbox", "projects", "agents", "ledger", "review", "report"] as const).map(
+          (k) => (
+            <button
+              key={k}
+              onClick={() => setTab(k)}
+              aria-pressed={tab === k}
+              className={
+                "text-sm rounded-lg px-3 py-2 " +
+                (tab === k
+                  ? "bg-accent/15 text-accent font-medium"
+                  : "text-gray-300 hover:bg-surface-4")
+              }
+            >
+              {t("ops." + k)}
+              {k === "inbox" && count > 0 && <b className="ml-2 text-xs text-amber-400">{count}</b>}
+            </button>
+          )
+        )}
+      </div>
+      {failed && (
+        <p role="status" className="text-xs text-amber-400">
+          {t("ops.loadError")}
+        </p>
+      )}
+      {tab !== "overview" && (
+        <>
+          <div className="flex items-center flex-wrap gap-2 text-xs text-gray-400">
+            {(["day", "week", "month"] as const).map((p) => (
+              <button
+                className={deskBtn + (p === period ? " bg-accent/15 text-accent" : "")}
+                key={p}
+                aria-pressed={period === p}
+                onClick={() => {
+                  if (p !== period || offset) {
+                    setDesk(undefined);
+                    setPeriod(p);
+                    setOffset(0);
+                  }
+                }}
+              >
+                {t("ops." + p)}
+              </button>
+            ))}
+            <button
+              className={deskBtn}
+              aria-label={t("ops.prev")}
+              onClick={() => {
+                setDesk(undefined);
+                setOffset((x) => x - 1);
+              }}
+            >
+              ←
+            </button>
+            {desk && (
+              <span>
+                {new Date(desk.from).toLocaleDateString()} –{" "}
+                {new Date(desk.to - 1).toLocaleDateString()}
+              </span>
+            )}
+            <button
+              disabled={!offset}
+              className={deskBtn}
+              aria-label={t("ops.next")}
+              onClick={() => {
+                setDesk(undefined);
+                setOffset((x) => x + 1);
+              }}
+            >
+              →
+            </button>
+          </div>
+          {desk ? (
+            <DeskBoard
+              key={tab}
+              data={desk}
+              orca={orca}
+              tab={tab}
+              period={period}
+              choose={choose}
+              selected={selected}
+              onChange={() => setVersion((n) => n + 1)}
+            />
+          ) : (
+            !failed && <p>{t("common:loading")}</p>
+          )}
+        </>
+      )}
+      {tab === "overview" && (
+        <div className="grid min-w-0 gap-5 xl:grid-cols-[minmax(0,1fr)_19rem] items-start">
+          <div className="grid gap-5 min-w-0">
+            <OrcaPanel data={orca} choose={choose} />
+            <section className="card min-w-0">
+              <div className="p-5">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="font-semibold text-gray-100">{t("desk.open")}</h2>
+                  <button
+                    aria-pressed={orcaOnly}
+                    onClick={() => {
+                      setOrcaOnly(!orcaOnly);
+                      setFilter("all");
+                    }}
+                    className={
+                      `flex items-center gap-2 rounded-lg border px-3 py-2 text-xs ` +
+                      (orcaOnly
+                        ? "border-accent text-accent bg-accent/10"
+                        : "border-border text-gray-300 hover:bg-surface-4")
+                    }
+                  >
+                    <GitBranch className="w-3.5 h-3.5" />
+                    {t("desk.only")}
+                  </button>
+                </div>
+                <p className="text-xs leading-5 text-gray-400 mt-2">{t("desk.hint")}</p>
+                <div className="relative mt-4">
+                  <Search className="absolute left-3 top-3 h-4 w-4 text-gray-500" />
+                  <input
+                    type="search"
+                    value={query}
+                    onChange={(e) => setQuery(e.target.value)}
+                    placeholder={t("desk.search")}
+                    aria-label={t("desk.search")}
+                    className="bg-surface-1 border border-border rounded-lg w-full pl-9 pr-3 py-2.5 text-sm text-gray-200"
+                  />
+                </div>
+                {incomplete && !desk && (
+                  <p role="status" className="text-amber-400 text-xs mt-3">
+                    {t("desk.partial")}
+                  </p>
+                )}
+              </div>
+              {loaded || desk ? (
+                <>
+                  <div className="flex flex-wrap gap-1 px-4 pb-3">
+                    {(["all", ...focusStates] as const).map((k) => (
+                      <button
+                        key={k}
+                        aria-pressed={k === filter}
+                        onClick={() => setFilter(k)}
+                        className={
+                          `rounded-md px-2 py-1.5 text-xs hover:bg-surface-4 ` +
+                          (filter === k ? "bg-accent/15 text-gray-100" : "text-gray-400")
+                        }
+                      >
+                        {k === "all" ? t("sessions:filterAll") : t("desk." + k)}{" "}
+                        <b className={k === "all" ? "text-gray-300" : focusColors[k]}>
+                          {k === "all" ? rows.length : rows.filter((r) => r.state === k).length}
+                        </b>
+                      </button>
+                    ))}
+                  </div>
+                  {shown.length === 0 && (
+                    <p className="border-t border-border text-sm text-gray-400 p-6">
+                      {t("desk.empty")}
+                    </p>
+                  )}
+                  {shown.slice(0, limit).map(({ s, key, linked, state, provider }) => (
+                    <div
+                      key={key}
+                      className="flex items-center border-t border-border pr-3 hover:bg-surface-3 transition-colors"
+                    >
+                      <Link
+                        to={`/sessions/` + encodeURIComponent(s.id)}
+                        className="flex items-center gap-2 sm:gap-3 min-w-0 flex-1 px-2 sm:px-4 py-4"
+                      >
+                        <div
+                          className={`flex flex-col gap-1 text-xs shrink-0 ` + focusColors[state]}
+                        >
+                          <span className="flex items-center gap-1.5">
+                            <span className="rounded-full bg-current h-1.5 w-1.5" />
+                            {t("desk." + state)}
+                          </span>
+                          <span className="text-gray-400 pl-3">
+                            {timeAgo(s.awaiting_input_since || s.last_activity || s.started_at)}
+                          </span>
+                        </div>
+                        <div className="flex-1 min-w-0 border-l border-border pl-3">
+                          <p
+                            className="truncate text-sm font-medium text-gray-100"
+                            title={s.name || s.id}
+                          >
+                            {s.name || s.id.slice(0, 12)}
+                          </p>
+                          <p
+                            className="text-xs text-gray-400 mt-1 truncate"
+                            title={s.cwd || undefined}
+                          >
+                            {[
+                              provider,
+                              formatModelName(s.model),
+                              pathBasename(s.cwd?.replace(/\\/g, "/")),
+                              s.source && s.source !== "local"
+                                ? s.source
+                                : t("sessions:localSourceBadge"),
+                            ]
+                              .filter(Boolean)
+                              .join(" · ")}
+                          </p>
+                        </div>
+                        {s.todo_summary && s.todo_summary.total > 0 && (
+                          <div className="hidden sm:block w-16 text-right text-xs text-gray-400 tabular-nums">
+                            {s.todo_summary.completed} / {s.todo_summary.total}
+                            <div className="h-1 mt-2 rounded bg-surface-4">
+                              <div
+                                className="h-full rounded bg-accent"
+                                style={{
+                                  width:
+                                    Math.min(
+                                      100,
+                                      (100 * s.todo_summary.completed) / s.todo_summary.total
+                                    ) + "%",
+                                }}
+                              />
+                            </div>
+                          </div>
+                        )}
+                        <ChevronRight className="w-4 h-4 text-gray-500 shrink-0" />
+                      </Link>
+                      {linked && (
+                        <span className="text-xs px-2 py-1 bg-sky-400/10 text-sky-400 rounded-md">
+                          Orca
+                        </span>
+                      )}
+                    </div>
+                  ))}
+                  {shown.length > limit && (
+                    <button className={deskBtn + " m-3"} onClick={() => setLimit((n) => n + 40)}>
+                      {t("ops.more")} · {shown.length - limit}
+                    </button>
+                  )}
+                </>
+              ) : (
+                <p className="p-5 text-sm text-gray-400">{t("common:loading")}</p>
+              )}
+              <div className="flex flex-wrap justify-between gap-3 p-4 text-xs text-accent border-t border-border">
+                <Link to="/sessions">{t("nav:sessions")} →</Link>
+                <Link to="/sessions?status=error">{t("desk.errors")} →</Link>
+              </div>
+            </section>
+          </div>
+          <UsagePanel refresh={refresh} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function UsagePanel({ refresh }: { refresh: number }) {
+  const { t } = useTranslation("dashboard");
+  const [analytics, setAnalytics] = useState<Analytics | null>();
+  const [price, setPrice] = useState<CostResult | null>();
+  useEffect(() => {
+    let disposed = false;
+    let busy = false;
+    async function update() {
+      if (busy) return;
+      busy = true;
+      const from = new Date();
+      from.setHours(0, 0, 0, 0);
+      const range = { from: from.toISOString() };
+      await Promise.all([
+        api.analytics
+          .get({ ...range, granularity: "hour" })
+          .then((value) => {
+            if (!disposed) setAnalytics(value);
+          })
+          .catch(() => {
+            if (!disposed) setAnalytics(null);
+          }),
+        api.pricing
+          .totalCost(range)
+          .then((value) => {
+            if (!disposed) setPrice(value);
+          })
+          .catch(() => {
+            if (!disposed) setPrice(null);
+          }),
+      ]);
+      busy = false;
+    }
+    void update();
+    const timer = setInterval(update, 60000);
+    return () => {
+      disposed = true;
+      clearInterval(timer);
+    };
+  }, [refresh]);
+  const gateway = analytics?.gateway_usage;
+  const models = [...(analytics?.tokens_by_model ?? [])].sort((a, b) => b.tokens - a.tokens);
+  const tokenTotal = models.reduce((sum, m) => sum + m.tokens, 0);
+  return (
+    <aside className="flex flex-col gap-5 min-w-0">
+      <section className="card p-5">
+        <h2 className="flex items-center gap-2 text-gray-100 font-semibold">
+          <Plug className="w-4 h-4 text-accent" />
+          Magpie
+        </h2>
+        {gateway?.applies ? (
+          gateway.sources.map((s) => (
+            <div key={s.source} className="mt-4">
+              <div className="flex justify-between text-sm gap-2">
+                <span className="text-gray-300 truncate">
+                  {s.label || (s.source === "local" ? t("sessions:localSourceBadge") : s.source)}
+                </span>
+                <span className={s.stale ? "text-amber-400" : "text-emerald-400"}>
+                  {t(s.stale ? "desk.stale" : "desk.fresh")}
+                </span>
+              </div>
+              <p className="text-xs text-gray-400 mt-1">
+                {s.last_sync_at
+                  ? t("common:lastUpdated") + timeAgo(s.last_sync_at)
+                  : t("desk.never")}
+              </p>
+            </div>
+          ))
+        ) : (
+          <p className="text-sm text-gray-400 mt-3">
+            {analytics === undefined
+              ? t("common:loading")
+              : analytics === null
+                ? t("failedLoad")
+                : t("desk.noGateway")}
+          </p>
+        )}
+      </section>
+      <section className="card p-5">
+        <h2 className="text-sm font-medium text-gray-300">{t("desk.today")}</h2>
+        <p className="mt-2 text-2xl tabular-nums font-semibold text-gray-100">
+          {price ? fmtCostFull(price.total_cost) : "—"}
+        </p>
+        <p className="text-xs leading-5 mt-2 text-gray-400">{t("desk.scope")}</p>
+        {gateway?.stale ||
+        price?.unpriced_models?.length ||
+        analytics === null ||
+        price === null ? (
+          <p className="mt-2 text-xs text-amber-400">{t("desk.lag")}</p>
+        ) : null}
+        {models.slice(0, 5).map((m) => (
+          <div key={JSON.stringify([m.provider, m.model])} className="mt-4">
+            <div className="flex justify-between gap-2 text-xs text-gray-300">
+              <span className="truncate" title={m.provider}>
+                {formatModelName(m.model) || m.provider}
+              </span>
+              <span>{fmt(m.tokens)}</span>
+            </div>
+            <div className="h-1.5 mt-2 rounded bg-surface-4">
+              <div
+                className="h-full rounded bg-accent"
+                style={{ width: (tokenTotal ? (m.tokens / tokenTotal) * 100 : 0) + "%" }}
+              />
+            </div>
+          </div>
+        ))}
+        <Link
+          className="mt-5 flex items-center justify-between text-xs text-accent"
+          to="/analytics"
+        >
+          {t("nav:analytics")}
+          <ArrowRight className="w-4 h-4" />
+        </Link>
+      </section>
+    </aside>
+  );
+}
 
 /**
  * Response of `/api/settings/info` as used by the Health tab, which reads more of it than Settings
@@ -1193,10 +2733,17 @@ export function Dashboard() {
   // Tab state lives in the URL so the command palette can address either view
   // directly; `dashboard_tab` still mirrors the last choice, so an unqualified
   // visit lands where the user left off.
-  const [activeTab, setActiveTab] = useUrlTab(DASHBOARD_TABS, "monitor", {
+  const [activeTab, setActiveTab] = useUrlTab(DASHBOARD_TABS, "overview", {
     storageKey: "dashboard_tab",
   });
 
+  const [showCost, setShowCost] = useState(() => {
+    try {
+      return localStorage.getItem("dashboard_include_cost") === "true";
+    } catch {
+      return false;
+    }
+  });
   const [stats, setStats] = useState<Stats | null>(null);
   const [activeAgents, setActiveAgents] = useState<Agent[]>([]);
   const [recentEvents, setRecentEvents] = useState<DashboardEvent[]>([]);
@@ -1215,10 +2762,12 @@ export function Dashboard() {
   } | null>(null);
   const [allSubagents, setAllSubagents] = useState<Agent[]>([]);
   const [sessionsById, setSessionsById] = useState<Map<string, Session>>(new Map());
+  const [deskRefresh, setDeskRefresh] = useState(0);
+  const [partial, setPartial] = useState(false);
   const [expandedAgents, setExpandedAgents] = useState<Set<string>>(new Set());
   const [activityError, setActivityError] = useState<string | null>(null);
   const [costError, setCostError] = useState<string | null>(null);
-  const error = activityError ?? costError;
+  const error = activityError ?? (showCost ? costError : null);
 
   // Dynamic item counts based on available container height
   const agentsContainerRef = useRef<HTMLDivElement>(null);
@@ -1292,7 +2841,8 @@ export function Dashboard() {
    */
   const load = useCallback(
     (force = false) => {
-      void loadCost(force);
+      if (activeTab !== "monitor" && activeTab !== "desk") return Promise.resolve();
+      if (activeTab === "monitor" && showCost) void loadCost(force);
       const generation = loadGeneration.current;
       if (loadRequest.current?.generation === generation) {
         if (force) loadRequest.current.refresh = true;
@@ -1322,6 +2872,7 @@ export function Dashboard() {
           setActiveAgents(active);
           setRecentEvents(eventsRes.events);
           setSessionsById(new Map(sessionsRes.sessions.map((s) => [s.id, s])));
+          setPartial(sessionsRes.total > 100);
           setActivityError(null);
 
           // Fetch all subagents for each active main agent's session
@@ -1350,11 +2901,12 @@ export function Dashboard() {
       void promise.then(finish, finish);
       return promise;
     },
-    [loadCost, t, scope]
+    [activeTab, loadCost, t, scope, showCost]
   );
 
   usePaletteAction("page.refresh", () => {
-    void load();
+    void load(true);
+    setDeskRefresh((n) => n + 1);
   });
 
   useEffect(() => {
@@ -1503,7 +3055,7 @@ export function Dashboard() {
     return { childrenByParent, getDescendants };
   }, [allSubagents]);
 
-  if (error && totalCost === null && stats === null) {
+  if (activeTab === "monitor" && error && totalCost === null && stats === null) {
     return (
       <div className="text-center py-20">
         <p className="text-red-400 mb-2">{t("failedConnect")}</p>
@@ -1540,9 +3092,15 @@ export function Dashboard() {
             <p className="text-xs text-gray-500">{t("subtitle")}</p>
           </div>
         </div>
-        <div className="flex items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3">
           {/* Tabs */}
-          <div className="flex bg-surface-2 rounded-lg p-0.5 border border-border">
+          <div className="flex flex-wrap bg-surface-2 rounded-lg p-0.5 border border-border">
+            <button
+              onClick={() => setActiveTab("overview")}
+              className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition-all ${activeTab === "overview" ? "bg-accent/15 text-accent shadow-sm" : "text-gray-500 hover:text-gray-300"}`}
+            >
+              {t("workMemory.overview")}
+            </button>
             <button
               onClick={() => setActiveTab("monitor")}
               className={`px-2.5 py-1.5 rounded-md text-xs font-medium transition-all flex items-center gap-2 ${
@@ -1552,6 +3110,18 @@ export function Dashboard() {
               }`}
             >
               <Activity className="w-3.5 h-3.5" /> {t("tabs.monitor")}
+            </button>
+            <button
+              onClick={() => setActiveTab("desk")}
+              className={
+                `px-2.5 py-1.5 rounded-md text-xs font-medium transition-all flex items-center gap-2 ` +
+                (activeTab === "desk"
+                  ? "bg-accent/15 text-accent shadow-sm"
+                  : "text-gray-500 hover:text-gray-300")
+              }
+            >
+              <LayoutDashboard className="w-3.5 h-3.5" />
+              {t("tabs.desk")}
             </button>
             <button
               onClick={() => setActiveTab("health")}
@@ -1564,14 +3134,44 @@ export function Dashboard() {
               <Server className="w-3.5 h-3.5" /> {t("tabs.health")}
             </button>
           </div>
-          <button onClick={() => void load(true)} className="btn-ghost flex-shrink-0">
+          <button
+            onClick={() => {
+              void load(true);
+              setDeskRefresh((n) => n + 1);
+            }}
+            className="btn-ghost flex-shrink-0"
+          >
             <RefreshCw className="w-4 h-4" /> {t("common:refresh")}
           </button>
         </div>
       </div>
 
-      {activeTab === "monitor" ? (
+      {activeTab === "desk" ? (
+        <Workbench
+          key={JSON.stringify(scope)}
+          sessions={sessionsById}
+          loaded={!!stats}
+          incomplete={partial || !!activityError}
+          refresh={deskRefresh}
+        />
+      ) : activeTab === "monitor" ? (
         <div className="flex-1 flex flex-col gap-8 min-h-0">
+          <label className="self-end flex items-center gap-2 text-xs text-gray-400">
+            <input
+              type="checkbox"
+              checked={showCost}
+              onChange={(event) => {
+                const value = event.target.checked;
+                setShowCost(value);
+                try {
+                  localStorage.setItem("dashboard_include_cost", String(value));
+                } catch {
+                  // The preference still applies to the current page.
+                }
+              }}
+            />
+            {t("workMemory.showCosts")}
+          </label>
           {/* Stats grid - 2 rows of 3 avoids the 6-column squeeze */}
           <div className="grid grid-cols-2 md:grid-cols-3 gap-4">
             <StatCard
@@ -1613,14 +3213,16 @@ export function Dashboard() {
               accentColor="text-violet-400"
               loading={!stats}
             />
-            <StatCard
-              label={t("totalCost")}
-              labelAccessory={<CostEstimateInfo scope={scope} unpriced={unpriced} />}
-              value={totalCost !== null ? fmtCostFull(totalCost) : ""}
-              icon={DollarSign}
-              accentColor="text-emerald-400"
-              loading={totalCost === null}
-            />
+            {showCost && (
+              <StatCard
+                label={t("totalCost")}
+                labelAccessory={<CostEstimateInfo scope={scope} unpriced={unpriced} />}
+                value={totalCost !== null ? fmtCostFull(totalCost) : ""}
+                icon={DollarSign}
+                accentColor="text-emerald-400"
+                loading={totalCost === null}
+              />
+            )}
           </div>
 
           {error && (
@@ -1864,6 +3466,8 @@ export function Dashboard() {
             </div>
           </div>
         </div>
+      ) : activeTab === "overview" ? (
+        <WorkOverview refresh={deskRefresh} />
       ) : (
         <SystemHealthTab />
       )}

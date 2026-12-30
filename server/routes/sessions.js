@@ -13,6 +13,7 @@ const path = require("path");
 const { setImmediate: yieldToEventLoop } = require("node:timers/promises");
 const { stmts, db, readRowsQuery, TASK_EVENTS_SQL } = require("../db");
 const { broadcast } = require("../websocket");
+const { aroundMessage } = require("./work-memory");
 const { calculateProviderCost, attachAgentCosts } = require("./pricing");
 const { parseSources, sourceColumnClause } = require("../lib/source-filter");
 const {
@@ -21,6 +22,7 @@ const {
   providerColumnClause,
 } = require("../lib/provider-filter");
 const { getCodexProcessSessions } = require("../lib/codex-process-overlay");
+const { automaticHistoryScansEnabled } = require("../lib/history-scan-policy");
 const { extractSessionTaskProgress } = require("../lib/task-progress");
 const {
   createTranscriptLineReader,
@@ -135,6 +137,8 @@ function taskEventsForSession(sessionId) {
 }
 
 function taskProgressForSession(session, agents, events) {
+  if (!automaticHistoryScansEnabled())
+    return extractSessionTaskProgress({ session, agents, events });
   const resolved = resolveSessionTranscriptPath(session, session.id, null, null);
   const mainTranscriptPath =
     session.transcript_path && fs.existsSync(session.transcript_path)
@@ -1785,13 +1789,17 @@ async function readCursorConversation(
   };
 }
 
-router.get("/:id/transcript", async (req, res) => {
+router.get("/:id/transcript", async (req, res, next) => {
   const session = stmts.getSession.get(req.params.id);
   if (!session) {
     return res.status(404).json({ error: { code: "NOT_FOUND", message: "Session not found" } });
   }
   if (!sessionIsInScope(session, req)) {
     return res.status(404).json({ error: { code: "NOT_FOUND", message: "Session not found" } });
+  }
+
+  if (req.query.around_message_id !== undefined) {
+    return aroundMessage(req, res, session).catch(next);
   }
 
   const agentId = req.query.agent_id || null;

@@ -24,6 +24,7 @@ const {
   hasExclusiveDataDirOwnership,
 } = require("./lib/server-info");
 const { getDataDir } = require("./lib/claude-home");
+const { automaticHistoryScansEnabled } = require("./lib/history-scan-policy");
 const { findLocalMagpieBin } = require("./lib/magpie-usage");
 const { gatewayUsageEnabled, localGatewayPorts } = require("./lib/gateway-usage");
 const {
@@ -57,6 +58,7 @@ const alertsRouter = require("./routes/alerts");
 const webhooksRouter = require("./routes/webhooks");
 const remoteSourcesRouter = require("./routes/remote-sources");
 const metricsRouter = require("./routes/metrics");
+const workMemory = require("./routes/work-memory");
 
 const APP_VERSION = (() => {
   try {
@@ -88,6 +90,8 @@ function createApp() {
   app.use("/api/hooks", hookGuard);
 
   app.use("/api/sessions", sessionsRouter);
+  app.use("/api/work-memory", workMemory.memory);
+  app.use("/api/work-overview", workMemory.overview);
   app.use("/api/agents", agentsRouter);
   app.use("/api/events", eventsRouter);
   app.use("/api/stats", statsRouter);
@@ -514,22 +518,7 @@ async function repairCursorHistory() {
  * `require.main === module` block below never executes for it.
  */
 function startBackgroundServices() {
-  // Cursor completion hooks are merge-safe and preserve unrelated commands.
-  // Repairing before the first sync keeps provisional /resume cards out of the
-  // initial list and backfills historical token snapshots exactly once.
-  ensureCursorUsageHooks();
-  void repairCursorHistory();
-
-  // One-time legacy-session backfill (a no-op once its marker file exists).
-  autoImportLegacySessions();
-
-  // One-time repair of historical token totals affected by the old parser or
-  // omitted same-model subagents (issues #293 and #345). Marker-gated and
-  // deferred; see the function for why live fixes cannot heal every old row.
-  repairInflatedTokenTotals();
-  // The same for usage a session inherited from the one it resumes or forks.
-  repairInheritedTokenTotals();
-
+  workMemory.start();
   // Boot liveness reap. When the user quit Claude Code while the dashboard
   // was DOWN, the SessionEnd hook was lost and only the process probe can
   // tell the session is dead — without this, such sessions sit in Waiting
@@ -564,6 +553,67 @@ function startBackgroundServices() {
     if (t.unref) t.unref();
   }
 
+  const { startUpdateScheduler } = require("./update-scheduler");
+  const { broadcast } = require("./websocket");
+  startUpdateScheduler({ broadcast });
+  try {
+    const { startCcWatcher } = require("./lib/cc-watcher");
+    startCcWatcher({ broadcast });
+  } catch (err) {
+    console.warn("cc-watcher failed to start:", err.message);
+  }
+  try {
+    const { startCodexConfigWatcher } = require("./lib/codex-config-watcher");
+    startCodexConfigWatcher({ broadcast });
+  } catch (err) {
+    console.warn("codex-config-watcher failed to start:", err.message);
+  }
+  if (automaticHistoryScansEnabled()) {
+    startAutomaticHistoryServices(broadcast);
+  } else {
+    console.log("Automatic history scanning is disabled (DASHBOARD_AUTO_HISTORY_SCAN=0).");
+  }
+  // A new Codex TUI has no provider session id until its first prompt. Keep a
+  // process-only card in memory for that brief window. Durable rollout/state
+  // ingestion remains unchanged and takes over as soon as Codex exposes an id.
+  try {
+    const { startCodexProcessOverlay } = require("./lib/codex-process-overlay");
+    startCodexProcessOverlay({ broadcast });
+  } catch (err) {
+    console.warn("Codex startup overlay failed to start:", err.message);
+  }
+  // Flip any dashboard_runs rows the previous process left flagged
+  // running/spawning — those handles died with the previous server, so
+  // there's no way to attach to them anymore. Marking them abandoned
+  // keeps the Run history honest and unblocks Resume on conversation rows.
+  try {
+    const { reconcileOrphans } = require("./lib/dashboard-runs");
+    const reconciled = reconcileOrphans();
+    if (reconciled > 0) {
+      console.log(`[runs] reconciled ${reconciled} orphan run(s) → abandoned`);
+    }
+  } catch (err) {
+    console.warn("dashboard-runs reconciliation failed:", err.message);
+  }
+}
+
+function startAutomaticHistoryServices(broadcast) {
+  // Cursor completion hooks are merge-safe and preserve unrelated commands.
+  // Repairing before the first sync keeps provisional /resume cards out of the
+  // initial list and backfills historical token snapshots exactly once.
+  ensureCursorUsageHooks();
+  void repairCursorHistory();
+
+  // One-time legacy-session backfill (a no-op once its marker file exists).
+  autoImportLegacySessions();
+
+  // One-time repair of historical token totals affected by the old parser or
+  // omitted same-model subagents (issues #293 and #345). Marker-gated and
+  // deferred; see the function for why live fixes cannot heal every old row.
+  repairInflatedTokenTotals();
+  // The same for usage a session inherited from the one it resumes or forks.
+  repairInheritedTokenTotals();
+
   // Backfill per-agent token metadata onto subagent rows that predate per-agent
   // cost tracking, so their cards show their own cost instead of nothing. Runs
   // deferred and non-blocking; self-limiting (rows with a tokens key are
@@ -585,21 +635,6 @@ function startBackgroundServices() {
     if (t.unref) t.unref();
   }
 
-  const { startUpdateScheduler } = require("./update-scheduler");
-  const { broadcast } = require("./websocket");
-  startUpdateScheduler({ broadcast });
-  try {
-    const { startCcWatcher } = require("./lib/cc-watcher");
-    startCcWatcher({ broadcast });
-  } catch (err) {
-    console.warn("cc-watcher failed to start:", err.message);
-  }
-  try {
-    const { startCodexConfigWatcher } = require("./lib/codex-config-watcher");
-    startCodexConfigWatcher({ broadcast });
-  } catch (err) {
-    console.warn("codex-config-watcher failed to start:", err.message);
-  }
   // Near-real-time Workflow-tool run ingestion. The run journal is written when
   // a workflow finishes — which may not coincide with a hook — so a fast,
   // change-fingerprinted poll over active sessions keeps the UI fresh without
@@ -660,15 +695,7 @@ function startBackgroundServices() {
   } catch (err) {
     console.warn("Local magpie usage sync failed to start:", err.message);
   }
-  // A new Codex TUI has no provider session id until its first prompt. Keep a
-  // process-only card in memory for that brief window. Durable rollout/state
-  // ingestion remains unchanged and takes over as soon as Codex exposes an id.
-  try {
-    const { startCodexProcessOverlay } = require("./lib/codex-process-overlay");
-    startCodexProcessOverlay({ broadcast });
-  } catch (err) {
-    console.warn("Codex startup overlay failed to start:", err.message);
-  }
+
   // Pull Claude Code history from enabled remote (SSH) sources on an interval so
   // usage collected on other machines shows up here in near real time. Off by
   // default cost-wise: the loop only does work when the user has configured at
@@ -677,19 +704,6 @@ function startBackgroundServices() {
     startRemoteSourceSync(broadcast);
   } catch (err) {
     console.warn("remote source sync failed to start:", err.message);
-  }
-  // Flip any dashboard_runs rows the previous process left flagged
-  // running/spawning — those handles died with the previous server, so
-  // there's no way to attach to them anymore. Marking them abandoned
-  // keeps the Run history honest and unblocks Resume on conversation rows.
-  try {
-    const { reconcileOrphans } = require("./lib/dashboard-runs");
-    const reconciled = reconcileOrphans();
-    if (reconciled > 0) {
-      console.log(`[runs] reconciled ${reconciled} orphan run(s) → abandoned`);
-    }
-  } catch (err) {
-    console.warn("dashboard-runs reconciliation failed:", err.message);
   }
 }
 
@@ -1786,6 +1800,8 @@ if (require.main === module) {
         }
       }
     }
+
+    if (!automaticHistoryScansEnabled()) return;
 
     // 2. Scan active sessions for new compaction entries.
     // Reads from sessions.transcript_path (populated by hooks ensureSession +

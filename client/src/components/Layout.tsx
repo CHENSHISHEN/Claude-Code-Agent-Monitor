@@ -209,8 +209,8 @@
  *
  * ----------------------------------------------------------------------------- */
 
-import { useCallback, useState } from "react";
-import { Outlet } from "react-router";
+import { useCallback, useEffect, useState } from "react";
+import { Outlet, useLocation } from "react-router";
 import { useTranslation } from "react-i18next";
 import { ChevronsLeft, ChevronsRight } from "lucide-react";
 import { Sidebar, SIDEBAR_STORAGE_KEY, loadCollapsed } from "./Sidebar";
@@ -250,10 +250,27 @@ function LayoutActions({ onToggleSidebar }: { onToggleSidebar: () => void }) {
  */
 export function Layout({ wsConnected }: LayoutProps) {
   const { t } = useTranslation("nav");
-  const [collapsed, setCollapsed] = useState(loadCollapsed);
+  const [compact, setCompact] = useState(() => window.innerWidth < 640);
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [desktopCollapsed, setCollapsed] = useState(loadCollapsed);
+  const collapsed = compact ? !mobileOpen : desktopCollapsed;
+  const { pathname } = useLocation();
+  useEffect(() => setMobileOpen(false), [pathname]);
+  useEffect(() => {
+    const sync = () => {
+      setCompact(window.innerWidth < 640);
+      if (window.innerWidth >= 640) setMobileOpen(false);
+    };
+    window.addEventListener("resize", sync);
+    return () => window.removeEventListener("resize", sync);
+  }, []);
 
   /** Collapse or expand the sidebar and remember the choice in localStorage. */
   const toggle = useCallback(() => {
+    if (compact) {
+      setMobileOpen((open) => !open);
+      return;
+    }
     setCollapsed((prev) => {
       const next = !prev;
       try {
@@ -261,7 +278,7 @@ export function Layout({ wsConnected }: LayoutProps) {
       } catch {}
       return next;
     });
-  }, []);
+  }, [compact]);
 
   return (
     <PaletteActionProvider>
@@ -297,8 +314,8 @@ export function Layout({ wsConnected }: LayoutProps) {
           tabIndex={-1}
           className="min-h-screen min-w-0 transition-[margin-left,width] duration-200 outline-none"
           style={{
-            marginLeft: collapsed ? "4.25rem" : "15rem",
-            width: collapsed ? "calc(100% - 4.25rem)" : "calc(100% - 15rem)",
+            marginLeft: compact || collapsed ? "4.25rem" : "15rem",
+            width: compact || collapsed ? "calc(100% - 4.25rem)" : "calc(100% - 15rem)",
           }}
         >
           {/* overflow-x-clip (not -hidden) clips horizontal overflow without
