@@ -470,6 +470,8 @@ The OpenAPI spec is generated from `server/openapi.js` (`createOpenApiSpec()`), 
 | `PATCH` | `/api/agents/:id`   | Update agent                                     |
 | `GET`   | `/api/events`       | List events (`session_id`, `limit`, `offset`)   |
 | `GET`   | `/api/stats`        | Dashboard aggregate counters                     |
+| `GET`, `POST` | `/api/analytics/desk` | Read scoped activity and ledger summaries or save dashboard-only project, triage and review records. |
+| `GET`   | `/api/analytics/orca` | Local Orca sessions, tasks, attempts and distinct Magpie session estimates. Requires the optional Orca CLI on PATH. |
 | `GET`   | `/api/analytics`    | Daily usage including compressed local Codex history, model totals, estimated date coverage, tools, events, and sessions. Where a magpie gateway meters a source's Claude Code, Codex, or OpenCode requests (`DASHBOARD_MAGPIE_GATEWAY_PORTS` for this machine, `remote_magpie_gateways` for a remote source), their tokens and cost are read from the gateway's rows instead of transcripts, and the response's `gateway_usage` says so and flags an overdue read |
 | `GET`   | `/api/metrics`      | Prometheus / OpenMetrics exposition (text; v0.0.4) |
 
@@ -898,6 +900,7 @@ matches one probed from either layout candidate.
 | Variable                          | Default     | Purpose                                                           |
 | --------------------------------- | ----------- | ----------------------------------------------------------------- |
 | `CCAM_IMPORT_MAX_BYTES`           | `1073741824` | Maximum size per uploaded file                                   |
+| `DASHBOARD_AUTO_HISTORY_SCAN` | `1` | Set to 0 to stop automatic history discovery, repair and transcript reads. Stored statistics, live hook payloads and explicitly requested imports and indexing remain available. |
 | `DASHBOARD_TOKEN_REPAIR`          | `1`         | One-time automatic repair of historical token totals: per-record inflation or omitted same-model flat subagents (snapshot `token_usage_pre_repair_v2`), then usage a session inherited from the one it was resumed or forked from (snapshot `token_usage_pre_repair_v3`); `0` skips both (`npm run repair-tokens` re-runs the Claude part of the first by hand) |
 | `CCAM_IMPORT_MAX_FILES`           | `2000`      | Maximum files per upload request                                 |
 | `CCAM_IMPORT_MAX_EXTRACT_BYTES`   | `4294967296` | Total uncompressed bytes allowed per archive (zip-bomb guard)   |
@@ -1852,3 +1855,11 @@ Analytics accepts `granularity=hour|day|week|month` and returns range-aware toke
 Token series preserve per-model input/output/cache dimensions for the stacked and line charts. The annual calendar uses a separate all-history read within the same source and agent scope.
 
 Codex transcript reads with `harness=1` return bounded turn and tool evidence alongside the normal page. The Codex and Antigravity configuration overviews include read-only local subagent metadata.
+
+## Local Work Memory
+
+`/api/work-memory/search` searches human prompt text among the indexed sources. `/api/work-memory/index/status` reports coverage. The `backfill`, `pause`, `resume`, and `clear` POST endpoints require a JSON confirmation and use the same source and provider scope. The existing session transcript handler also accepts a stable `around_message_id`. `/api/work-overview` reports recorded activity over UTC days. Work Overview reads this route and the existing scoped item routes. The activity API exposes recorded runs in aggregate. The worker reads local or already mirrored files after opt-in, checks all committed blocks before trusting an append, and removes derived text on ownership changes. Directory exclusions can be managed through `/api/work-memory/index/exclusions`.
+
+Work item routes under `/api/work-memory/items` provide optimistic versions, transactional manual decisions, timeline, audit, and scoped export. The item tables retain stable references and manual metadata. Evidence bodies are read against current verified originals. Stable anchor requests carry a source identity. The session-specific evidence picker includes Bot and subagent coordinates. Whole-turn capture stops at independent boundary entries, including native Codex turn transitions, and marks uncertain limits incomplete. Rejections block sibling snapshots of the same stable evidence within an item until a rejected snapshot is explicitly restored. Output is checked against the current index generation before delivery.
+
+The analysis API under `/api/work-memory/analysis` uses the same source and provider scope. Native stream publication queues bounded checkpoint work. The built-in adapters are local deterministic modes. Settings require a scope preview and confirmation before the worker reads source passages.

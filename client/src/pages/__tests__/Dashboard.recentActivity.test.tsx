@@ -277,7 +277,7 @@ describe("Dashboard - Recent Activity status badges", () => {
       makeEvent({ id: 3, event_type: "codex_task_complete", summary: "task_complete" }),
     ];
     render(
-      <MemoryRouter>
+      <MemoryRouter initialEntries={["/?tab=monitor"]}>
         <Dashboard />
       </MemoryRouter>
     );
@@ -295,7 +295,7 @@ describe("Dashboard - Recent Activity status badges", () => {
       makeEvent({ id: 6, event_type: "SubagentStop", summary: "Subagent handed back" }),
     ];
     render(
-      <MemoryRouter>
+      <MemoryRouter initialEntries={["/?tab=monitor"]}>
         <Dashboard />
       </MemoryRouter>
     );
@@ -313,7 +313,7 @@ describe("Dashboard - Recent Activity status badges", () => {
       makeEvent({ id: 9, event_type: "Stop", summary: "Turn done" }),
     ];
     render(
-      <MemoryRouter>
+      <MemoryRouter initialEntries={["/?tab=monitor"]}>
         <Dashboard />
       </MemoryRouter>
     );

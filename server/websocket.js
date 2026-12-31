@@ -60,6 +60,13 @@ function initWebSocket(server) {
 }
 
 function broadcast(type, data) {
+  if (type === "session_created" || type === "session_updated") {
+    try {
+      require("./routes/work-memory").notify(data?.id);
+    } catch {
+      // Index scheduling must never delay or break hooks and WebSocket delivery.
+    }
+  }
   if (!wss) return;
   const message = JSON.stringify({ type, data, timestamp: new Date().toISOString() });
   wss.clients.forEach((client) => {

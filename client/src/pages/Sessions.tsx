@@ -241,7 +241,7 @@
  * ----------------------------------------------------------------------------- */
 
 import { useEffect, useRef, useState, useCallback, useMemo, useSyncExternalStore } from "react";
-import { Link, useNavigate } from "react-router";
+import { Link, useNavigate, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import {
   FolderOpen,
@@ -335,22 +335,24 @@ export function Sessions() {
   // `searchInput` is what the user types; `search` is the debounced value
   // actually sent to the server. Without debouncing, every keystroke would
   // hit /api/sessions.
-  const [searchInput, setSearchInput] = useState("");
+  const [params, setParams] = useSearchParams();
+  const [searchInput, setSearchInput] = useState(() => params.get("q") || "");
   const searchRef = useRef<HTMLInputElement>(null);
-  const [search, setSearch] = useState("");
+  const [search, setSearch] = useState(searchInput);
   const [loading, setLoading] = useState(true);
-  const [page, setPage] = useState(0);
-
-  // Seeded from `?cwd=` so the palette's project jump lands on a filtered list.
-  // Only the initial value is read from the URL: the multi-select is the source
-  // of truth afterwards, and rewriting the query on every toggle would make Back
-  // walk through filter states instead of pages.
-  const [cwds, setCwds] = useState<string[]>(() => {
-    const initial = new URLSearchParams(window.location.search).get("cwd");
-    return initial ? [initial] : [];
-  });
-  const [sortBy, setSortBy] = useState<SessionSort>("time");
-  const [sortDesc, setSortDesc] = useState(true);
+  const [page, setPage] = useState(() =>
+    Math.max(0, Math.min(1000000, parseInt(params.get("page") || "1", 10) - 1 || 0))
+  );
+  const [cwds, setCwds] = useState(() => params.getAll("cwd").filter(Boolean));
+  const [sortBy, setSortBy] = useState<SessionSort>(() =>
+    params.get("sort") === "price"
+      ? "price"
+      : params.get("sort") === "duration"
+        ? "duration"
+        : "time"
+  );
+  const [sortDesc, setSortDesc] = useState(() => params.get("order") !== "asc");
+  const generation = useRef(0);
   const [directories, setDirectories] = useState<string[]>([]);
   // cwd → machine ids that have sessions in it, so the directory filter can
   // badge each row with its machine when several sources are in scope.
@@ -458,6 +460,7 @@ export function Sessions() {
   // session count, so this stays cheap regardless of how many sessions
   // exist in the database.
   const load = useCallback(async () => {
+    const ticket = ++generation.current;
     try {
       // Waiting is a presentation state over active sessions, so preserve the
       // existing client-side filter without expanding the server status enum.
@@ -474,6 +477,7 @@ export function Sessions() {
           limit: 10000,
           offset: 0,
         });
+        if (ticket !== generation.current) return;
         const waiting = res.sessions.filter(isSessionAwaitingInput);
         setTotal(waiting.length);
         setSessions(waiting.slice(page * PAGE_SIZE, (page + 1) * PAGE_SIZE));
@@ -503,10 +507,11 @@ export function Sessions() {
       if (cwds.length > 0) params.cwd = cwds;
       if (effectiveProviderFilter) params.provider = effectiveProviderFilter;
       const res = await api.sessions.list(params);
+      if (ticket !== generation.current) return;
       setSessions(res.sessions);
       setTotal(res.total);
     } finally {
-      setLoading(false);
+      if (ticket === generation.current) setLoading(false);
     }
     // `scope` is a dep so a data-scope change re-fetches; the api layer injects
     // the matching `sources` param.
@@ -530,10 +535,22 @@ export function Sessions() {
     load();
   }, [load]);
 
-  // Reset to page 0 whenever filters or sort changes.
+  // Replace the current history entry so returning from detail restores the same list.
+  const signature = JSON.stringify([filter, providerFilter, search, cwds, sortBy, sortDesc, scope]);
+  const previous = useRef(signature);
   useEffect(() => {
-    setPage(0);
-  }, [filter, providerFilter, search, cwds, sortBy, sortDesc]);
+    const index = previous.current === signature ? page : 0;
+    previous.current = signature;
+    if (index !== page) setPage(index);
+    const next = new URLSearchParams(params);
+    for (const key of ["q", "cwd", "sort", "order", "page"]) next.delete(key);
+    if (search) next.set("q", search);
+    for (const dir of cwds) next.append("cwd", dir);
+    if (sortBy !== "time") next.set("sort", sortBy);
+    if (!sortDesc) next.set("order", "asc");
+    if (index) next.set("page", String(index + 1));
+    if (next.toString() !== params.toString()) setParams(next, { replace: true });
+  }, [signature, page, params, setParams, search, cwds, sortBy, sortDesc]);
 
   useEffect(() => {
     // Trailing throttle: session_updated arrives on nearly every hook event

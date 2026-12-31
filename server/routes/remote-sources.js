@@ -20,6 +20,7 @@
  * @author Son Nguyen <hoangson091104@gmail.com>
  */
 
+const { automaticHistoryScansEnabled } = require("../lib/history-scan-policy");
 const { Router } = require("express");
 const crypto = require("crypto");
 const fs = require("fs");
@@ -139,7 +140,7 @@ router.post("/", (req, res) => {
   const row = stmts.getRemoteSource.get(id);
   broadcast("remote_source.status", { id, status: row.status });
   res.status(201).json({ source: serialize(row) });
-  if (enabled) {
+  if (enabled && automaticHistoryScansEnabled()) {
     syncSource(require("../db"), row, { broadcast }).catch(() => {});
   }
 });
@@ -248,7 +249,7 @@ router.patch("/:id", (req, res) => {
   }
   broadcast("remote_source.status", { id: row.id, status: row.status });
   res.json({ source: serialize(row) });
-  if (v.enabled === 1 && !existing.enabled) {
+  if (v.enabled === 1 && !existing.enabled && automaticHistoryScansEnabled()) {
     syncSource(require("../db"), row, { broadcast }).catch(() => {});
   }
 });

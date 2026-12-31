@@ -1159,4 +1159,49 @@ The database schema provides:
 - ✅ **Comprehensive indexing** - Fast queries for common access patterns
 - ✅ **Backup strategies** - Online + offline backup options
 
+### Workbench storage
+
+- `desk_projects` uses (source, root) for the optional monthly budget and charter reference. The longest matching directory boundary wins.
+- `desk_triage` uses (source, provider, item). Items expire after 30 days and old rows are removed on the next disposition.
+- `desk_reviews` uses (session_id, task, version). New submissions append. One transactional decision closes each version. Deleting the parent session removes its reviews.
+- The local gateway writer adds nullable response_id, native_session_id and meter_time to gateway_usage. Older rows remain readable without reimport. Response IDs support conservative tool-turn matching. Only use the original ledger total when reconciling costs.
+- Startup adds these structures without rewriting existing sessions. The previous dashboard can ignore them on rollback. Switching to the previous binary stops updating the new fields.
+
 For API usage, see [docs/API.md](./API.md).
+
+## Work Memory projection
+
+The migration tracked by `wm_schema` is additive to the application's tables. Version two revokes the version-one Work Memory enrollment and discards its derived data so sources can opt in under the new validation and retention rules. A projected stream belongs to one source, provider, session, agent and run. A cascade from `sessions` clears stream rows, active/staged records and FTS content.
+
+```mermaid
+erDiagram
+    sessions ||--o{ wm_streams : owns
+    wm_streams ||--o{ wm_records : indexes
+    wm_streams ||--o{ wm_retired_anchors : records
+    wm_records ||--o| wm_prompt_fts : projects
+```
+
+| Table | Purpose |
+| --- | --- |
+| `wm_blocks` | Bounded digests covering every committed byte of each plain-stream generation. |
+| `wm_blocked_sessions` | Records sessions that require renewed indexing authorization after ownership or exclusion changes. |
+| `wm_excluded_directories` | User-configured absolute project directory prefixes excluded from local indexing. |
+| `wm_enrollment` | Opt-in and pause state for each source/provider pair. |
+| `wm_streams` | Artifact identity, committed byte and line offsets, rebuild generation, last status, and writer lease. |
+| `wm_records` | Scoped stable UID, revision, attribution, timestamp, physical location, and local text needed for search or compressed context. |
+| `wm_retired_anchors` | Retired ID status after an ambiguous rewrite or confirmed loss. |
+| `wm_prompt_fts` | FTS5 trigram index of attributable human text. |
+
+See the [Work Memory migration and rollback ADR](WORK-MEMORY-PHASE-01.md).
+
+Phase 2 creates `wm_items`, `wm_turns`, `wm_segments`, `wm_segment_refs`, `wm_evidence`, `wm_item_projects`, `wm_item_tags`, `wm_overrides`, and `wm_override_items`. `wm_session_epochs` identifies ownership changes and session deletion without depending on the derived transcript index. Immutable segment references retain message revisions and ranges. Item version changes, evidence decisions and audit entries commit together.
+
+Item schema version 2 adds `wm_turn_boundaries` and `wm_read_generation`. Turn openings and uncertain boundaries are checkpointed with the stream cursor. The read generation advances when derived streams are removed. Streams without the new boundary data are rebuilt through the opt-in worker. Existing whole-turn links without verified boundaries are shown as incomplete until safely recaptured. Exact selection references retain their existing revisions.
+
+Item schema version 3 records the source and provider sets for manual metadata. Existing single-valued owners are carried forward.
+
+Item schema version 4 checkpoints the active Codex native turn and distinguishes a confirmed end from an uncertain gap. The opt-in worker rebuilds the previous Codex boundary projection from local artifacts. Old Codex whole-turn snapshots stay incomplete until recapture verifies the exact same references. The migration preserves snapshot IDs and references and suppresses linked siblings of existing rejections. The decision domain is the source-scoped turn opening or the exact message and selection range.
+
+The independent `wm_ai_schema` migration adds analysis grants, stream dirtiness and checkpoints, leased versioned jobs, candidate review and overrides, daily call counters, and audit metadata. The item FTS projection indexes existing item titles and objectives. Clearing an index cascades to analysis jobs and associated suggestions. Rejection identities and text-free audit rows survive projection removal. The default is off. No analysis job stores transcript text or a model response body.
+
+Analysis schema 2 gives every pending suggestion an indexed domain derived from its source identity, opening message and evidence range. Upgrade withdraws duplicate pending rows and stale suggestions that already have an outcome. Prior decisions, links and call counts are preserved. The worker revalidates eligible legacy pending anchors before reuse.

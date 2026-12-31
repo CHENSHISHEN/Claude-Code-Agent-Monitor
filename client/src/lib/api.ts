@@ -799,6 +799,23 @@
 // file instead of being imported here.
 // ─────────────────────────────────────────────────────────────────────────────
 import type {
+  IndexCoverage,
+  OriginalContext,
+  PromptHits,
+  WorkMemoryAuthorization,
+  WorkTrend,
+  WorkItem,
+  WorkItemDetail,
+  WorkAnalysisStatus,
+  WorkAnalysisPreview,
+  WorkAnalysisReview,
+  WorkEvidenceCandidate,
+  WorkExportSummary,
+  WorkItemFields,
+  WorkItemStatus,
+  WorkAnchor,
+} from "./workMemoryTypes";
+import type {
   Agent,
   AlertEvent,
   AlertRule,
@@ -953,7 +970,281 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
  * JSON-encoding, and error-throwing behavior documented on that helper — the
  * per-method docs below focus on the specific route, params, and response shape.
  */
+export type DeskSession = Session & {
+  source: string;
+  provider: NonNullable<Session["provider"]>;
+  root: string | null;
+  eventId: number | null;
+  children: number;
+};
+export interface DeskSnapshot {
+  from: number;
+  to: number;
+  sessions: DeskSession[];
+  projects: { source: string; root: string; budget: number | null; charter: string }[];
+  costs: {
+    source: string;
+    provider: string;
+    sessionId: string | null;
+    model: string;
+    port: number;
+    requests: number;
+    cost: number;
+    tokens: number;
+    zeroCost: number;
+    last: number;
+  }[];
+  alerts: {
+    sessionId: string;
+    kind: "stall" | "repeat" | "conflict";
+    events: { id: number; at: string; tool: string | null; type: string }[];
+  }[];
+  triage: { source: string; provider: string; item: string; state: string; changed: number }[];
+  reviews: {
+    session_id: string;
+    task: string;
+    version: number;
+    summary: string;
+    evidence: string;
+    revision: string;
+    decision: string;
+    reason: string | null;
+    submitted: number;
+    decided: number | null;
+  }[];
+  gateways: { source: string; port: number; status: string; last_sync_at: number | null }[];
+  origins: { id: string; status: string; last_sync_at: string | null }[];
+}
+
+export interface OrcaSnapshot {
+  excluded?: boolean;
+  stale?: boolean;
+  loading?: boolean;
+  partial?: boolean;
+  updatedAt?: string;
+  sessions: {
+    id: string;
+    title: string;
+    provider: string;
+    kind: string;
+    status: string;
+    sessionId?: string;
+  }[];
+  tasks: {
+    id: string;
+    runId: string;
+    title: string;
+    status: string;
+    attempts: {
+      id: string;
+      status: string;
+      worker: string;
+      start?: string;
+      end?: string;
+      provider?: string;
+      sessionId?: string;
+      orcaId?: string;
+    }[];
+  }[];
+  usage: {
+    id: string;
+    provider: string;
+    name: string | null;
+    events: number;
+    requests: number;
+    tokens: number | null;
+    cost: number | null;
+    attempts: number;
+    verified?: { id: string; requests: number; cost: number }[];
+  }[];
+}
+
 export const api = {
+  workMemory: {
+    analysis: {
+      status: (signal?: AbortSignal) =>
+        request<WorkAnalysisStatus>(`/work-memory/analysis?${applyScope(new URLSearchParams())}`, {
+          signal,
+        }),
+      preview: () =>
+        request<WorkAnalysisPreview>(
+          `/work-memory/analysis/preview?${applyScope(new URLSearchParams())}`
+        ),
+      configure: (body: {
+        receipt: string;
+        model: string;
+        daily_limit: number;
+        batch_limit: number;
+      }) =>
+        request<WorkAnalysisStatus>(
+          `/work-memory/analysis/configure?${applyScope(new URLSearchParams())}`,
+          { method: "POST", body: JSON.stringify({ ...body, confirm: true }) }
+        ),
+      control: (action: "pause" | "resume" | "cancel" | "retry") =>
+        request<WorkAnalysisStatus>(
+          `/work-memory/analysis/control/${action}?${applyScope(new URLSearchParams())}`,
+          { method: "POST", body: JSON.stringify({ confirm: true }) }
+        ),
+      reviews: (offset = 0, signal?: AbortSignal) =>
+        request<{ reviews: WorkAnalysisReview[]; next: number | null }>(
+          `/work-memory/analysis/reviews?${applyScope(new URLSearchParams({ offset: String(offset) }))}`,
+          { signal }
+        ),
+      review: (
+        id: string,
+        body: {
+          action: "accept" | "reject" | "create";
+          version: number;
+          item_id?: string;
+          title?: string;
+        }
+      ) =>
+        request<{ status: string; item_id?: string }>(
+          `/work-memory/analysis/reviews/${encodeURIComponent(id)}?${applyScope(new URLSearchParams())}`,
+          { method: "POST", body: JSON.stringify(body) }
+        ),
+    },
+    items: {
+      list: (
+        filters: {
+          q?: string;
+          status?: WorkItemStatus;
+          tag?: string;
+          project?: string;
+          recent?: string;
+          cursor?: string;
+        },
+        signal?: AbortSignal
+      ) => {
+        const params = new URLSearchParams();
+        for (const [key, value] of Object.entries(filters)) if (value) params.set(key, value);
+        return request<{ items: WorkItem[]; cursor: string | null }>(
+          `/work-memory/items?${applyScope(params)}`,
+          { signal }
+        );
+      },
+      detail: (id: string, offset = 0, signal?: AbortSignal) =>
+        request<WorkItemDetail>(
+          `/work-memory/items/${encodeURIComponent(id)}?${applyScope(new URLSearchParams({ offset: String(offset) }))}`,
+          { signal }
+        ),
+      evidence: (id: string, evidenceId: string, refOffset: number) =>
+        request<WorkItemDetail>(
+          `/work-memory/items/${encodeURIComponent(id)}?${applyScope(
+            new URLSearchParams({
+              evidence_id: evidenceId,
+              ref_offset: String(refOffset),
+            })
+          )}`
+        ),
+      create: (body: WorkItemFields) =>
+        request<WorkItem>(`/work-memory/items?${applyScope(new URLSearchParams())}`, {
+          method: "POST",
+          body: JSON.stringify(body),
+        }),
+      update: (id: string, version: number, body: WorkItemFields) =>
+        request<WorkItem>(
+          `/work-memory/items/${encodeURIComponent(id)}?${applyScope(new URLSearchParams())}`,
+          {
+            method: "PATCH",
+            body: JSON.stringify({ ...body, version }),
+          }
+        ),
+      link: (id: string, version: number, anchor: WorkAnchor) =>
+        request<{ item: WorkItem; evidence_id: string }>(
+          `/work-memory/items/${encodeURIComponent(id)}/evidence?${applyScope(new URLSearchParams())}`,
+          {
+            method: "POST",
+            body: JSON.stringify({ version, anchor }),
+          }
+        ),
+      correct: (
+        id: string,
+        version: number,
+        action: "decision" | "split" | "merge" | "move" | "undo",
+        body: Record<string, unknown>
+      ) =>
+        request<unknown>(
+          `/work-memory/items/${encodeURIComponent(id)}/${action}?${applyScope(new URLSearchParams())}`,
+          {
+            method: "POST",
+            body: JSON.stringify({ ...body, version }),
+          }
+        ),
+      export: (
+        id: string,
+        format: "md" | "json",
+        mode: "all" | "inputs" | "handoff",
+        original = false
+      ) => {
+        const params = new URLSearchParams({ format, mode });
+        if (original) {
+          params.set("redaction", "original");
+          params.set("confirm_original", "true");
+        }
+        return request<{
+          filename: string;
+          mime: string;
+          content: string;
+          summary: WorkExportSummary;
+        }>(`/work-memory/items/${encodeURIComponent(id)}/export?${applyScope(params)}`);
+      },
+      previewExport: (id: string, mode: "all" | "inputs" | "handoff") =>
+        request<WorkExportSummary>(
+          `/work-memory/items/${encodeURIComponent(id)}/export?${applyScope(
+            new URLSearchParams({
+              mode,
+              preview: "true",
+            })
+          )}`
+        ),
+    },
+    exclusions: (signal?: AbortSignal) =>
+      request<{ directories: string[] }>("/work-memory/index/exclusions", { signal }),
+    setExclusions: (directories: string[]) =>
+      request<{ directories: string[] }>("/work-memory/index/exclusions", {
+        method: "PUT",
+        body: JSON.stringify({ directories, confirm: true }),
+      }),
+    search: (query: string, day?: string, cursor?: string | null, signal?: AbortSignal) => {
+      const params = new URLSearchParams({ q: query });
+      if (day) params.set("day", day);
+      if (cursor) params.set("cursor", cursor);
+      return request<PromptHits>(`/work-memory/search?${applyScope(params)}`, { signal });
+    },
+    status: (signal?: AbortSignal) =>
+      request<IndexCoverage>(`/work-memory/index/status?${applyScope(new URLSearchParams())}`, {
+        signal,
+      }),
+    authorization: (action: "backfill" | "reauthorize") =>
+      request<WorkMemoryAuthorization>(
+        `/work-memory/index/authorization/${action}?${applyScope(new URLSearchParams())}`
+      ),
+    control: (
+      action: "backfill" | "reauthorize" | "pause" | "resume" | "clear",
+      receipt?: string
+    ) =>
+      request<IndexCoverage>(`/work-memory/index/${action}?${applyScope(new URLSearchParams())}`, {
+        method: "POST",
+        body: JSON.stringify({ confirm: true, receipt }),
+      }),
+    candidates: (sessionId: string, cursor?: string | null, signal?: AbortSignal) => {
+      const params = new URLSearchParams();
+      if (cursor) params.set("cursor", cursor);
+      return request<{ hits: WorkEvidenceCandidate[]; cursor: string | null }>(
+        `/work-memory/evidence-candidates/${encodeURIComponent(sessionId)}?${applyScope(params)}`,
+        { signal }
+      );
+    },
+    context: (id: string, params: URLSearchParams, signal?: AbortSignal) =>
+      request<OriginalContext>(
+        `/sessions/${encodeURIComponent(id)}/transcript?${applyScope(new URLSearchParams(params))}`,
+        { signal }
+      ),
+    overview: (signal?: AbortSignal) =>
+      request<WorkTrend>(`/work-overview?${applyScope(new URLSearchParams())}`, { signal }),
+  },
+
   // ───────────────────────── Updates / self-update API ─────────────────────────
   /** Self-update status: whether this install is a git clone and, if so,
    *  whether the tracked upstream/origin remote is ahead. Backs the "update
@@ -1373,6 +1664,21 @@ export const api = {
   // ─────────────────────────────── Analytics API ──────────────────────────────
   /** Chart-oriented usage analytics for the Analytics page. */
   analytics: {
+    desk: (from: number, to: number, session?: string) => {
+      const qs = applyScope(new URLSearchParams({ from: String(from), to: String(to) }));
+      if (session) qs.set("session", session);
+      return request<DeskSnapshot>("/analytics/desk?" + qs);
+    },
+    annotate: (data: Record<string, unknown>) =>
+      request<{ ok: boolean }>("/analytics/desk?" + applyScope(new URLSearchParams()), {
+        method: "POST",
+        body: JSON.stringify(data),
+      }),
+    orca: () => {
+      const qs = new URLSearchParams();
+      applyScope(qs);
+      return request<OrcaSnapshot>(`/analytics/orca?${qs.toString()}`);
+    },
     /**
      * GET /api/analytics. `tz_offset` shifts the daily buckets to local time,
      * same convention as {@link api.stats.get}.

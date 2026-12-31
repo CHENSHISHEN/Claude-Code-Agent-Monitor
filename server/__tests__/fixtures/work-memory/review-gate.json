@@ -1,0 +1,17 @@
+{
+  "firstUuid": "fixture-original-aaa",
+  "replacementUuid": "fixture-original-bbb",
+  "sameText": "same text same timestamp identity fixture",
+  "continuation": "继续审阅",
+  "oldNeighbours": ["target A starts", "target A closes"],
+  "newNeighbours": ["target B starts", "target B closes"],
+  "largeOld": "old inner phrase",
+  "largeNew": "new inner phrase",
+  "largeBytePadding": 70000,
+  "largeRecordPosition": 37,
+  "prefixRecordCount": 160,
+  "compactSummary": "synthetic inherited compaction text",
+  "undatedInput": "synthetic undated human input",
+  "excludedText": "synthetic sensitive project prompt",
+  "excludedProject": "/synthetic/private-project"
+}

@@ -180,7 +180,7 @@
  * ============================================================================= */
 
 import { describe, it, expect, vi } from "vitest";
-import { render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { MemoryRouter } from "react-router";
 import { Dashboard } from "../Dashboard";
 import type { Agent, Session } from "../../lib/types";
@@ -275,7 +275,66 @@ vi.mock("../../lib/api", () => ({
     },
     events: { list: vi.fn(() => Promise.resolve({ events: [], total: 0 })) },
     pricing: { totalCost: vi.fn(() => Promise.resolve({ total_cost: 0 })) },
-    sessions: { list: vi.fn(() => Promise.resolve({ sessions: [codexSession] })) },
+    sessions: {
+      list: vi.fn(() =>
+        Promise.resolve({
+          sessions: [
+            codexSession,
+            ...["stop", "session_start", "interrupted", "notification", "unclassified"].map(
+              (reason) => ({
+                ...codexSession,
+                id: reason,
+                name: "row-" + reason,
+                awaiting_reason: reason,
+                awaiting_input_since: codexSession.started_at,
+              })
+            ),
+          ],
+        })
+      ),
+    },
+    analytics: {
+      orca: vi.fn(async () => ({
+        updatedAt: "2026-09-20T03:05:03.691Z",
+        sessions: [],
+        tasks: [
+          {
+            id: "task",
+            title: "Build docs",
+            status: "completed",
+            runId: "run",
+            attempts: [
+              {
+                id: "dispatch1",
+                status: "completed",
+                provider: "codex",
+                sessionId: "notification",
+              },
+              { id: "dispatch2", status: "failed", provider: "codex", sessionId: "notification" },
+            ],
+          },
+        ],
+        usage: [
+          {
+            id: "notification",
+            name: "Shared record",
+            events: 2,
+            requests: 3,
+            tokens: 400,
+            attempts: 2,
+            cost: 1.25,
+            provider: "codex",
+          },
+        ],
+      })),
+      get: vi.fn(async () => ({
+        gateway_usage: {
+          applies: true,
+          stale: true,
+          sources: [{ source: "local", stale: true, last_sync_at: null }],
+        },
+      })),
+    },
     settings: { info: vi.fn(() => Promise.resolve({})) },
     workflows: { get: vi.fn(() => Promise.resolve({})) },
   },
@@ -292,7 +351,7 @@ vi.mock("../../lib/eventBus", () => ({
 describe("Dashboard - active agent lanes", () => {
   it("renders one card for an agent caught in both the working and waiting lanes", async () => {
     render(
-      <MemoryRouter>
+      <MemoryRouter initialEntries={["/?tab=monitor"]}>
         <Dashboard />
       </MemoryRouter>
     );
@@ -302,5 +361,39 @@ describe("Dashboard - active agent lanes", () => {
     // than the stale Waiting copy.
     expect(screen.getAllByText("Working").length).toBeGreaterThan(0);
     expect(screen.queryByText("Waiting")).toBeNull();
+  });
+
+  it("separates input from idle and interrupted sessions and never assumes Codex is Orca", async () => {
+    render(
+      <MemoryRouter initialEntries={["/?tab=desk"]}>
+        <Dashboard />
+      </MemoryRouter>
+    );
+    await screen.findByText("row-notification");
+    expect(screen.getByText("Out of date")).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Idle 2" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Check status 1" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Interrupted 1" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Needs input 1" }));
+    expect(screen.queryByText("row-stop")).toBeNull();
+    expect(screen.getByText("row-notification").closest("a")?.getAttribute("href")).toBe(
+      "/sessions/notification"
+    );
+    expect(screen.queryByRole("button", { name: /Tag as Orca/ })).toBeNull();
+    await screen.findByText("Build docs", { selector: "summary span" });
+    fireEvent.click(screen.getByRole("button", { name: "Orca only" }));
+    expect(screen.queryByText(SESSION_NAME)).toBeNull();
+    expect(screen.getByText("row-notification")).toBeTruthy();
+    fireEvent.click(screen.getByText("Build docs", { selector: "summary span" }));
+    expect(screen.getByText("dispatch2")).toBeTruthy();
+    fireEvent.click(screen.getAllByRole("button", { name: /Shared session/ })[0]!);
+    expect(
+      screen.getByRole("button", { name: "Session usage · 1" }).getAttribute("aria-pressed")
+    ).toBe("true");
+    expect(screen.getByText("Shared record").parentElement?.parentElement?.className).toContain(
+      "border-l-accent"
+    );
+    expect(screen.getByText(/^Shared session · cost not split/)).toBeTruthy();
+    expect(screen.getAllByText("$1.2500")).toHaveLength(1);
   });
 });

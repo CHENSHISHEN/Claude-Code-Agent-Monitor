@@ -76,6 +76,296 @@ const codexCount = (at, input, cached, output, last) => ({
   },
 });
 
+it("allocates only a unique local response on a confirmed dispatch turn", async (t) => {
+  db.exec("SAVEPOINT proof_test");
+  t.after(() => db.exec("ROLLBACK TO proof_test; RELEASE proof_test"));
+  const { attachTaskCosts } = require("../routes/analytics");
+  const id = "fixture-response";
+  db.prepare("INSERT INTO sessions(id,provider,source,cwd) VALUES(?,'claude','local','/demo')").run(
+    id
+  );
+  const put = db.prepare(
+    "INSERT INTO events(session_id,event_type,data) VALUES(?,'PostToolUse',?)"
+  );
+  const done = (d) =>
+    put.run(
+      id,
+      JSON.stringify({
+        tool_use_id: "tool",
+        prompt_id: "turn",
+        tool_input: {
+          command: "orca orchestration send --type worker_done --task-id task --dispatch-id " + d,
+        },
+      })
+    );
+  done("dispatch");
+  const file = path.join(process.env.CLAUDE_HOME, "projects", "-demo", id + ".jsonl");
+  write(
+    file,
+    ["one", "two", "other"].map((key) => ({
+      type: "assistant",
+      sessionId: id,
+      message: { id: key, content: [{ type: "tool_use", id: "tool" }] },
+    }))
+  );
+  const rows = ["one", "two", "two", "other"].map((key, i) => ({
+    t: new Date(Date.now() - 10000 + i).toISOString(),
+    agent: "claude",
+    model: "m",
+    session: id,
+    native_session: key === "other" ? "different" : id,
+    response_id: key,
+    cost: 1,
+  }));
+  for (const row of rows)
+    require("../db").stmts.insertMeteredRequest.run(
+      "local",
+      3425,
+      ...require("../lib/gateway-usage").projectGatewayRow(row),
+      row.response_id,
+      row.native_session,
+      row.t
+    );
+  const fixture = () => ({
+    tasks: [{ id: "task", attempts: [{ id: "dispatch", sessionId: id, provider: "claude" }] }],
+    usage: [{ id, provider: "claude", attempts: 1 }],
+  });
+  const a = fixture();
+  await attachTaskCosts(a);
+  assert.deepEqual(a.usage[0].verified, [{ id: "dispatch", requests: 1, cost: 1 }]);
+  done("another");
+  const b = fixture();
+  await attachTaskCosts(b);
+  assert.equal(b.usage[0].verified, undefined);
+});
+
+// Actual route and SQL, with no Orca process or gateway requests.
+it("keeps critical waits beyond page one, scoped roots, diagnostics, and an additive ledger", async (t) => {
+  db.exec("SAVEPOINT desk_test");
+  t.after(() => db.exec("ROLLBACK TO desk_test; RELEASE desk_test"));
+  const now = Date.now();
+  const insert = db.prepare(
+    "INSERT INTO sessions(id,source,provider,cwd,awaiting_input_since,awaiting_reason) VALUES(?,?,?,?,?,?)"
+  );
+  const iso = (delta = 0) => new Date(now - delta).toISOString();
+  for (let i = 0; i < 105; i++)
+    insert.run(
+      "desk-" + i,
+      "local",
+      "codex",
+      i === 1 ? "/demo-other" : "/demo/app",
+      i === 104 ? iso() : null,
+      i === 104 ? "notification" : null
+    );
+  insert.run("desk-peer", "peer", "codex", "/demo/app", null, null);
+  const event = db.prepare(
+    "INSERT INTO events(session_id,event_type,tool_name,created_at,data) VALUES(?,?,?,?,?)"
+  );
+  for (const n of [0, 104])
+    for (let j = 1; j <= 3; j++) event.run("desk-" + n, "ToolError", "Bash", iso(j * 1000), "{}");
+  for (const n of [2, 3])
+    event.run(
+      "desk-" + n,
+      "PostToolUse",
+      "Edit",
+      iso(1000),
+      JSON.stringify({ tool_input: { file_path: "same.ts" } })
+    );
+  db.prepare(
+    "INSERT INTO agents(id,session_id,name,status) VALUES('test-worker','desk-4','sample','working')"
+  ).run();
+  event.run("desk-4", "PreToolUse", "Bash", iso(16 * 60000), "{}");
+  const url =
+    base +
+    "/api/analytics/desk?sources=local&providers=codex&from=" +
+    (now - 86400000) +
+    "&to=" +
+    now;
+  const post = async (body) =>
+    fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ id: "desk-0", ...body }),
+    });
+  const getDesk = async () => {
+    const res = await fetch(url);
+    assert.equal(res.status, 200);
+    return res.json();
+  };
+  const project = { action: "project", root: "/demo", budget: 10, charter: "AGENTS.md" };
+  assert.equal((await post({ ...project, root: "/unrelated" })).status, 400);
+  assert.equal((await post({ ...project, id: "desk-peer" })).status, 404);
+  assert.equal((await post(project)).status, 200);
+  assert.equal((await post({ action: "triage", state: "later", item: "sample" })).status, 200);
+  const gateway = db.prepare(
+    "INSERT INTO gateway_usage(source,port,at,agent,model,provider,session_id,cost) VALUES(?,3425,?,'codex','test','codex',?,?)"
+  );
+  gateway.run("local", now - 5, "desk-0", 1);
+  gateway.run("local", now - 4, "desk-peer", 2);
+  gateway.run("local", now - 3, null, 3);
+  gateway.run("peer", now - 2, "desk-peer", 4);
+  gateway.run("local", now, "desk-0", 5);
+  const d = await getDesk();
+  assert.equal(d.sessions.filter((s) => s.id.startsWith("desk-")).length, 105);
+  assert.equal(d.sessions.find((s) => s.id === "desk-104").awaiting_reason, "notification");
+  assert.equal(d.sessions.find((s) => s.id === "desk-0").root, "/demo");
+  assert.equal(d.sessions.find((s) => s.id === "desk-1").root, "/demo-other");
+  assert.equal(d.triage[0].state, "later");
+  assert.equal(
+    d.costs.reduce((n, c) => n + c.cost, 0),
+    6
+  );
+  assert.equal(d.costs.find((c) => !c.sessionId).cost, 5);
+  assert.deepEqual(d.alerts.map((a) => a.kind).sort(), ["conflict", "conflict", "repeat", "stall"]);
+  assert.ok(d.alerts.every((a) => a.events[0].id));
+  event.run("desk-0", "PostToolUse", "Bash", iso(), "{}");
+  assert.ok(!(await getDesk()).alerts.some((a) => a.kind === "repeat"));
+  assert.equal((await fetch(base + "/api/analytics/desk?from=0&to=" + now)).status, 400);
+});
+it("requires evidence and explicit confirmation, preserves prior revisions and refuses stale decisions", async (t) => {
+  db.exec("SAVEPOINT desk_test");
+  t.after(() => db.exec("ROLLBACK TO desk_test; RELEASE desk_test"));
+  db.prepare("INSERT INTO sessions(id,source,provider) VALUES ('delivery','local','claude')").run();
+  const url = base + "/api/analytics/desk";
+  const post = async (action, version, body = {}) =>
+    (
+      await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ id: "delivery", action, version, ...body }),
+      })
+    ).status;
+  const submission = { summary: "example", evidence: "test report 7", revision: "PR#4" };
+  assert.equal(await post("submit", 0, { ...submission, evidence: " " }), 400);
+  assert.equal(await post("submit", 0, submission), 200);
+  assert.equal(await post("accept", 1), 400);
+  assert.equal(await post("return", 1), 400);
+  assert.equal(await post("return", 1, { reason: "coverage" }), 200);
+  assert.equal(await post("submit", 1, submission), 200);
+  assert.equal(await post("accept", 1, { confirm: true }), 409);
+  assert.equal(await post("accept", 2, { confirm: true }), 200);
+  assert.equal(await post("return", 2, { reason: "late" }), 409);
+  assert.deepEqual(
+    db
+      .prepare("SELECT decision FROM desk_reviews WHERE session_id='delivery' ORDER BY version")
+      .pluck()
+      .all(),
+    ["return", "accept"]
+  );
+  assert.equal(await post("submit", 2, submission), 200);
+  db.prepare("UPDATE desk_reviews SET submitted=0 WHERE version=3").run();
+  assert.equal(await post("accept", 3, { confirm: true }), 400);
+});
+
+it("joins only unique assignee matches, keeps retries and counts a shared session once", async () => {
+  const { createOrcaReader, orcaView } = require("../routes/analytics");
+  const provider = "claude";
+  const tasks = ["alpha", "bravo", "ambiguous", "missing"].map((id) => ({
+    id,
+    title: id,
+    status: "completed",
+  }));
+  const worker = (taskId, dispatchId) => ({
+    runId: "run",
+    taskId,
+    dispatchId,
+    dispatchStatus: "completed",
+    workerState: "succeeded",
+    projection: { host: { kind: "local" } },
+  });
+  const workers = tasks.map((t) => worker(t.id, "d-" + t.id));
+  const hit = (id, owner, sessionId) => ({
+    agent: provider,
+    sessionId,
+    structuredSession: { sessionId: owner },
+    evidence: { snippet: "private " + id },
+  });
+  let lookups = 0;
+  const read = createOrcaReader(async (cmd, op, ...args) => {
+    if (cmd === "agent")
+      return {
+        agents: [1, 2].map(() => ({
+          agent: provider,
+          kind: "terminal",
+          orcaSessionId: "same",
+          lastAssistantMessage: "private",
+        })),
+      };
+    if (op === "run-list") return { runs: [{ id: "run" }] };
+    if (op === "task-list") return { tasks };
+    if (op === "worker-list")
+      return args.includes("--cursor")
+        ? { workers: [worker("alpha", "old")] }
+        : { workers, nextCursor: "next" };
+    if (op === "dispatch-show")
+      return {
+        dispatch: {
+          id: "d-" + args[1],
+          run_id: "run",
+          task_id: args[1],
+          assignee_orca_session_id: "owner",
+        },
+      };
+    if (cmd === "search") {
+      lookups++;
+      const hits = [hit(op, "coordinator", BRAVO), hit(op + "x", "owner", BRAVO)];
+      if (op !== "d-missing") hits.push(hit(op, "owner", ALPHA));
+      if (op === "d-ambiguous") hits.push(hit(op, "owner", BRAVO));
+      return { hits };
+    }
+    throw Error("Unexpected command");
+  });
+  assert.equal(read().loading, true);
+  await new Promise((resolve) => setImmediate(resolve));
+  const snapshot = read();
+  assert.equal(snapshot.loading, false);
+  assert.equal(snapshot.stale, false);
+  assert.equal(lookups, 4);
+  assert.equal(snapshot.sessions.length, 1);
+  assert.equal(snapshot.tasks[0].attempts.length, 2);
+  assert.deepEqual(
+    snapshot.tasks.flatMap((t) => t.attempts.map((a) => a.sessionId)),
+    [ALPHA, undefined, ALPHA, undefined, undefined]
+  );
+  assert.ok(!JSON.stringify(snapshot).includes("private"));
+  const fixture = new (require("better-sqlite3"))(":memory:");
+  try {
+    fixture.exec(`CREATE TABLE sessions(id,provider,name,source);
+ CREATE TABLE events(session_id);
+ CREATE TABLE gateway_usage(source,port,agent,session_id,at,cost,input_tokens,output_tokens,cache_read_tokens,cache_write_tokens,native_session_id);`);
+    fixture.prepare("INSERT INTO sessions VALUES(?, 'claude', 'sample', 'local')").run(ALPHA);
+    for (const [source, agent] of [
+      ["local", "claude"],
+      ["local", "codex"],
+      ["other", "claude"],
+    ]) {
+      fixture
+        .prepare("INSERT INTO gateway_usage VALUES(?,3425,?,?,123,1.25,10,2,0,0,NULL)")
+        .run(source, agent, ALPHA);
+    }
+    const out = orcaView(fixture, snapshot, null);
+    assert.equal(out.usage.length, 1);
+    assert.equal(out.usage[0].attempts, 2);
+    assert.equal(out.usage[0].requests, 1);
+    assert.equal(out.usage[0].cost, 1.25);
+    assert.equal(orcaView(fixture, snapshot, ["codex"]).tasks.length, 0);
+  } finally {
+    fixture.close();
+  }
+});
+it("excludes the local inventory from a remote-only view", async () => {
+  const response = await fetch(base + "/api/analytics/orca?sources=other");
+  assert.deepEqual(await response.json(), { excluded: true, sessions: [], tasks: [], usage: [] });
+});
+it("does not expose CLI errors when Orca is offline", async () => {
+  const read = require("../routes/analytics").createOrcaReader(async () => {
+    throw Error("private");
+  });
+  read();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(read(), { loading: false, stale: true });
+});
+
 // Alpha's cwd "/fx/alpha" encodes to "-fx-alpha". Its transcript_path is NULL, so the
 // dashboard has to infer both the main and the subagent transcript from CLAUDE_HOME.
 const alphaDir = path.join(process.env.CLAUDE_HOME, "projects", "-fx-alpha");

@@ -131,5 +131,6 @@
   "scopeHint": "筛选下方所有页面",
   "scopeAll": "全部来源",
   "scopeLocal": "本机",
-  "scopeCustom": "已选 {{n}} 个"
+  "scopeCustom": "已选 {{n}} 个",
+  "workMemory": "工作记忆"
 }

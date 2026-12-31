@@ -549,7 +549,7 @@ export const PAGE_ACTION_COMMANDS: {
   },
 ];
 
-/** The nine sidebar destinations. */
+/** The sidebar destinations. */
 export const PAGE_COMMANDS: {
   to: string;
   icon: LucideIcon;
@@ -558,6 +558,7 @@ export const PAGE_COMMANDS: {
   { to: "/", icon: LayoutDashboard, navKey: "nav:dashboard" },
   { to: "/kanban", icon: Columns3, navKey: "nav:agentBoard" },
   { to: "/sessions", icon: FolderOpen, navKey: "nav:sessions" },
+  { to: "/work-memory", icon: FolderOpen, navKey: "nav:workMemory" },
   { to: "/activity", icon: Activity, navKey: "nav:activityFeed" },
   { to: "/analytics", icon: BarChart3, navKey: "nav:analytics" },
   { to: "/workflows", icon: Workflow, navKey: "nav:workflows" },
@@ -616,9 +617,23 @@ const VIEW_COMMANDS: {
   icon: LucideIcon;
 }[] = [
   {
+    id: "view:dashboard:overview",
+    to: "/?tab=overview",
+    labelKey: "dashboard:workMemory.overview",
+    ownerKey: "nav:dashboard",
+    icon: LayoutDashboard,
+  },
+  {
     id: "view:dashboard:monitor",
     to: "/?tab=monitor",
     labelKey: "dashboard:tabs.monitor",
+    ownerKey: "nav:dashboard",
+    icon: MonitorPlay,
+  },
+  {
+    id: "view:dashboard:desk",
+    to: "/?tab=desk",
+    labelKey: "dashboard:tabs.desk",
     ownerKey: "nav:dashboard",
     icon: MonitorPlay,
   },

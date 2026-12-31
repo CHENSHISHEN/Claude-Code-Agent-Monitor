@@ -13,6 +13,7 @@
  * @author Son Nguyen <hoangson091104@gmail.com>
  */
 
+const { automaticHistoryScansEnabled } = require("./history-scan-policy");
 const fs = require("node:fs");
 const path = require("node:path");
 const {
@@ -399,10 +400,11 @@ async function projectTokenUsage(
   const days = new Map();
   const from = range?.from ? Date.parse(range.from) : -Infinity;
   const to = range?.to ? Date.parse(range.to) : Infinity;
+  const scanHistory = automaticHistoryScansEnabled();
   const covered = gateway ? gatewayCoverage(db, sources, providers) : null;
   const metered = (session) => covered.has(`${session.source}|${session.provider}`);
   const archives =
-    codexHome && !covered?.has("local|codex")
+    scanHistory && codexHome && !covered?.has("local|codex")
       ? findCompressedCodexRollouts(codexHome, to)
       : new Map();
   const coveredArchives = new Set();
@@ -541,7 +543,7 @@ async function projectTokenUsage(
     if (session.status === "active" || !(lastActivity < from)) {
       if (session.provider === "cursor") {
         for (const call of cursorCalls(db, session.session_id)) allocate(call);
-      } else {
+      } else if (scanHistory) {
         const liveCalls = new Set();
         for (const file of transcriptSources(session)) {
           try {

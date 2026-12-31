@@ -262,7 +262,7 @@ graph TB
     App[App.tsx<br/>Router + WS + Notifications]
     Layout[Layout.tsx<br/>Sidebar + Outlet]
 
-    Dashboard[Dashboard<br/>Monitor tab: stats + agents + events<br/>Health tab: SystemHealthTab]
+    Dashboard[Dashboard<br/>Monitor tab: stats + agents + events<br/>Workbench: response groups + usage<br/>Health tab: SystemHealthTab]
     Kanban[KanbanBoard<br/>4-column agent board]
     Sessions[Sessions<br/>searchable provider/project table + custom sorting]
     Detail[SessionDetail<br/>agent hierarchy + timeline]
@@ -328,6 +328,8 @@ The Remote Data Sources form names its independent optional overrides **Remote C
 **Pricing controls:** the Claude, Cursor, and OpenAI GPT pricing sections use the same title, info-tooltip, **Reset Defaults**, and **Add Model** layout. Each Settings reset button resets only its own provider. Cursor keeps input, cache-write, cache-read, and output rates in its own table, while the GPT tooltip holds the USD-per-million-token units, 272K Short/Long threshold, Fast-mode behavior, pattern matching, manual-update guidance, and unpublished-rate handling that would otherwise crowd the table.
 
 **GPT rate groups:** Settings exposes Standard short/long and Fast short/long, each with input, cached input, cache-write, and output prices in USD per million tokens. Both modes use the 272K request boundary. Unpublished tiers remain unpriced. Labels and pricing guidance are translated into all five supported languages. Existing custom rules retain their previous Fast prices in the new long band after upgrade; edits can then set either band independently.
+
+**Dashboard Workbench** (`/?tab=desk`). Workbench separates open sessions by response state. The local Orca CLI automatically lists sessions, tasks and attempts. Verified links show Magpie estimates once per session, including shared sessions. Magpie freshness and today’s cost and token estimates follow the global scope, independent of list filters. Review the inbox, inspect project budgets and agents, record versioned acceptance and preview daily, weekly or monthly reports. The scoped inventory includes all durable active sessions and renders 40 at a time. List search, directories, sort and page survive a return from details. The optional CLI only reads local metadata and searches for exact IDs. Narrow screens use a collapsed sidebar without changing the desktop preference.
 
 **Editor folder launcher:** Settings → Editors (`EditorSettings.tsx`) adds VS Code, Cursor, VS Code Insiders, Windsurf, or VSCodium and chooses a default. `lib/editors.ts` validates the fixed catalog, persists `ccam-editors` in browser-local storage, and synchronizes same-tab and cross-tab consumers. `OpenInEditor.tsx` appears on SessionCard, Dashboard main-agent `AgentCard`s (opt-in `showEditor` prop), the Sessions table, and SessionDetail; multiple enabled editors expose a per-session selector without changing the saved default. Folder links encode path segments and launch only on explicit clicks, without shell commands or resuming agent conversations. Only local-source sessions accessed through localhost/loopback qualify. POSIX and Windows drive paths work; absent, relative, control-character, and UNC paths do not. The editor must be installed and the folder must exist on the browser's computer; CCAM cannot detect missing apps/folders or map remote/container paths. A storage failure is displayed instead of claiming preferences were saved. All UI copy ships in en/zh/vi/ko/es.
 
@@ -1389,3 +1391,13 @@ Remote retries preserve `last_error` and the status-message `error` field while 
 Dashboard cost publishes independently of pending or failed activity/count reads, with the same scope-generation guard. The shared load remains pending until all its requests settle, so polls do not create duplicate flights during a reader delay.
 
 Settings coalesces bursts of remote completion notifications into a shared full reload. If another completion arrives during that reload, it performs one follow-up; changing scope or leaving the page cancels queued work. Exact-cost and system-info reads publish and report errors in their own sections, so a slow or failed reader cannot block pricing rules or provider-home settings.
+
+## Work Memory and Work Overview
+
+The dashboard starts in Work Overview for new visitors. Saved tabs and tab URLs still open Monitor, Workbench, Health, or Overview. Select 7 or 14 UTC days to filter activity, recent items, and their projects. Current work status uses the active scope across all dates. Select an item to inspect the sessions with readable evidence and open its original anchors. Synthetic example shows separate Agent and Bot charts using local fixtures.
+
+Open Work Memory from the sidebar, select the desired data scope, and enable the local index. Search or select a date from Work Overview to see indexed human inputs. A result opens Conversation at its exact message and highlights the selected text. The viewer pages earlier or later and links back to search. Project directory exclusions apply across sources and remove matching derived prompt text. Changed source ownership requires a new authorization. Monitor has a browser-local Show estimated cost toggle. Analytics continues to provide detailed cost and token views.
+
+Open Work items from Work Memory. Link a search match or select a passage in the original conversation. The item timeline opens back into the original message. Edit, correct, split, merge, undo or export from the item page. Conversation can browse indexed Bot and subagent messages. The timeline and each evidence entry have separate paging. Resolve a refusal through Restore on the rejected evidence card. A sibling snapshot can stay unlinked after the restore. Export preview reports scope, unavailable evidence and recognized credentials. Downloads mask common credential formats by default. Copy always uses the masked handoff format.
+
+Open **Analysis** from Work Memory to preview the source scope, set the local model and budgets, pause or resume processing, and review an exact evidence anchor before accepting or rejecting it.

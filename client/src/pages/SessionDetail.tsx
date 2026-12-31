@@ -355,7 +355,7 @@ import {
   useId,
   type ReactNode,
 } from "react";
-import { Link, useParams, useNavigate } from "react-router";
+import { Link, useParams, useNavigate, useSearchParams } from "react-router";
 import { useTranslation } from "react-i18next";
 import {
   ArrowLeft,
@@ -399,6 +399,8 @@ import { AgentCard } from "../components/AgentCard";
 import { SessionOverview } from "../components/SessionOverview";
 import { TodoProgressPanel } from "../components/TodoProgressPanel";
 import { ConversationView } from "../components/conversation/ConversationView";
+import { AnchoredTranscript } from "../components/work-memory/AnchoredTranscript";
+import { EvidenceCandidates } from "../components/work-memory/EvidenceCandidates";
 import { mcpForTool, purposeForTool } from "../components/conversation/toolStyle";
 import { SessionStatusBadge, AgentStatusBadge, REASON_ICONS } from "../components/StatusBadge";
 import { OpenInEditor } from "../components/OpenInEditor";
@@ -3155,7 +3157,14 @@ export function SessionDetail() {
   const [events, setEvents] = useState<DashboardEvent[]>([]);
   const [eventsTotal, setEventsTotal] = useState(0);
   const [eventsLoadingMore, setEventsLoadingMore] = useState(false);
-  const [filters, setFilters] = useState<EventFiltersValue>(EMPTY_FILTERS);
+  // Diagnostic links open the recorded instant. Clearing filters restores the full timeline.
+  const [filters, setFilters] = useState<EventFiltersValue>(() => {
+    const params = new URLSearchParams(window.location.search);
+    const at = params.get("at");
+    if (!params.has("event") || !at || !Number.isFinite(Date.parse(at))) return EMPTY_FILTERS;
+    const instant = new Date(at).toISOString();
+    return { ...EMPTY_FILTERS, from: instant, to: instant };
+  });
   const [cost, setCost] = useState<CostResult | null>(null);
   const [loading, setLoading] = useState(true);
   // True when this session is currently being driven by an in-flight Run
@@ -3168,6 +3177,7 @@ export function SessionDetail() {
   // URL-backed so a link can point at a session's conversation or timeline
   // directly, not just at the session.
   const [activeTab, setActiveTab] = useUrlTab(DETAIL_TABS, "agents");
+  const [transcriptParams, setTranscriptParams] = useSearchParams();
   // Keep tabs mounted once visited so switching between them doesn't unmount/
   // remount their subtrees (which causes a perceptible flash on click).
   const [visitedTabs, setVisitedTabs] = useState<Set<DetailTab>>(() => new Set(["agents"]));
@@ -3178,7 +3188,10 @@ export function SessionDetail() {
   const [pendingTranscriptId, setPendingTranscriptId] = useState<string | null>(null);
   const [transcriptNotFound, setTranscriptNotFound] = useState(false);
   const notFoundTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [expandedEvents, setExpandedEvents] = useState<Set<number>>(() => new Set());
+  const [expandedEvents, setExpandedEvents] = useState<Set<number>>(() => {
+    const event = Number(new URLSearchParams(window.location.search).get("event"));
+    return new Set(Number.isSafeInteger(event) && event > 0 ? [event] : []);
+  });
 
   function toggleEvent(id: number) {
     setExpandedEvents((prev) => {
@@ -3365,7 +3378,30 @@ export function SessionDetail() {
       // Always switch to the conversation tab - the user clicked a leaf agent
       // and expects to see its conversation. If no exact transcript match is
       // found, the tab still opens and the not-found banner explains why.
-      setActiveTab("conversation");
+      setTranscriptParams(
+        (params) => {
+          const next = new URLSearchParams(params);
+          next.set("tab", "conversation");
+          for (const key of [
+            "message_id",
+            "agent_id",
+            "run_id",
+            "revision",
+            "source_identity",
+            "start",
+            "end",
+            "context_cursor",
+            "direction",
+            "before_count",
+            "after_count",
+            "around_message_id",
+            "segment_id",
+          ])
+            next.delete(key);
+          return next;
+        },
+        { replace: true }
+      );
 
       const transcriptId = findTranscriptId(transcripts);
 
@@ -3393,7 +3429,7 @@ export function SessionDetail() {
         setTranscriptNotFound(true);
       }
     },
-    [transcripts, id]
+    [transcripts, id, setTranscriptParams]
   );
 
   // Compute compaction labels: "#1", "#2", etc. based on started_at order
@@ -4174,7 +4210,16 @@ export function SessionDetail() {
 
       {visitedTabs.has("conversation") && (
         <div hidden={activeTab !== "conversation"}>
-          <ConversationView sessionId={session.id} initialTranscriptId={pendingTranscriptId} />
+          {transcriptParams.has("message_id") ? (
+            activeTab === "conversation" && <AnchoredTranscript sessionId={session.id} />
+          ) : (
+            <>
+              {activeTab === "conversation" && (
+                <EvidenceCandidates key={session.id} sessionId={session.id} />
+              )}
+              <ConversationView sessionId={session.id} initialTranscriptId={pendingTranscriptId} />
+            </>
+          )}
         </div>
       )}
 

@@ -1,0 +1,122 @@
+{
+  "items": {
+    "A": "CCAM 首页去金额化",
+    "B": "Orca 费用重复统计"
+  },
+  "claude": [
+    {
+      "type": "user",
+      "uuid": "synthetic-a-1",
+      "timestamp": "2026-01-01T10:00:00Z",
+      "message": {
+        "content": [
+          { "type": "text", "text": "CCAM 首页去金额化 🎯" },
+          { "type": "text", "text": "保留用量页" }
+        ]
+      }
+    },
+    {
+      "type": "assistant",
+      "uuid": "synthetic-reply",
+      "parentUuid": "synthetic-a-1",
+      "timestamp": "2026-01-01T10:01:00Z",
+      "message": { "content": [{ "type": "text", "text": "方案一和方案二" }] }
+    },
+    {
+      "type": "user",
+      "uuid": "synthetic-a-2",
+      "parentUuid": "synthetic-reply",
+      "timestamp": "2026-01-01T10:02:00Z",
+      "message": { "content": "第二个方案" }
+    },
+    { "type": "user", "timestamp": "2026-01-01T10:03:00Z", "message": { "content": "继续" } },
+    { "type": "user", "timestamp": "2026-01-01T10:03:00Z", "message": { "content": "继续" } },
+    {
+      "type": "user",
+      "uuid": "synthetic-tool",
+      "message": { "content": [{ "type": "tool_result", "content": "private tool output" }] }
+    },
+    {
+      "type": "user",
+      "uuid": "synthetic-system",
+      "isMeta": true,
+      "message": { "content": "system notification" }
+    },
+    {
+      "type": "attachment",
+      "uuid": "synthetic-queued",
+      "timestamp": "2026-01-01T10:04:00Z",
+      "attachment": {
+        "type": "queued_command",
+        "origin": { "kind": "human" },
+        "prompt": "排队输入"
+      }
+    }
+  ],
+  "codex": [
+    { "type": "session_meta", "payload": { "id": "synthetic-codex", "source": "cli" } },
+    {
+      "type": "response_item",
+      "timestamp": "2026-01-01T10:05:00Z",
+      "payload": {
+        "type": "message",
+        "role": "user",
+        "content": [
+          { "type": "input_text", "text": "完成 CCAM 首页去金额化，然后检查 Orca 费用重复统计" }
+        ],
+        "internal_chat_message_metadata_passthrough": {
+          "content_item_kinds": ["user.text"],
+          "turn_id": "synthetic-t1"
+        }
+      }
+    },
+    {
+      "type": "event_msg",
+      "timestamp": "2026-01-01T10:05:01Z",
+      "payload": {
+        "type": "user_message",
+        "message": "完成 CCAM 首页去金额化，然后检查 Orca 费用重复统计",
+        "turn_id": "synthetic-t1"
+      }
+    },
+    {
+      "type": "response_item",
+      "timestamp": "2026-01-01T10:06:00Z",
+      "payload": {
+        "type": "message",
+        "role": "user",
+        "content": [{ "type": "input_text", "text": "继续昨天那个" }],
+        "internal_chat_message_metadata_passthrough": {
+          "content_item_kinds": ["user.text"],
+          "turn_id": "synthetic-t2"
+        }
+      }
+    },
+    {
+      "type": "response_item",
+      "timestamp": "2026-01-01T10:07:00Z",
+      "payload": {
+        "type": "message",
+        "role": "user",
+        "content": [
+          {
+            "type": "input_text",
+            "text": "<environment_context>synthetic metadata</environment_context>"
+          }
+        ]
+      }
+    }
+  ],
+  "laterAssociationLabels": {
+    "synthetic-a-1": "A",
+    "synthetic-a-2": "A",
+    "synthetic-t1": ["A", "B"],
+    "synthetic-t2": "unresolved",
+    "bot": {
+      "normalRuns": 100,
+      "expectedItems": 0,
+      "incident": "one failure, three repeats, one recovery"
+    },
+    "delegatedWork": { "target": "B", "countsAsHuman": false }
+  }
+}

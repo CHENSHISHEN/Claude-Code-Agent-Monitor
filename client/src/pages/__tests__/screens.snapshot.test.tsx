@@ -856,11 +856,11 @@ afterEach(() => {
 
 describe("screen snapshots", () => {
   it("Dashboard", async () => {
-    await snapshot(<Dashboard />, "/");
+    await snapshot(<Dashboard />, "/?tab=monitor");
   });
   it("Dashboard requests task progress for active agent cards", async () => {
     render(
-      <MemoryRouter initialEntries={["/"]}>
+      <MemoryRouter initialEntries={["/?tab=monitor"]}>
         <Dashboard />
       </MemoryRouter>
     );

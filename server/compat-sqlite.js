@@ -60,38 +60,59 @@ class Database {
   }
 
   prepare(sql) {
-    return this._db.prepare(sql);
+    const statement = this._db.prepare(sql);
+    statement.setAllowUnknownNamedParameters?.(true);
+    statement.pluck = (enabled = true) => {
+      if (!enabled) return statement;
+      return {
+        get: (...args) => {
+          const row = statement.get(...args);
+          return row && Object.values(row)[0];
+        },
+        all: (...args) => statement.all(...args).map((row) => Object.values(row)[0]),
+      };
+    };
+    return statement;
+  }
+
+  function(name, options, handler) {
+    this._db.function(name, options, handler);
+    return this;
   }
 
   transaction(fn) {
     const db = this._db;
-    const wrapper = (...args) => {
-      const nested = this.inTransaction;
-      if (nested === undefined) throw new Error("SQLite transaction state is unavailable");
-      const savepoint = `ccam_compat_${++this._savepointSequence}`;
-      db.exec(nested ? `SAVEPOINT ${savepoint}` : "BEGIN");
-      try {
-        const result = fn(...args);
-        db.exec(nested ? `RELEASE ${savepoint}` : "COMMIT");
-        return result;
-      } catch (err) {
-        // A failing ROLLBACK (busy or broken connection) must not replace the
-        // error that caused it; the caller needs the original cause.
+    const wrap =
+      (mode) =>
+      (...args) => {
+        const nested = this.inTransaction;
+        if (nested === undefined) throw new Error("SQLite transaction state is unavailable");
+        const savepoint = `ccam_compat_${++this._savepointSequence}`;
+        db.exec(nested ? `SAVEPOINT ${savepoint}` : mode);
         try {
-          if (db.isTransaction) {
-            if (nested) {
-              db.exec(`ROLLBACK TO ${savepoint}`);
-              db.exec(`RELEASE ${savepoint}`);
-            } else {
-              db.exec("ROLLBACK");
+          const result = fn(...args);
+          db.exec(nested ? `RELEASE ${savepoint}` : "COMMIT");
+          return result;
+        } catch (err) {
+          // A failing ROLLBACK (busy or broken connection) must not replace the
+          // error that caused it; the caller needs the original cause.
+          try {
+            if (db.isTransaction) {
+              if (nested) {
+                db.exec(`ROLLBACK TO ${savepoint}`);
+                db.exec(`RELEASE ${savepoint}`);
+              } else {
+                db.exec("ROLLBACK");
+              }
             }
+          } catch (rollbackErr) {
+            console.warn("[compat-sqlite] rollback failed:", rollbackErr?.message || rollbackErr);
           }
-        } catch (rollbackErr) {
-          console.warn("[compat-sqlite] rollback failed:", rollbackErr?.message || rollbackErr);
+          throw err;
         }
-        throw err;
-      }
-    };
+      };
+    const wrapper = wrap("BEGIN");
+    wrapper.immediate = wrap("BEGIN IMMEDIATE");
     return wrapper;
   }
 

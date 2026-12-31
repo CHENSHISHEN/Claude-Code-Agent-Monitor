@@ -131,5 +131,6 @@
   "scopeHint": "아래 모든 페이지에 적용",
   "scopeAll": "모든 소스",
   "scopeLocal": "이 머신",
-  "scopeCustom": "{{n}}개 선택됨"
+  "scopeCustom": "{{n}}개 선택됨",
+  "workMemory": "작업 메모리"
 }
